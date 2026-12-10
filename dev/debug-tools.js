@@ -13,8 +13,8 @@ const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings
 const BUILDINGS=[
  ['camp','野営地','集落'],['wall','木壁','建築'],['wall-corner','連結木壁・角','建築'],['floor','木床','建築'],['door','木扉・開','建築'],['door-closed','木扉・閉','建築'],['bed','木製寝床','家具'],
  ['wall-plan','木壁・設計図','施工'],['wall-materials','木壁・資材搬入','施工'],['wall-progress','木壁・施工中','施工'],['wall-demolish','木壁・解体中','施工'],['bed-plan','寝床・設計図','施工'],['floor-plan','木床・設計図','施工'],['door-plan','木扉・設計図','施工'],
- ['water','飲水地点','資源'],['wood-stack','木材','資源'],['stone-stack','石材','資源'],['food-stack','食料','資源'],['water-stack','水','資源'],
- ['temple','古代神殿','遺跡'],['ruins','崩壊した回廊','遺跡'],['shrine','森の祠','遺跡'],['plaza','石像の広場','遺跡'],['statue','石像','遺跡'],['stone','石柱','遺跡'],['bridge','木製の橋','地物'],['crystalGarden','水晶の庭園','地物'],['waterfall','白霧の滝','地物']
+ ['water','飲水地点','資源'],['wood-site','木材採集地','資源'],['stone-site','石材採集地','資源'],['food-site','食料採集地','資源'],['wood-stack','木材','資源'],['stone-stack','石材','資源'],['food-stack','食料','資源'],['water-stack','水','資源'],
+ ['temple','古代神殿','遺跡'],['ruins','崩壊した回廊','遺跡'],['shrine','森の祠','遺跡'],['plaza','石像の広場','遺跡'],['statue','石像','遺跡'],['stone','石柱','遺跡'],['bridge','木製の橋','地物'],['crystalGarden','水晶の庭園','地物'],['waterfall','白霧の滝','地物'],['fern','シダ','植生'],['reed','葦','植生'],['lantern','ランタン','地物']
 ];
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';
