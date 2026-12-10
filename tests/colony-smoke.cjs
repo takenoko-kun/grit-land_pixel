@@ -141,8 +141,8 @@ function runTests(html, log){
   check(restoreGroup.g.restore(beforeDeparture)&&JSON.stringify(restoreGroup.g.state().stopReservations)===JSON.stringify(z.g.state().stopReservations)&&JSON.stringify(restoreGroup.g.state().stopOccupancy)===JSON.stringify(z.g.state().stopOccupancy),'predeparture save restores origin occupancy and destination reservations');
   check(walkUntil(restoreGroup,()=>restoreGroup.g.pawns.every(p=>!p.job))&&restoreGroup.g.state().stopOccupancy.length===3,'restored group reaches distinct destinations');
   z=gridSim();r1=z.g.pawns[0];r2=z.g.pawns[1];r3=z.g.pawns[2];
-  const first=z.g.moveResidents([id2],11.5,10.5)[0],alt=z.g.moveResidents([id1],11.5,10.5)[0];
-  check(first.accepted&&alt.accepted&&cellKey(first.target)!==cellKey(alt.target)&&cellKey(r2.reservedStop)==='11,10','later lower ID cannot steal an existing stop reservation');
+  const firstOrder=z.g.moveResidents([id2],11.5,10.5)[0],alt=z.g.moveResidents([id1],11.5,10.5)[0];
+  check(firstOrder.accepted&&alt.accepted&&cellKey(firstOrder.target)!==cellKey(alt.target)&&cellKey(r2.reservedStop)==='11,10','later lower ID cannot steal an existing stop reservation');
   z.g.update(1/60);
   check(z.g.cancelMove(id2)&&!r2.reservedStop,'cancelling movement releases old destination immediately');
   check(cellKey(r1.reservedStop)===cellKey(alt.target),'freeing original target does not reselect a valid alternative');
