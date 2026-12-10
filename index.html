@@ -717,7 +717,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function profileFor(role){
     const v=blankProfile();
     if(role==='off')return v;
-    v.build=2;v.haul=3;
+    v.build=role==='haul'?0:2;v.haul=3;
     if(['wood','stone','food','water'].includes(role))v[role]=4;
     return v;
   }
@@ -729,7 +729,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return v;
   }
   function primaryWork(profile){
-    return ['wood','stone','food','water'].find(k=>profile[k]>0)|| (profile.build?'build':profile.haul?'haul':'off');
+    return kinds.filter(k=>profile[k]>0).sort((a,b)=>profile[a]-profile[b]||kinds.indexOf(a)-kinds.indexOf(b))[0]||'off';
   }
   function jobWork(j,site=null){
     if(!j)return null;
@@ -1088,7 +1088,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       p.x=x;p.y=y;p.path.shift();
       if(!p.path.length){
         p.occupiedStop={...p.reservedStop};p.reservedStop=null;p.job.phase='working';
-        if(p.job.type==='move'||p.job.type==='settle'){clearJob(p);p.retry=.8;}
+        if(p.job.type==='move'||p.job.type==='settle'){const cooldown=p.job.type==='settle'?Math.max(.8,p.retry):.8;clearJob(p);p.retry=cooldown;}
         return;
       }
     }else{p.x+=dx/d*step;p.y+=dy/d*step;}
@@ -1139,7 +1139,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const j=p.job;
     const site=sites.find(s=>s.id===j.siteId)||getPlot(j.siteId)||null;
     if(!p.occupiedStop||!same(p,p.occupiedStop)||!freeStop(p,p.occupiedStop)||!workPosition(j.type,site,p.occupiedStop,valid,j.anchor)){replan(p);return;}
-    if(j.type==='move'||j.type==='settle'){release(p);p.retry=.8;return;}
+    if(j.type==='move'||j.type==='settle'){const cooldown=j.type==='settle'?Math.max(.8,p.retry):.8;release(p);p.retry=cooldown;return;}
     if(j.type==='rest'){
       p.rest=cap(p.rest+dt*(j.siteId?20:13),0,100);if(p.rest>=95)release(p);return;
     }
@@ -1582,7 +1582,7 @@ function drawWorkOverlay(){
   work.residents.forEach((p,i)=>{
     const y=301+i*59;rect(282,y,716,53,'#1c302e');
     pixelText(p.name,299,y+8,17,color(C.gold1));
-    pixelText(p.activeWork?colony.labels[p.activeWork]:'—',299,y+30,12,'#b9c7ae');
+    pixelText(p.activeWork?work.columns.find(c=>c.id===p.activeWork).label:'—',299,y+30,12,'#b9c7ae');
     work.columns.forEach((c,j)=>{
       const n=p.priorities[c.id],x=left+j*step,active=p.activeWork===c.id;
       drawPixelButton(x,y+8,82,37,n===0?'OFF':String(n),n===0?C.stone1:n===1?C.grass3:n===2?C.grass2:C.gold0,active);
@@ -1871,7 +1871,7 @@ function drawUI(){
     drawPixelButton(1163,254,55,27,Math.round(cam.zoom*100)+'%',C.gold0);hitTargets[hitTargets.length-1].action='zoom-reset';
     drawPixelButton(1221,254,35,27,'＋',C.gold0);hitTargets[hitTargets.length-1].action='zoom-in';
     drawPixelButton(1128,288,128,27,touchMoveMode?'タップ：移動':'タップ：選択',C.grass2,touchMoveMode);hitTargets[hitTargets.length-1].action='touch-mode';
-    hud(16,514,252,122,C.grass2);pixelText('住民  '+colony.pawns.length,29,524,15,'#d5e2c7');pixelText('C  管理',253,525,12,'#a9bc9f','right');
+    hud(16,514,252,122,C.grass2);pixelText('住民  '+colony.pawns.length,29,524,15,'#d5e2c7');pixelText(colony.workState().enabled?'C  管理':'仕事停止中',253,525,12,'#a9bc9f','right');
     colony.pawns.forEach((p,i)=>{
       const y=551+i*24;rect(27,y+3,8,8,actorColors(p)[1]);pixelText(p.name,42,y,14,'#e9eddd');
       const status=p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='haulPickup'?'取得中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?'建築中':'待機中';
