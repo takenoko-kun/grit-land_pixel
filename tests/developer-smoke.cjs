@@ -1,0 +1,103 @@
+// Run: node tests/developer-smoke.cjs
+'use strict';
+function runDeveloperSmoke(html,devSource,releaseSource,log){
+  let passed=0;
+  const check=(condition,label)=>{if(!condition)throw Error('FAIL '+label);passed++;log('PASS: '+label);};
+  function compileModule(source){const m={exports:{}};new Function('module','require',source)(m,()=>{throw Error('unexpected require');});return m.exports;}
+  const dev=compileModule(devSource),release=compileModule(releaseSource);
+  function boot(source,withTools=true,query=''){
+    const events={},nodes={},storage=new Map(),intervals=[],worldDraws=[];let scheduled=null,now=0;
+    function element(tag='div',attrs={}){
+      const el={tagName:tag.toUpperCase(),attrs:{...attrs},events:{},children:[],parsed:[],style:{setProperty(k,v){this[k]=v;}},dataset:{},hidden:'hidden' in attrs,checked:'checked' in attrs,width:Number(attrs.width)||1280,height:Number(attrs.height)||720,id:attrs.id||'',textContent:'',value:attrs.value||'',tabIndex:0,
+        getContext(){return this.ctx??=(new Proxy({globalAlpha:1,fillStyle:'',measureText(t){return {width:String(t).length*8};},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};}},{get(t,k){if(k in t)return t[k];return (...args)=>{if(k==='fillRect'||k==='drawImage'){el.ops??=[];if(el.id==='game'&&k==='drawImage')worldDraws.push(args[0]);if(el.ops.length<10000)el.ops.push({k,args,color:t.fillStyle});}};},set(t,k,v){t[k]=v;return true;}}));},
+        getBoundingClientRect(){return {left:0,top:0,width:this.width,height:this.id==='dev-header'?52:this.height};},
+        addEventListener(k,f){this.events[k]=f;},setAttribute(k,v){this.attrs[k]=String(v);},hasAttribute(k){return k in this.attrs;},getAttribute(k){return this.attrs[k]??null;},focus(){},blur(){},appendChild(c){this.children.push(c);if(c.id)nodes[c.id]=c;},
+        matches(sel){if(sel[0]==='#')return this.id===sel.slice(1);const m=sel.match(/^(?:([a-z]+))?\[([^=\]]+)(?:="([^"]*)")?\]$/);return !!(m&&(!m[1]||this.tagName===m[1].toUpperCase())&&this.hasAttribute(m[2])&&(m[3]===undefined||this.getAttribute(m[2])===m[3]));},
+        closest(sel){return this.matches(sel)?this:null;},
+        querySelectorAll(sel){const found=[];for(const c of [...this.children,...this.parsed]){if(c.matches(sel))found.push(c);found.push(...c.querySelectorAll(sel));}return found;},
+        querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
+      };
+      for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))el.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=v;
+      let markup='';
+      Object.defineProperty(el,'innerHTML',{get(){return markup;},set(s){
+        markup=s;el.parsed=[];
+        const rx=/<(header|section|button|canvas|select|input|div|span|nav)\b([^>]*?)>/g;let m;
+        while((m=rx.exec(s))){const at={};const rx2=/([a-zA-Z][\w-]*)(?:="([^"]*)")?/g;let a;while((a=rx2.exec(m[2])))at[a[1]]=a[2]??'';if(at.id||Object.keys(at).some(k=>k.startsWith('data-')))el.parsed.push(element(m[1],at));}
+      }});
+      return el;
+    }
+    const doc={head:element('head'),body:element('body'),createElement:tag=>element(tag),getElementById(id){if(id==='developer-tools')return nodes[id]||null;return nodes[id]??=element('canvas',{id});}};
+    const win={document:doc,location:{search:query},addEventListener(k,f){events['win-'+k]=f;},setInterval(f){intervals.push(f);}};
+    const sourceJS=source.split('<script>')[1].split('</script>')[0];
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},s=>s,s=>s);
+    if(withTools){const params=class{constructor(s){this.s=s;}has(k){return this.s.replace(/^\?/,'').split('&').some(p=>p.split('=')[0]===k);}};
+      new Function('window','URLSearchParams','module',devSource)(win,params,undefined);
+    }
+    return {game:win.__game,win,doc,nodes,events,storage,intervals,worldDraws,advance(ms){now+=ms;const fn=scheduled;scheduled=null;fn(now);}};
+  }
+  const a=boot(html),g=a.game,root=a.doc.getElementById('developer-tools'),panel=root.querySelector('#dev-panel'),ws=a.win.__devWorkspace;
+  check(!!root&&!!ws,'developer UI is mounted outside the game stage');
+  check(root.querySelectorAll('[data-tab]').map(x=>x.dataset.tab).join(',')==='game,characters,buildings,info','four external tabs in requested order');
+  check(panel.hidden&&g.developerInfo().tab==='game'&&a.nodes.stage.style.top.includes('26px'),'game is default and viewport reserves header height');
+  a.nodes.start.events.click();
+  a.advance(100);const t0=g.getState().simTick;
+  check(t0>0,'normal game ticks');
+  const click=(el)=>root.events.click({target:el});
+  click(root.querySelector('#dev-tab-characters'));
+  check(ws.active==='characters'&&!panel.hidden&&a.nodes.stage.style.display==='none','character tab replaces game viewport without reload');
+  check(panel.querySelectorAll('canvas[data-sprite]').length===24&&dev.DESIGNS.length===4,'four character cards, native/enlarged and four pose previews');
+  check(panel.querySelector('[data-character-live]').innerHTML.includes('リナ'),'actual resident data displayed immediately');
+  a.advance(100);check(g.getState().simTick===t0,'inspection pauses simulation without changing speed');
+  check(g.getState().simSpeed===1,'original speed retained');
+  const input=panel.querySelector('[data-live-run]');input.checked=true;root.events.change({target:input});a.advance(100);
+  check(g.getState().simTick>t0&&g.developerInfo().live,'optional live simulation works while tab is open');
+  input.checked=false;root.events.change({target:input});const t1=g.getState().simTick;
+  const stateBefore=JSON.stringify(g.colonyState());
+  for(const id of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
+    const sprite=a.win.__devCharacterArt.frame(id,face,pose,'#f4efd7','stone');
+    if(!sprite||sprite.width!==32||sprite.height!==48||!sprite.ops?.some(op=>op.k==='fillRect')||sprite.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>32||op.args[1]+op.args[3]>48)))throw Error('invalid sprite '+[id,face,pose].join('/'));
+  }
+  check(true,'96 design/direction/pose combinations render within 32×48 sprite cells');
+  const signature=id=>JSON.stringify(a.win.__devCharacterArt.frame(id,'front','idle').ops);
+  check(new Set(['A','B','C','D'].map(signature)).size===4,'four genuinely different pixel graphics');
+  check(!g.setDeveloperAppearance('missing','A')&&!g.setDeveloperAppearance('player','Z'),'unknown appearance or actor rejected');
+  const selected=panel.querySelector('[data-actor]');selected.value='settler-1';root.events.change({target:selected});
+  const tryButton=panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='try-look'&&b.dataset.id==='B');
+  click(tryButton);
+  check(ws.active==='game'&&panel.hidden&&g.developerInfo().appearance['settler-1']==='B','try-on applies only chosen actor and returns to game');
+  check(JSON.stringify(g.colonyState())===stateBefore,'try-on changes no colony simulation data');
+  a.worldDraws.length=0;g.step(0);
+  check(a.worldDraws.some(c=>c.width===32&&c.height===48),'same candidate sprite renderer actually drawn in world');
+  check(g.getState().simTick===t1,'tab switching does not advance logical clock');
+  a.advance(100);check(g.getState().simTick>t1,'return to game resumes simulation');
+  const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
+  check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
+  check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
+  check(JSON.stringify(g.colonyState())===current,'catalog drawing is read-only');
+  check(!g.renderDeveloperBuilding('unknown',a.doc.createElement('canvas')),'invalid building preview rejected');
+  click(root.querySelector('#dev-tab-info'));
+  check(panel.querySelector('[data-info-metrics]').innerHTML.includes('シミュレーションTick')&&panel.querySelector('[data-info-stock]').innerHTML.includes('木材')&&panel.querySelector('[data-info-landmarks]').innerHTML.includes('古代神殿'),'live diagnostics show actual metrics, stock and landmarks');
+  const paused=g.getState().simTick;const camera=JSON.stringify(g.getState().camera);
+  a.events.keydown({key:'w',repeat:false,preventDefault(){}});a.advance(100);
+  check(g.getState().simTick===paused&&JSON.stringify(g.getState().camera)===camera,'game hotkeys are inactive on debug tabs');
+  check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save')).developerLooks,'experimental appearance not stored in save');
+  click(root.querySelector('#dev-tab-characters'));
+  click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='reset-all'));
+  check(Object.keys(g.developerInfo().appearance).length===0,'reset all restores original character graphics');
+  check(!ws.setTab('invalid')&&ws.active==='characters','invalid tab rejected');
+  click(root.querySelector('#dev-tab-game'));
+  check(a.nodes.stage.style.display===''&&panel.hidden,'game viewport visible again');
+  const without=boot(html,true,'?release=1');
+  check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
+  const built=release.buildRelease(html);
+  check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
+  const prod=boot(built,false);
+  check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
+  prod.nodes.start.events.click();prod.advance(100);
+  check(prod.game.getState().simTick>0&&prod.nodes.stage.style.top==='50%','release game remains playable without dev tools');
+  log(passed+' developer workspace checks passed (DOM/Canvas mocked; actual browser review separate).');
+  return passed;
+}
+const fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..');
+runDeveloperSmoke(...['index.html','dev/debug-tools.js','scripts/build-release.cjs'].map(p=>fs.readFileSync(path.join(root,p),'utf8')),console.log);
