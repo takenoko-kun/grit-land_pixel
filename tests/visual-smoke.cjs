@@ -1,7 +1,7 @@
 // Grit-Land visual integration regression checks. Run: node tests/visual-smoke.cjs
 // Mocked Canvas/DOM. Real-browser screenshot and performance checks remain separate.
 'use strict';
-function runVisualSmoke(html,log){
+function runVisualSmoke(html,log,artSource=''){
   const source=html.split('<script>')[1].split('</script>')[0];
   let passes=0;const check=(cond,label)=>{if(!cond)throw Error('FAIL: '+label);passes++;log('PASS: '+label)};
   const handlers={},nodes={},draws={world:[],ui:[]};let frameCalls=0;
@@ -15,7 +15,9 @@ function runVisualSmoke(html,log){
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let s='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);s+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return s}
   function atob(s){let out='';for(let i=0;i<s.length;i+=4){const n=(alphabet.indexOf(s[i])<<18)|(alphabet.indexOf(s[i+1])<<12)|(Math.max(0,alphabet.indexOf(s[i+2]))<<6)|Math.max(0,alphabet.indexOf(s[i+3]));out+=String.fromCharCode(n>>16);if(s[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(s[i+3]!=='=')out+=String.fromCharCode(n&255);}return out}
-  new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(document,win,1280,720,(k,f)=>handlers[k]=f,()=>{frameCalls++},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>0},btoa,atob);
+  win.document=document;
+    if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(document,win,1280,720,(k,f)=>handlers[k]=f,()=>{frameCalls++},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>0},btoa,atob);
   const g=win.__game;
   const render=()=>{draws.world.length=draws.ui.length=0;return g.step(0)};
   render();
@@ -93,4 +95,4 @@ function runVisualSmoke(html,log){
 }
 const fs = require('node:fs');
 const path = require('node:path');
-runVisualSmoke(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),console.log);
+runVisualSmoke(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),console.log,fs.readFileSync(path.join(__dirname,'..','art','character-art.js'),'utf8'));
