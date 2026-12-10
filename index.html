@@ -574,7 +574,7 @@ function drawObject(o,now){switch(o.kind){case'tree':drawTree(o,now);break;case'
 
 const player={x:130.5,y:137.5,path:[],dir:2,walking:false,running:false,step:0,footstepTimer:0,clothL:{x:-8,y:-27,px:-8,py:-27},clothR:{x:8,y:-27,px:8,py:-27}};
 const cam={x:player.x,y:player.y,follow:true,zoom:1};
-const zoomLevels=[.75,1,1.25,1.5,2],touchPoints=new Map();let touchMoveMode=false,touchGesture=null;
+const zoomLevels=[.75,1,1.25,1.5,2],touchPoints=new Map();let touchMoveMode=false,touchGesture=null,mouseSelect=null;
 let timeMode='auto',dayClock=96,weather='晴れ',weatherTimer=0,elapsed=0,runToggle=false;
 let selected=[],mapOpen=false,inventoryOpen=false,colonyOpen=false,gameStarted=false,showGrid=false,tutorial=true,muted=false,notification='',notificationTimer=0,saveTimer=0,frame=0,fps=60;
 let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,nextInsectAt=0,noiseGainNode=null,ambientOsc=[];
@@ -612,7 +612,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const plots=(layout.plots||[]).map(p=>({...p,status:'empty',materials:0,progress:0}));
   const stock={wood:0,stone:0,food:8,water:12};
   const reservations=new Map();
-  const pawns=layout.starts.map((s,i)=>({id:'settler-'+(i+1),name:['リナ','ガルド','ミラ'][i],priority:kinds[i],x:s.x,y:s.y,food:86-i*5,thirst:100,rest:91-i*4,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14][i],clothLight:[20,31,16][i],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}}));
+  const pawns=layout.starts.map((s,i)=>({id:'settler-'+(i+1),name:['リナ','ガルド','ミラ'][i],priority:kinds[i],x:s.x,y:s.y,occupiedStop:null,reservedStop:null,waitingStop:false,food:86-i*5,thirst:100,rest:91-i*4,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14][i],clothLight:[20,31,16][i],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}}));
   const same=(p,t)=>Math.floor(p.x)===Math.floor(t.x)&&Math.floor(p.y)===Math.floor(t.y);
   const getPlot=id=>plots.find(s=>s.id===id);
   const mealsReserved=()=>pawns.filter(p=>p.job?.type==='eat').length;
@@ -620,35 +620,167 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const woodReserved=()=>pawns.reduce((n,p)=>n+(p.job?.type==='buildFetch'?p.job.amount:0),0);
   const foodFree=()=>stock.food-mealsReserved(), waterFree=()=>stock.water-drinksReserved();
   const woodFree=()=>stock.wood-woodReserved();
-  function release(p){const s=p.job?.siteId;if(s&&reservations.get(s)===p.id)reservations.delete(s);p.job=null;p.path=[];p.walking=false;if(p.cargo?.buildId)delete p.cargo.buildId;}
+  // Each resident owns its current stop and/or next stop; the indexes are derived.
+  // Neither kind of stop blocks transit by another resident.
+  const STOP_RADIUS=8; // PROVISIONAL; bounded normal movement / emergency recovery.
+  const ordered=()=>pawns.slice().sort((a,b)=>Number(a.id.split('-').pop())-Number(b.id.split('-').pop()));
+  const cell=t=>({x:Math.floor(t.x)+.5,y:Math.floor(t.y)+.5});
+  const pointOK=t=>t&&Number.isFinite(t.x)&&Number.isFinite(t.y)&&Math.abs(t.x)<1e6&&Math.abs(t.y)<1e6;
+  const freeStop=(p,t)=>pointOK(t)&&valid(t.x,t.y)&&!pawns.some(q=>q!==p&&((q.occupiedStop&&same(q.occupiedStop,t))||(q.reservedStop&&same(q.reservedStop,t))));
   function pathTo(p,t){
-    if(!valid(t.x,t.y))return null;
+    if(!pointOK(t)||!valid(t.x,t.y)||!valid(p.x,p.y))return null;
     if(same(p,t))return [];
-    const path=route(p.x,p.y,t.x,t.y);
-    const end=path?.[path.length-1];
-    return end&&same(end,t)?path.slice():null;
+    const path=route(p.x,p.y,t.x,t.y),end=path?.[path.length-1];
+    return end&&same(end,t)?path.map(v=>({x:v.x,y:v.y})):null;
   }
-  function approach(p,plot){
-    const candidates=[];
-    for(const [dx,dy] of [[-1,0],[0,-1],[0,1],[1,0]]){
-      const target={x:Math.floor(plot.x)+dx+.5,y:Math.floor(plot.y)+dy+.5};
-      const path=pathTo(p,target);if(path!==null)candidates.push({target,path});
+  function pathDistance(p,path){
+    let x=p.x,y=p.y,n=0;
+    for(const t of path){const nx=t.x+.5,ny=t.y+.5;n+=Math.hypot(nx-x,ny-y);x=nx;y=ny;}
+    return n;
+  }
+  function candidate(p,t,reachable=null){
+    if(!freeStop(p,t)||reachable&&!reachable(t.x,t.y))return null;
+    const path=pathTo(p,t);
+    return path===null?null:{target:cell(t),path,distance:pathDistance(p,path)};
+  }
+  // Normal orders: distance to the original destination, then walked length, then x/y.
+  // A component check is computed lazily if the pathfinder fails, to avoid repeated
+  // full-map searches for destinations in a disconnected region.
+  function normalStop(p,anchor,preferred=null){
+    if(!pointOK(anchor))return null;
+    if(preferred){const c=candidate(p,preferred);if(c)return c;}
+    const origin=cell(anchor),choices=[];
+    for(let dy=-STOP_RADIUS;dy<=STOP_RADIUS;dy++)for(let dx=-STOP_RADIUS;dx<=STOP_RADIUS;dx++){
+      const t={x:origin.x+dx,y:origin.y+dy};
+      if(freeStop(p,t))choices.push({t,d2:dx*dx+dy*dy});
     }
-    candidates.sort((a,b)=>a.path.length-b.path.length||a.target.x-b.target.x||a.target.y-b.target.y);
-    return candidates[0]||null;
+    choices.sort((a,b)=>a.d2-b.d2||a.t.x-b.t.x||a.t.y-b.t.y);
+    let best=null,bestD=Infinity,reachable=null,checked=false;
+    for(const {t,d2} of choices){
+      if(d2>bestD)break;
+      const c=candidate(p,t,reachable);
+      if(!c){if(!checked){checked=true;reachable=hooks.reachableFrom?.(p)||null;}continue;}
+      if(!best||c.distance<best.distance-1e-8||(Math.abs(c.distance-best.distance)<=1e-8&&(c.target.x<best.target.x||c.target.x===best.target.x&&c.target.y<best.target.y))){best=c;bestD=d2;}
+    }
+    return best;
   }
-  const times={gather:3,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0};
-  function begin(p,type,target,site=null,extra={}){
+  const campJob=t=>['deliver','eat','drink','buildFetch'].includes(t);
+  const adjacentJob=t=>['construct','buildDeliver'].includes(t);
+  function workAnchor(type,site,target){
+    if(campJob(type)||type==='rest'&&!site)return cell(camp);
+    if(type==='gather'||adjacentJob(type)||type==='rest'&&site)return site?cell(site):null;
+    return pointOK(target)?cell(target):null;
+  }
+  function workPosition(type,site,t){
+    if(!pointOK(t)||!valid(t.x,t.y))return false;
+    const anchor=workAnchor(type,site,t);
+    if(!anchor)return false;
+    const dx=Math.abs(t.x-anchor.x),dy=Math.abs(t.y-anchor.y);
+    if(adjacentJob(type)||type==='rest'&&site)return dx+dy===1;
+    if(type==='move'||type==='settle')return true;
+    if(dx>1||dy>1)return false;
+    // An adjacent operation may not reach through a closed diagonal corner.
+    return !(dx===1&&dy===1&&!valid(t.x,anchor.y)&&!valid(anchor.x,t.y));
+  }
+  function jobStop(p,type,site,anchor,preferred=null){
+    if(type==='move'||type==='settle')return normalStop(p,anchor,preferred);
+    if(preferred&&workPosition(type,site,cell(preferred))){const c=candidate(p,preferred);if(c)return c;}
+    const a=workAnchor(type,site,anchor);if(!a)return null;
+    // Use the actual site/camp tile when possible. Other eligible work positions
+    // are selected by real path length and a stable coordinate tie-break.
+    if(workPosition(type,site,a)){const c=candidate(p,a);if(c)return c;}
+    const choices=[];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy)continue;
+      const t={x:a.x+dx,y:a.y+dy};
+      if(!workPosition(type,site,t))continue;
+      const c=candidate(p,t);if(c)choices.push(c);
+    }
+    choices.sort((a,b)=>a.distance-b.distance||a.target.x-b.target.x||a.target.y-b.target.y);
+    return choices[0]||null;
+  }
+  function approach(p,plot){return jobStop(p,'construct',plot,plot);}
+  function clearJob(p){
+    const s=p.job?.siteId;if(s&&reservations.get(s)===p.id)reservations.delete(s);
+    p.job=null;p.path=[];p.walking=false;p.reservedStop=null;
+    if(p.cargo?.buildId)delete p.cargo.buildId;
+  }
+  function setMotion(p,j,a){
+    p.job={...j,target:{...a.target},phase:a.path.length?'moving':'working'};
+    p.path=a.path;p.waitingStop=false;p.walking=false;
+    if(a.path.length){
+      p.reservedStop={...a.target};
+      // Keep the departure occupancy until the first actual movement.
+    }else{
+      p.reservedStop=null;p.occupiedStop={...a.target};
+    }
+  }
+  function recoverStop(p){
+    if(p.occupiedStop&&same(p,p.occupiedStop)&&freeStop(p,p.occupiedStop)){p.waitingStop=false;return true;}
+    p.occupiedStop=null;p.reservedStop=null;
+    if(freeStop(p,p)){p.occupiedStop=cell(p);p.waitingStop=false;return true;}
+    const a=normalStop(p,p);
+    if(a){setMotion(p,{type:'settle',siteId:null,anchor:cell(p),remaining:0},a);return true;}
+    // No legal slot: do not create a duplicate occupancy or run a job here.
+    // Retry only the safety relocation, never the canceled order.
+    p.waitingStop=true;p.retry=.8;return false;
+  }
+  function release(p){clearJob(p);recoverStop(p);}
+  const times={gather:3,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0,move:0,settle:0};
+  function begin(p,type,target,site=null,extra={},preferred=null){
     if(site&&reservations.has(site.id))return false;
     if(type==='gather'&&(!site||site.amount<1))return false;
     if(type==='eat'&&foodFree()<1)return false;
     if(type==='drink'&&waterFree()<1)return false;
     if(type==='buildFetch'&&(!site||extra.amount<1||woodFree()<extra.amount))return false;
-    const path=pathTo(p,target);if(path===null)return false;
-    p.job={type,siteId:site?.id??null,target:{x:target.x,y:target.y},phase:path.length?'moving':'working',remaining:times[type],...extra};
-    p.path=path;
+    const anchor=workAnchor(type,site,target);
+    if(!anchor)return false;
+    const a=jobStop(p,type,site,anchor,preferred);
+    if(!a)return false;
+    setMotion(p,{type,siteId:site?.id??null,anchor,remaining:times[type],...extra},a);
     if(site)reservations.set(site.id,p.id);
     return true;
+  }
+  function moveResidents(ids,x,y){
+    const requests=new Set(Array.isArray(ids)?ids:[ids]),results=[];
+    const anchor=pointOK({x,y})?cell({x,y}):null;
+    for(const p of ordered()){
+      if(!requests.delete(p.id))continue;
+      if(!anchor||hooks.inBounds?.(anchor.x,anchor.y)===false){results.push({id:p.id,accepted:false,reason:'OUT_OF_BOUNDS'});continue;}
+      const j=p.job;
+      // Repeated orders to an unchanged, still valid destination are idempotent.
+      if(j?.type==='move'&&same(j.anchor,anchor)&&freeStop(p,j.target)){
+        results.push({id:p.id,accepted:true,target:{...j.target}});continue;
+      }
+      const a=normalStop(p,anchor);
+      if(!a){
+        if(j?.type==='move')release(p);
+        results.push({id:p.id,accepted:false,reason:'NO_STOP'});continue;
+      }
+      clearJob(p);setMotion(p,{type:'move',siteId:null,anchor,remaining:0},a);
+      if(!a.path.length){clearJob(p);recoverStop(p);p.retry=.8;}
+      results.push({id:p.id,accepted:true,target:{...a.target}});
+    }
+    for(const id of requests)results.push({id,accepted:false,reason:'UNKNOWN_RESIDENT'});
+    return results;
+  }
+  function cancelMove(id){
+    const p=pawns.find(v=>v.id===id);if(!p||p.job?.type!=='move')return false;
+    release(p);p.retry=.8;return true;
+  }
+  function stopState(){
+    const collect=k=>ordered().flatMap(p=>p[k]?[{pawnId:p.id,...p[k]}]:[]);
+    return {stopReservations:collect('reservedStop'),stopOccupancy:collect('occupiedStop'),waitingForStop:ordered().filter(p=>p.waitingStop).map(p=>p.id)};
+  }
+  // Legacy snapshots can contain several idle residents on the same tile.
+  // Resolve these only during load/initial placement, never teleport a live mover.
+  function placeAtLoad(p){
+    if(!valid(p.x,p.y)){p.x=camp.x;p.y=camp.y;}
+    const a=freeStop(p,p)?{target:cell(p)}:normalStop(p,p);
+    if(a){
+      if(!same(p,a.target)){p.x=a.target.x;p.y=a.target.y;}
+      p.occupiedStop={...a.target};p.waitingStop=false;
+    }else{p.occupiedStop=null;p.waitingStop=true;p.retry=.8;}
   }
   function gather(p,kind){
     const candidates=sites.filter(s=>s.kind===kind&&s.amount>0&&!reservations.has(s.id)).sort((a,b)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(p.x-b.x,p.y-b.y)||a.id.localeCompare(b.id));
@@ -663,7 +795,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(deficit>0){
         const amount=Math.min(4,deficit,woodFree());
         if(amount>0&&begin(p,'buildFetch',camp,plan,{amount}))return true;
-      }else if(begin(p,'construct',a.target,plan))return true;
+      }else if(begin(p,'construct',a.target,plan,{},a.target))return true;
     }
     return false;
   }
@@ -673,7 +805,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(p.food<=35&&foodFree()>0&&begin(p,'eat',camp))return;
     if(p.rest<=30){
       for(const bed of plots.filter(s=>s.kind==='bed'&&s.status==='built'&&!reservations.has(s.id))){
-        const a=approach(p,bed);if(a&&begin(p,'rest',a.target,bed))return;
+        const a=approach(p,bed);if(a&&begin(p,'rest',a.target,bed,{},a.target))return;
       }
       if(begin(p,'rest',camp))return;
     }
@@ -687,17 +819,42 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const x=Math.floor(p.x),y=Math.floor(p.y),nx=Math.floor(t.x),ny=Math.floor(t.y);
     return valid(nx,ny)&&(!(nx!==x&&ny!==y)||(valid(nx,y)&&valid(x,ny)));
   }
+  function replan(p){
+    const j=p.job;if(!j)return false;
+    const site=sites.find(s=>s.id===j.siteId)||getPlot(j.siteId)||null;
+    // Reuse the reserved destination whenever it is still reachable.
+    // Only when it fails may the reservation be exchanged for another valid slot.
+    const anchor=j.anchor||workAnchor(j.type,site,j.target);
+    let a=null;
+    if(workPosition(j.type,site,cell(j.target)))a=candidate(p,j.target);
+    if(!a){p.reservedStop=null;a=jobStop(p,j.type,site,anchor);}
+    if(a){setMotion(p,{...j,anchor},a);return true;}
+    const manual=j.type==='move';
+    release(p);p.retry=.8;
+    if(manual)announce(p.name+'：停止できる場所がありません',5);
+    return false;
+  }
   function advance(p,dt){
     p.walking=false;
-    const t=p.path[0];if(!t){p.job.phase='working';return;}
+    if(!p.reservedStop||!freeStop(p,p.reservedStop)||!p.path.length||!stepAllowed(p,p.path[0])){
+      if(!replan(p)||p.job?.phase!=='moving')return;
+    }
+    const t=p.path[0];if(!t)return;
     const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),step=2.5*dt;
-    if(!stepAllowed(p,t)){release(p);p.retry=.8;return;}
-    if(d<=step+.001){p.x=x;p.y=y;p.path.shift();if(!p.path.length)p.job.phase='working';}
-    else{p.x+=dx/d*step;p.y+=dy/d*step;}
+    // The old occupancy ends at actual movement, not merely at order admission.
+    if(d>.001)p.occupiedStop=null;
+    if(d<=step+.001){
+      p.x=x;p.y=y;p.path.shift();
+      if(!p.path.length){
+        p.occupiedStop={...p.reservedStop};p.reservedStop=null;p.job.phase='working';
+        if(p.job.type==='move'||p.job.type==='settle'){clearJob(p);p.retry=.8;}
+        return;
+      }
+    }else{p.x+=dx/d*step;p.y+=dy/d*step;}
     if(d>.001){p.walking=true;p.step+=dt*10;p.dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;}
   }
   function threatensCell(p,plot){
-    if(same(p,plot))return true;
+    if(same(p,plot)||p.reservedStop&&same(p.reservedStop,plot)||p.occupiedStop&&same(p.occupiedStop,plot))return true;
     const t=p.path[0];if(!t)return false;
     if(same(t,plot))return true;
     const x=Math.floor(p.x),y=Math.floor(p.y);
@@ -705,6 +862,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function work(p,dt){
     const j=p.job;
+    const site=sites.find(s=>s.id===j.siteId)||getPlot(j.siteId)||null;
+    if(!p.occupiedStop||!same(p,p.occupiedStop)||!freeStop(p,p.occupiedStop)||!workPosition(j.type,site,p.occupiedStop)){replan(p);return;}
+    if(j.type==='move'||j.type==='settle'){release(p);p.retry=.8;return;}
     if(j.type==='rest'){
       p.rest=cap(p.rest+dt*(j.siteId?20:13),0,100);if(p.rest>=95)release(p);return;
     }
@@ -730,8 +890,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const plan=getPlot(j.siteId), a=plan&&plan.status==='planned'?approach(p,plan):null;
       if(a&&stock.wood>=j.amount&&plan.materials+j.amount<=defs[plan.kind].wood){
         stock.wood-=j.amount;p.cargo={kind:'wood',amount:j.amount,buildId:plan.id};
-        p.job={type:'buildDeliver',siteId:plan.id,target:a.target,phase:a.path.length?'moving':'working',remaining:times.buildDeliver};
-        p.path=a.path;return; // Keep the exclusive site reservation across pickup and delivery.
+        setMotion(p,{type:'buildDeliver',siteId:plan.id,anchor:cell(plan),remaining:times.buildDeliver},a);
+        return; // Keep the exclusive site reservation across pickup and delivery.
       }
     }else if(j.type==='buildDeliver'){
       const plan=getPlot(j.siteId),c=p.cargo;
@@ -744,12 +904,12 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const regular=t=>['gather','buildFetch','buildDeliver','construct'].includes(t);
   function update(dt){
     for(const s of sites)if(s.kind==='food'){if(s.amount>=s.max)s.regen=0;else{s.regen+=dt;while(s.regen>=18&&s.amount<s.max){s.amount++;s.regen-=18;}}}
-    for(const p of pawns){
+    for(const p of ordered()){
       p.food=cap(p.food-dt*.55,0,100);p.thirst=cap(p.thirst-dt*.65,0,100);
       if(p.job?.type!=='rest'||p.job.phase!=='working')p.rest=cap(p.rest-dt*.4,0,100);
       if(regular(p.job?.type)&&(p.rest<=30||(p.food<=35&&foodFree()>0)||(p.thirst<=35&&waterFree()>0))){release(p);p.retry=0;}
       if(p.job?.type==='rest'&&((p.food<=10&&foodFree()>0)||(p.thirst<=10&&waterFree()>0))){release(p);p.retry=0;}
-      if(!p.job){p.retry-=dt;if(p.retry<=0){choose(p);p.retry=.8;}}
+      if(!p.job){p.retry-=dt;if(p.retry<=0){if(p.waitingStop||!p.occupiedStop||!freeStop(p,p.occupiedStop))recoverStop(p);if(!p.job&&!p.waitingStop)choose(p);p.retry=.8;}}
       if(p.job){if(p.job.phase==='moving')advance(p,dt);else{p.walking=false;work(p,dt);}}
     }
   }
@@ -761,11 +921,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     for(const q of pawns)if(q.job?.siteId===id)release(q);
     stock.wood+=p.materials;p.status='empty';p.materials=0;p.progress=0;announce('建築を取り消しました');return true;
   }
-  function snapshot(){return {version:2,stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(p=>({id:p.id,status:p.status,materials:p.materials,progress:p.progress})),pawns:pawns.map(p=>({id:p.id,x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target}}:null,path:p.path.map(t=>({...t})),retry:p.retry}))};}
+  function snapshot(){return {version:3,stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(p=>({id:p.id,status:p.status,materials:p.materials,progress:p.progress})),pawns:ordered().map(p=>({id:p.id,x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
   function restore(s){
-    if(!s||![1,2].includes(s.version)||!Array.isArray(s.pawns)||!Array.isArray(s.sites)||!s.stock)return false;
+    if(!s||![1,2,3].includes(s.version)||!Array.isArray(s.pawns)||!Array.isArray(s.sites)||!s.stock)return false;
     // Validate structure and finite stock before mutating the current world.
-    if(s.version===2){
+    if(s.version>=2){
       if(!Array.isArray(s.plots)||s.plots.length!==plots.length||s.pawns.length!==pawns.length||s.sites.length!==sites.length)return false;
       if(resources.some(k=>!Number.isSafeInteger(s.stock[k])||s.stock[k]<0))return false;
       for(const p of plots){const matches=s.plots.filter(v=>v?.id===p.id),v=matches[0],def=defs[p.kind];if(matches.length!==1||!['empty','planned','built'].includes(v.status)||!Number.isInteger(v.materials)||v.materials<0||v.materials>def.wood||!Number.isFinite(v.progress)||v.progress<0||v.progress>def.seconds||((v.status!=='planned')&&v.materials!==0)||(v.status==='empty'&&v.progress!==0)||(v.status==='built'&&v.progress!==def.seconds)||(v.status==='planned'&&v.progress>0&&v.materials!==def.wood))return false;}
@@ -773,43 +933,53 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       for(const site of sites){const matches=s.sites.filter(v=>v?.id===site.id),v=matches[0];if(matches.length!==1||!Number.isInteger(v.amount)||v.amount<0||v.amount>site.max||!Number.isFinite(v.regen)||v.regen<0||v.regen>18)return false;}
     }
     reservations.clear();
-    for(const p of pawns)release(p);
+    for(const p of pawns){clearJob(p);p.occupiedStop=null;p.waitingStop=false;}
     for(const p of plots){if(p.kind==='wall')hooks.setWall?.(p,false);const v=s.plots?.find(v=>v?.id===p.id);p.status=v?.status||'empty';p.materials=v?.materials||0;p.progress=v?.progress||0;if(p.kind==='wall'&&p.status==='built')hooks.setWall?.(p,true);}
     for(const k of resources)stock[k]=Math.max(0,Math.floor(num(s.stock[k],k==='water'?12:0)));
     for(const site of sites){const v=s.sites.find(v=>v?.id===site.id);site.amount=Math.floor(cap(num(v?.amount,site.max),0,site.max));site.regen=cap(num(v?.regen,0),0,18);}
-    for(const p of pawns){
+    for(const p of ordered()){
       p.retry=0;p.cargo=null;
       const v=s.pawns.find(v=>v?.id===p.id);if(!v)continue;
       const x=num(v.x,camp.x),y=num(v.y,camp.y);if(valid(x,y)){p.x=x;p.y=y;}else{p.x=camp.x;p.y=camp.y;}
       p.food=cap(num(v.food,86),0,100);p.rest=cap(num(v.rest,91),0,100);p.thirst=cap(num(v.thirst,100),0,100);p.priority=kinds.includes(v.priority)?v.priority:p.priority;
       p.cargo=v.cargo&&resources.includes(v.cargo.kind)&&Number.isInteger(v.cargo.amount)&&v.cargo.amount>0&&v.cargo.amount<=4?{kind:v.cargo.kind,amount:v.cargo.amount}:null;
     }
-    // Safe restart of interrupted jobs: transported materials and construction progress persist.
-    // Reconstruct valid jobs/reservations using the same admission checks as a new job.
-    if(s.version===2)for(const p of pawns){
+    // Restore actual stationary positions first. Moving residents may be
+    // passing through those positions and must not claim them.
+    for(const p of ordered()){
+      const v=s.pawns.find(v=>v?.id===p.id);
+      if(v?.job?.phase!=='moving'||s.version===3&&pointOK(v.occupiedStop)&&same(p,v.occupiedStop))placeAtLoad(p);
+    }
+    // Restore valid jobs and both reservation kinds via normal admission, in ID
+    // order. Prefer the saved stop when still available; never trust a saved map
+    // of ownership. Materials stay with their one actual owner.
+    if(s.version>=2)for(const p of ordered()){
       const v=s.pawns.find(v=>v?.id===p.id),j=v?.job;if(!j||!Object.hasOwn(times,j.type))continue;
       const site=sites.find(q=>q.id===j.siteId)||getPlot(j.siteId)||null;
-      const target=j.target;
-      if(!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))continue;
+      const target=pointOK(j.target)?cell(j.target):null;if(!target)continue;
       let ok=false,extra={};
-      if(j.type==='gather')ok=site&&sites.includes(site)&&same(target,site)&&!p.cargo&& (p.priority===site.kind||site.kind==='water');
-      if(j.type==='deliver')ok=!!p.cargo&&same(target,camp);
-      if(j.type==='eat'||j.type==='drink')ok=!p.cargo&&same(target,camp);
-      if(j.type==='rest')ok=!p.cargo&&(site?site.kind==='bed'&&site.status==='built'&&Math.abs(Math.floor(target.x)-Math.floor(site.x))+Math.abs(Math.floor(target.y)-Math.floor(site.y))===1:same(target,camp));
-      const near=site&&Math.abs(Math.floor(target.x)-Math.floor(site.x))+Math.abs(Math.floor(target.y)-Math.floor(site.y))===1;
-      if(j.type==='buildFetch'){ok=site?.status==='planned'&&!p.cargo&&p.priority!=='off'&&same(target,camp)&&Number.isInteger(j.amount)&&j.amount>0&&j.amount<=4&&site.materials+j.amount<=defs[site.kind].wood;extra={amount:j.amount};}
+      if(j.type==='gather')ok=site&&sites.includes(site)&&workPosition(j.type,site,target)&&!p.cargo&&(p.priority===site.kind||site.kind==='water');
+      if(j.type==='deliver')ok=!!p.cargo&&workPosition(j.type,null,target);
+      if(j.type==='eat'||j.type==='drink')ok=!p.cargo&&workPosition(j.type,null,target);
+      if(j.type==='rest')ok=!p.cargo&&(site?site.kind==='bed'&&site.status==='built'&&workPosition(j.type,site,target):workPosition(j.type,null,target));
+      const near=site&&workPosition('construct',site,target);
+      if(j.type==='buildFetch'){ok=site?.status==='planned'&&!p.cargo&&p.priority!=='off'&&workPosition(j.type,site,target)&&Number.isInteger(j.amount)&&j.amount>0&&j.amount<=4&&site.materials+j.amount<=defs[site.kind].wood;extra={amount:j.amount};}
       if(j.type==='buildDeliver')ok=site?.status==='planned'&&p.priority!=='off'&&near&&p.cargo?.kind==='wood'&&v.cargo?.buildId===site.id&&site.materials+p.cargo.amount<=defs[site.kind].wood;
       if(j.type==='construct')ok=site?.status==='planned'&&p.priority!=='off'&&!p.cargo&&near&&site.materials===defs[site.kind].wood;
-      if(ok&&begin(p,j.type,target,site,extra)){
+      if(j.type==='move'||j.type==='settle')ok=s.version===3&&pointOK(j.anchor)&&!j.siteId&&hooks.inBounds?.(j.anchor.x,j.anchor.y)!==false;
+      const anchor=workAnchor(j.type,site,j.anchor||target);
+      if(ok&&begin(p,j.type,anchor,site,extra,target)){
         if(j.type==='buildDeliver')p.cargo.buildId=site.id;
         p.job.remaining=cap(num(j.remaining,times[j.type]),0,times[j.type]);
         p.retry=cap(num(v.retry,0),0,.8);
       }
     }
+    for(const p of ordered())if(!p.job&&!p.occupiedStop)recoverStop(p);
     return true;
   }
-  function state(){return {...snapshot(),pawns:pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target}}:null})),plots:plots.map(p=>({...p,cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved()};}
-  return {camp,sites,plots,pawns,stock,labels,defs,update,setPriority,cyclePriority,snapshot,restore,state,planBuild,cancelBuild,woodReserved};
+  for(const p of ordered())placeAtLoad(p);
+  function state(){return {...snapshot(),pawns:ordered().map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...p,cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
+  return {camp,sites,plots,pawns,stock,labels,defs,update,setPriority,cyclePriority,snapshot,restore,state,planBuild,cancelBuild,woodReserved,moveResidents,cancelMove};
 }
 
 // Settlement placement is independent of simulation state and uses existing walkability.
@@ -834,6 +1004,23 @@ function makeSettlementLayout(){
   ],plots:[{id:'wall-1',kind:'wall',...point(136,141)},{id:'bed-1',kind:'bed',...point(134,142)}]};
 }
 const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
+  inBounds(x,y){return x>=0&&y>=0&&x<MW&&y<MH;},
+  reachableFrom(p){
+    const seen=new Uint8Array(N),queue=new Int32Array(N);
+    const sx=Math.floor(p.x),sy=Math.floor(p.y);
+    if(!walkable(sx,sy))return ()=>false;
+    let head=0,tail=1;queue[0]=idx(sx,sy);seen[queue[0]]=1;
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    while(head<tail){
+      const i=queue[head++],x=i%MW,y=(i/MW)|0;
+      for(const [dx,dy] of dirs){
+        const nx=x+dx,ny=y+dy;
+        if(!walkable(nx,ny)||dx&&dy&&(!walkable(nx,y)||!walkable(x,ny)))continue;
+        const j=idx(nx,ny);if(!seen[j]){seen[j]=1;queue[tail++]=j;}
+      }
+    }
+    return (x,y)=>x>=0&&y>=0&&x<MW&&y<MH&&!!seen[idx(Math.floor(x),Math.floor(y))];
+  },
   setWall(plot,on){const i=idx(Math.floor(plot.x),Math.floor(plot.y));if(on)builtWalls.add(i);else builtWalls.delete(i);},
   canBlock(plot){
     const x=Math.floor(plot.x),y=Math.floor(plot.y),px=Math.floor(player.x),py=Math.floor(player.y),t=player.path[0];
@@ -893,6 +1080,9 @@ function drawBuildPlot(p){
   }
 }
 function colonyStatus(p){
+  if(p.waitingStop)return '停止場所を探索中';
+  if(p.job?.type==='move')return '指示地点へ移動';
+  if(p.job?.type==='settle')return '停止位置を調整中';
   if(p.cargo)return '運搬：'+colony.labels[p.cargo.kind]+' '+p.cargo.amount;
   if(p.job?.type==='drink')return p.job.phase==='moving'?'水場へ移動':'飲水中';
   if(p.job?.type==='buildFetch')return '建築資材を取りに移動';
@@ -1068,6 +1258,7 @@ function drawWorld(now){
     const end=player.path[player.path.length-1],p=tilePoint(end.x,end.y);
     if(onScreen(p,24)){diamond(p.x,p.y,null,'#f5dc94');poly([[p.x,p.y-11],[p.x+5,p.y-6],[p.x,p.y-2],[p.x-5,p.y-6]],'#ebcc7e','#4c543d');}
   }
+  for(const a of colony.pawns){if(a.job?.type==='move'&&selected.includes(a.id)&&a.reservedStop){const p=tilePoint(Math.floor(a.reservedStop.x),Math.floor(a.reservedStop.y));if(onScreen(p,24))diamond(p.x,p.y,null,'#f5dc94');}}
   if(pointer.x>=0&&pointer.y>=0&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(pointer.x,pointer.y)){
     const t=screenToWorld(pointer.x,pointer.y),x=Math.floor(t.x),y=Math.floor(t.y);
     if(x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]){const p=tilePoint(x,y);diamond(p.x,p.y,null,walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
@@ -1177,7 +1368,7 @@ function drawUI(){
     hud(16,514,252,122,C.grass2);pixelText('住民  '+colony.pawns.length,29,524,15,'#d5e2c7');pixelText('C  管理',253,525,12,'#a9bc9f','right');
     colony.pawns.forEach((p,i)=>{
       const y=551+i*24;rect(27,y+3,8,8,actorColors(p)[1]);pixelText(p.name,42,y,14,'#e9eddd');
-      const status=p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?'建築中':'待機中';
+      const status=p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?'建築中':'待機中';
       pixelText(status,101,y+1,12,'#b5c5b2');
       rect(166,y+3,81,4,'#0f1c1b');if(p.food>0)rect(166,y+3,Math.max(1,Math.round(81*p.food/100)),4,p.food<30?'#d18b72':'#a9b978');
       rect(166,y+10,81,3,'#0f1c1b');if(p.rest>0)rect(166,y+10,Math.max(1,Math.round(81*p.rest/100)),3,'#84b8b5');
@@ -1197,14 +1388,18 @@ function drawUI(){
   drawPixelButton(803,657,93,36,'視点 [F]',C.gold0,cam.follow);
   drawPixelButton(902,657,87,36,'格子 [G]',C.gold0,showGrid);
   pixelText('右クリック：移動 / WASD：視点',1004,658,12,'#d0dacc','left',245);
-  pixelText('Space：停止 / R：走る',1004,677,12,'#a9beac','left',245);
+  pixelText(selected.some(id=>colony.pawns.some(a=>a.id===id))?'ドラッグ：範囲 / X：取消':'Space：停止 / R：走る',1004,677,12,'#a9beac','left',245);
   if(notificationTimer>0){const w=440;panel(640-w/2,84,w,34);pixelText(notification,640,92,15,'#f3e7c6','center',w-20);}
+  if(mouseSelect?.dragged&&!modal){
+    const g=mouseSelect,x=Math.min(g.x,g.toX),y=Math.min(g.y,g.toY),w=Math.abs(g.toX-g.x),h=Math.abs(g.toY-g.y);
+    rect(x,y,w,h,'#c8e7b522');ctx.strokeStyle='#e2d99c';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w,h);
+  }
   if(modal){
     rect(0,73,W,573,'#0c151c68');
     if(mapOpen)drawMapOverlay();if(inventoryOpen)drawInventoryOverlay();if(colonyOpen)drawColonyOverlay();
   }
 }
-function notify(message){notification=message;notificationTimer=3.2;}
+function notify(message,seconds=3.2){notification=message;notificationTimer=seconds;}
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
 function decodeBytes(s,target){const raw=atob(s);for(let i=0;i<raw.length&&i<target.length;i++)target[i]=raw.charCodeAt(i);}
 function saveGame(){try{saveTimer=0;const data={version:1,seed,player:{x:player.x,y:player.y},collection,discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),dayClock,timeMode,weather,simSpeed,lastSpeed,simTick,colony:colony.snapshot()};localStorage.setItem('grit-land-pixel-save',JSON.stringify(data));notify('旅の記録を保存しました');return true;}catch(e){notify('保存できませんでした');return false;}}
@@ -1238,13 +1433,41 @@ function pickScene(x,y){
   hits.sort((a,b)=>Number(b.actor)-Number(a.actor)||b.depth-a.depth);return hits[0]?.id||null;
 }
 
+function moveResidentOrder(ids,x,y){
+  const results=colony.moveResidents(ids,x,y);
+  const reasons={OUT_OF_BOUNDS:'マップ外',NO_STOP:'停止できる場所がありません',UNKNOWN_RESIDENT:'住民が見つかりません'};
+  const failed=Object.keys(reasons).flatMap(reason=>{const n=results.filter(v=>!v.accepted&&v.reason===reason).length;return n?[n+' 人：'+reasons[reason]]:[];});
+  if(failed.length)notify(failed.join(' / '),5);
+  return results;
+}
 function selectOrMove(p,button=0,shiftKey=false){
-  if(button===2){if(!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(p.x,p.y)){const w=screenToWorld(p.x,p.y);goTo(w.x,w.y);}return;}
+  if(developerTab!=='game')return;
+  if(button===2){
+    if(!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(p.x,p.y)){
+      const w=screenToWorld(p.x,p.y),ids=selected.filter(id=>colony.pawns.some(a=>a.id===id));
+      if(ids.length)moveResidentOrder(ids,w.x,w.y);else goTo(w.x,w.y);
+    }
+    return;
+  }
   if(button!==0)return;if(hitUI(p.x,p.y))return;
   if(mapOpen||inventoryOpen||colonyOpen){mapOpen=false;inventoryOpen=false;colonyOpen=false;return;}if(inHud(p.x,p.y))return;
   const id=pickScene(p.x,p.y);
   if(shiftKey&&id){if(selected.includes(id))selected=selected.filter(s=>s!==id);else selected.push(id);}
   else selected=id?[id]:[];
+}
+function cancelMouseSelection(){
+  if(mouseSelect?.dragged)selected=mouseSelect.base.slice();
+  mouseSelect=null;
+}
+function finishMouseSelection(p,e){
+  if(!mouseSelect||mouseSelect.id!==e.pointerId)return;
+  const g=mouseSelect;
+  mouseSelect=null;
+  if(!g.dragged)return;
+  if(mapOpen||inventoryOpen||colonyOpen){selected=g.base.slice();return;}
+  const left=Math.min(g.x,p.x),right=Math.max(g.x,p.x),top=Math.min(g.y,p.y),bottom=Math.max(g.y,p.y);
+  const hits=colony.pawns.filter(a=>{const q=screenPos(a.x,a.y),v=viewPoint({x:q.x,y:q.y-24});return v.x>=left&&v.x<=right&&v.y>=top&&v.y<=bottom;}).map(a=>a.id);
+  selected=g.shift?[...new Set([...g.base,...hits])]:hits;
 }
 function touchMetrics(){
   const a=[...touchPoints.values()];if(a.length<2)return null;
@@ -1269,10 +1492,17 @@ canvas.addEventListener('pointermove',e=>{
     }
     return;
   }
+  if(mouseSelect&&mouseSelect.id===e.pointerId&&(e.buttons&1)){
+    mouseSelect.toX=p.x;mouseSelect.toY=p.y;
+    if(Math.hypot(p.x-mouseSelect.x,p.y-mouseSelect.y)>8&&!mouseSelect.dragged){
+      mouseSelect.dragged=true;selected=mouseSelect.base.slice();
+    }
+  }
   pointer.x=p.x;pointer.y=p.y;canvas.style.cursor=inHud(p.x,p.y)?'default':'crosshair';
 });
 canvas.addEventListener('pointerleave',()=>{pointer.x=pointer.y=-999;});
 canvas.addEventListener('pointerdown',e=>{
+  if(developerTab!=='game')return;
   startAudio();const p=canvasPoint(e);
   if(e.pointerType==='touch'){
     pointer.x=pointer.y=-999;touchPoints.set(e.pointerId,p);canvas.setPointerCapture?.(e.pointerId);
@@ -1280,10 +1510,19 @@ canvas.addEventListener('pointerdown',e=>{
     else if(touchGesture){touchGesture.dragged=true;touchGesture.blocked=touchGesture.blocked||inHud(p.x,p.y);}
     return;
   }
+  if(e.button===2&&mouseSelect?.dragged){cancelMouseSelection();return;}
+  if(e.button===0){
+    cancelMouseSelection();
+    if(!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(p.x,p.y)){
+      mouseSelect={id:e.pointerId,x:p.x,y:p.y,toX:p.x,toY:p.y,base:selected.slice(),shift:!!e.shiftKey,dragged:false};
+      if(Number.isInteger(e.pointerId))canvas.setPointerCapture?.(e.pointerId);
+    }
+  }
   selectOrMove(p,e.button,e.shiftKey);
 });
 canvas.addEventListener('pointerup',e=>{
-  if(e.pointerType!=='touch'||!touchPoints.has(e.pointerId))return;
+  if(e.pointerType!=='touch'){finishMouseSelection(canvasPoint(e),e);return;}
+  if(!touchPoints.has(e.pointerId))return;
   const p=canvasPoint(e),g=touchGesture;
   touchPoints.delete(e.pointerId);
   if(touchPoints.size===0){
@@ -1293,8 +1532,10 @@ canvas.addEventListener('pointerup',e=>{
     touchGesture=null;
   }else if(g)g.dragged=true;
 });
-canvas.addEventListener('pointercancel',e=>{touchPoints.delete(e.pointerId);if(touchPoints.size===0)touchGesture=null;else if(touchGesture)touchGesture.dragged=true;});
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(developerTab!=='game'||e.target?.closest?.('#developer-tools'))return;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}if(k==='i'&&!e.repeat){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}if(k==='c'&&!e.repeat)toggleColony();if(k===' '&&!e.repeat)togglePause();if(['1','2','6'].includes(k)&&!e.repeat)setSimSpeed(Number(k));if(k==='f'&&!e.repeat)cam.follow=true;if(k==='g'&&!e.repeat)showGrid=!showGrid;if(!e.repeat){if(k==='+'||k==='=')stepZoom(1);if(k==='-'||k==='−')stepZoom(-1);if(k==='0')setZoom(1);}if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){mapOpen=false;inventoryOpen=false;colonyOpen=false;}});
+canvas.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){cancelMouseSelection();return;}touchPoints.delete(e.pointerId);if(touchPoints.size===0)touchGesture=null;else if(touchGesture)touchGesture.dragged=true;});
+canvas.addEventListener('lostpointercapture',e=>{if(e.pointerType!=='touch'&&mouseSelect?.id===e.pointerId)cancelMouseSelection();});
+addEventListener('blur',()=>{cancelMouseSelection();for(const k of Object.keys(keys))keys[k]=false;});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(developerTab!=='game'||e.target?.closest?.('#developer-tools'))return;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}if(k==='i'&&!e.repeat){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}if(k==='c'&&!e.repeat)toggleColony();if(k===' '&&!e.repeat)togglePause();if(['1','2','6'].includes(k)&&!e.repeat)setSimSpeed(Number(k));if(k==='x'&&!e.repeat&&!mapOpen&&!inventoryOpen&&!colonyOpen){for(const id of selected)colony.cancelMove(id);}if(k==='f'&&!e.repeat)cam.follow=true;if(k==='g'&&!e.repeat)showGrid=!showGrid;if(!e.repeat){if(k==='+'||k==='=')stepZoom(1);if(k==='-'||k==='−')stepZoom(-1);if(k==='0')setZoom(1);}if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){cancelMouseSelection();mapOpen=false;inventoryOpen=false;colonyOpen=false;}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 
 function startAudio(){if(audioCtx||!audioEnabled)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{audioCtx=new AC();audioMaster=audioCtx.createGain();audioMaster.gain.value=muted?0:.22;audioMaster.connect(audioCtx.destination);
@@ -1344,7 +1585,7 @@ function configureDeveloperView(tab='game',header=0,live=false){
   stage.style.display=tab==='game'?'':'none';resizeStage();
   if(changed){
     for(const key of Object.keys(keys))keys[key]=false;
-    touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
+    cancelMouseSelection();touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
     if(audioCtx&&wasGame!==(tab==='game')){
       try{const task=tab==='game'?audioCtx.resume():audioCtx.suspend();task?.catch?.(()=>{});}catch(e){}
     }
@@ -1395,12 +1636,12 @@ loadGame();
 const reachable=validateLandmarks();
 window.__game={
   step(n=1){for(let i=0;i<Math.max(0,Math.min(36000,n|0));i++)frameTick(1/60);render();return this.getState();},
-  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(key==='i'){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(key==='c'){toggleColony();}else if(key==='space'||key==='pause'){togglePause();}else if(['1','2','6'].includes(key)){setSimSpeed(Number(key));}else if(key==='f'){cam.follow=true;}else if(key==='g'){showGrid=!showGrid;}else if(key==='+'||key==='='){stepZoom(1);}else if(key==='-'||key==='−'){stepZoom(-1);}else if(key==='0'){setZoom(1);}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
+  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(key==='i'){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(key==='c'){toggleColony();}else if(key==='space'||key==='pause'){togglePause();}else if(['1','2','6'].includes(key)){setSimSpeed(Number(key));}else if(key==='x'){for(const id of selected)colony.cancelMove(id);}else if(key==='f'){cam.follow=true;}else if(key==='g'){showGrid=!showGrid;}else if(key==='+'||key==='='){stepZoom(1);}else if(key==='-'||key==='−'){stepZoom(-1);}else if(key==='0'){setZoom(1);}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
   goTo(x,y){const ok=goTo(Number(x),Number(y));return {accepted:ok,pathLength:player.path.length};},
   save(){return saveGame();},load(){return loadGame();},toggleMap(){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value))weather=value;return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,
-  colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
+  colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
   getState(){return {simTick,simSpeed,colony:colony.state(),colonyOpen,buildTab,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
