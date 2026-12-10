@@ -7,7 +7,7 @@ function exportPreview(artModule){
  const doc={createElement(){
   const c={ops:[],getContext(){let color='';return {set fillStyle(v){color=v},fillRect(x,y,w,h){c.ops.push([x,y,w,h,color]);}}}};return c;
  }};
- const art=artModule.createCharacterArt(doc),width=1120,height=1020;
+ const art=artModule.createCharacterArt(doc,[]),width=1120,height=1020;
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  let out=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" role="img" aria-labelledby="title desc">','<title id="title">Grit-Land — character renderer comparison</title>','<desc id="desc">Exact runtime pixels of the four procedural character designs, enlarged nearest-neighbor. No generated concept images.</desc>','<rect width="1120" height="1020" fill="#172720"/>','<g font-family="system-ui,sans-serif" fill="#f1e3c0"><text x="28" y="36" font-size="23" font-weight="bold">GRIT-LAND / CHARACTER RENDERERS</text><text x="28" y="60" font-size="13" fill="#b9c6b4">Fourth iteration · line limbs + hand and shoe tips · 48 × 56 px cells</text></g>'];
  function sprite(id,face,pose,x,y,zoom){
