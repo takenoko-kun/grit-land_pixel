@@ -10,7 +10,7 @@
   * { box-sizing: border-box; }
   html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#101b20; }
   body { display:grid; place-items:center; font-family: ui-monospace, "MS Gothic", monospace; }
-  #stage { width:1280px; height:720px; position:relative; overflow:hidden; transform-origin:center center; background:#172a2b; image-rendering:pixelated; }
+  #stage { position:absolute; left:50%; top:50%; width:1280px; height:720px; overflow:hidden; transform-origin:center center; background:#172a2b; image-rendering:pixelated; }
   canvas { display:block; width:1280px; height:720px; image-rendering:pixelated; cursor:crosshair; }
   #vignette { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 4px #0d1a1d, inset 0 0 0 7px #6b6246; }
   #boot { position:absolute; inset:0; display:grid; place-items:center; background:rgba(8,17,20,.94); color:#e6d9ad; z-index:5; }
@@ -31,10 +31,10 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">THE QUIET RUINS · PIXEL EXPLORATION PROTOTYPE</div>
+      <div class="sub">森の遺跡と小さな集落 · 試作版 0.2</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで調べる。右クリックで移動先を指示。WASDで視点を動かせます。</p>
-      <p>神殿、崩れた回廊、水晶の庭、滝の渓谷を巡り、六つの遺物を探してください。</p>
+      <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
       <button id="start">冒険を始める</button>
       <div class="tiny">音声は開始後に有効になります · セーブはこのブラウザに保存されます</div>
     </div>
@@ -48,7 +48,7 @@ const canvas=document.getElementById('game'), ctx=canvas.getContext('2d',{alpha:
 ctx.imageSmoothingEnabled=false;
 const stage=document.getElementById('stage');
 let scale=1;
-function resizeStage(){ scale=Math.max(1,Math.floor(Math.min(innerWidth/W,innerHeight/H))); stage.style.transform=`scale(${scale})`; }
+function resizeStage(){ scale=Math.min(innerWidth/W,innerHeight/H); stage.style.transform=`translate(-50%, -50%) scale(${scale})`; }
 addEventListener('resize',resizeStage); resizeStage();
 
 // 40-color palette: warm light, cool shadow, restrained forest greens.
@@ -347,7 +347,7 @@ function drawObject(o,now){switch(o.kind){case'tree':drawTree(o,now);break;case'
 const player={x:130.5,y:137.5,path:[],dir:2,walking:false,running:false,step:0,footstepTimer:0,clothL:{x:-8,y:-27,px:-8,py:-27},clothR:{x:8,y:-27,px:8,py:-27}};
 const cam={x:player.x,y:player.y,follow:true};
 let timeMode='auto',dayClock=96,weather='晴れ',weatherTimer=0,elapsed=0,runToggle=false;
-let selected=[],mapOpen=false,inventoryOpen=false,tutorial=true,muted=false,notification='',notificationTimer=0,saveTimer=0,frame=0,fps=60;
+let selected=[],mapOpen=false,inventoryOpen=false,colonyOpen=false,gameStarted=false,tutorial=true,muted=false,notification='',notificationTimer=0,saveTimer=0,frame=0,fps=60;
 let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,nextInsectAt=0,noiseGainNode=null,ambientOsc=[];
 const keys=Object.create(null),hitTargets=[];
 function walkable(x,y){x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!blocked[i];}
@@ -366,6 +366,157 @@ function astar(sx,sy,tx,ty){const start=nearestWalkable(sx,sy),goal=nearestWalka
   if(came[g]===-1)return [];
   const rev=[];let at=g;while(at!==s&&at!==-1){rev.push({x:at%MW,y:(at/MW)|0});at=came[at];}rev.reverse();return rev;
 }
+
+function createColony(layout, route, valid, announce=()=>{}) {
+  const kinds=['wood','stone','food','off'], labels={wood:'木材',stone:'石材',food:'食料',off:'休業'};
+  const cap=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const num=(v,f)=>Number.isFinite(v)?v:f;
+  const siteCaps={wood:40,stone:36,food:16};
+  const camp={...layout.camp};
+  const sites=layout.sites.map(s=>({...s,max:siteCaps[s.kind],amount:siteCaps[s.kind],regen:0}));
+  const stock={wood:0,stone:0,food:8};
+  const reservations=new Map();
+  const pawns=layout.starts.map((s,i)=>({id:'settler-'+(i+1),name:['リナ','ガルド','ミラ'][i],priority:kinds[i],x:s.x,y:s.y,food:86-i*5,rest:91-i*4,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14][i],clothLight:[20,31,16][i],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}}));
+  const same=(p,t)=>Math.floor(p.x)===Math.floor(t.x)&&Math.floor(p.y)===Math.floor(t.y);
+  const mealsReserved=()=>pawns.filter(p=>p.job?.type==='eat').length;
+  const foodFree=()=>stock.food-mealsReserved();
+  function release(p){const s=p.job?.siteId;if(s&&reservations.get(s)===p.id)reservations.delete(s);p.job=null;p.path=[];p.walking=false;}
+  function begin(p,type,target,site=null){
+    if(site&&(site.amount<1||reservations.has(site.id)))return false;
+    if(type==='eat'&&foodFree()<1)return false;
+    if(!valid(target.x,target.y))return false;
+    const path=same(p,target)?[]:route(p.x,p.y,target.x,target.y);
+    if(!same(p,target)&&(!path||!path.length))return false;
+    p.job={type,siteId:site?.id??null,phase:path.length?'moving':'working',remaining:({gather:3,deliver:.7,eat:2,rest:0})[type]};
+    p.path=path.slice();
+    if(site)reservations.set(site.id,p.id);
+    return true;
+  }
+  function choose(p){
+    if(p.cargo){begin(p,'deliver',camp);return;}
+    if(p.food<=35&&foodFree()>0&&begin(p,'eat',camp))return;
+    if(p.rest<=30&&begin(p,'rest',camp))return;
+    if(p.priority==='off')return;
+    const candidates=sites.filter(s=>s.kind===p.priority&&s.amount>0&&!reservations.has(s.id)).sort((a,b)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(p.x-b.x,p.y-b.y)||a.id.localeCompare(b.id));
+    for(const s of candidates)if(begin(p,'gather',s,s))return;
+  }
+  function advance(p,dt){
+    p.walking=false;
+    const t=p.path[0];if(!t){p.job.phase='working';return;}
+    const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),speed=2.5,step=speed*dt;
+    if(!valid(x,y)){release(p);p.retry=.8;return;}
+    if(d<=step+.001){p.x=x;p.y=y;p.path.shift();if(!p.path.length)p.job.phase='working';}
+    else{p.x+=dx/d*step;p.y+=dy/d*step;}
+    if(d>.001){p.walking=true;p.step+=dt*10;p.dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;}
+  }
+  function work(p,dt){
+    const j=p.job;
+    if(j.type==='rest'){p.rest=cap(p.rest+dt*13,0,100);if(p.rest>=95)release(p);return;}
+    j.remaining-=dt;if(j.remaining>0)return;
+    if(j.type==='gather'){
+      const s=sites.find(s=>s.id===j.siteId);
+      if(s&&s.amount>0&&reservations.get(s.id)===p.id&&!p.cargo){const amount=Math.min(s.amount,s.kind==='food'?3:4);s.amount-=amount;p.cargo={kind:s.kind,amount};}
+    }else if(j.type==='deliver'&&p.cargo){const {kind,amount}=p.cargo;stock[kind]+=amount;p.cargo=null;announce(p.name+'：'+labels[kind]+' '+amount+' を搬入');}
+    else if(j.type==='eat'&&stock.food>0){stock.food--;p.food=cap(p.food+45,0,100);}
+    release(p);p.retry=0;
+  }
+  function update(dt){
+    for(const s of sites)if(s.kind==='food'){if(s.amount>=s.max)s.regen=0;else{s.regen+=dt;while(s.regen>=18&&s.amount<s.max){s.amount++;s.regen-=18;}}}
+    for(const p of pawns){
+      p.food=cap(p.food-dt*.55,0,100);
+      if(p.job?.type!=='rest'||p.job.phase!=='working')p.rest=cap(p.rest-dt*.4,0,100);
+      if(p.job?.type==='gather'&&(p.rest<=30||(p.food<=35&&foodFree()>0))){release(p);p.retry=0;}
+      if(p.job?.type==='rest'&&p.food<=10&&foodFree()>0){release(p);p.retry=0;}
+      if(!p.job){p.retry-=dt;if(p.retry<=0){choose(p);p.retry=.8;}}
+      if(p.job){if(p.job.phase==='moving')advance(p,dt);else{p.walking=false;work(p,dt);}}
+    }
+  }
+  function setPriority(id,priority){const p=pawns.find(p=>p.id===id);if(!p||!kinds.includes(priority))return false;if(p.priority===priority)return true;p.priority=priority;if(p.job?.type==='gather')release(p);p.retry=0;return true;}
+  function cyclePriority(id){const p=pawns.find(p=>p.id===id);return p?setPriority(id,kinds[(kinds.indexOf(p.priority)+1)%kinds.length]):false;}
+  function snapshot(){return {version:1,stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),pawns:pawns.map(p=>({id:p.id,x:p.x,y:p.y,food:p.food,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null}))};}
+  function restore(s){
+    if(!s||s.version!==1||!Array.isArray(s.pawns)||!Array.isArray(s.sites)||!s.stock)return false;
+    reservations.clear();
+    for(const k of kinds.slice(0,3))stock[k]=Math.max(0,Math.floor(num(s.stock[k],stock[k])));
+    for(const site of sites){const v=s.sites.find(v=>v?.id===site.id);if(v){site.amount=Math.floor(cap(num(v.amount,site.max),0,site.max));site.regen=cap(num(v.regen,0),0,18);}}
+    for(const p of pawns){
+      release(p);p.retry=0;
+      const v=s.pawns.find(v=>v?.id===p.id);if(!v)continue;
+      const x=num(v.x,camp.x),y=num(v.y,camp.y);if(valid(x,y)){p.x=x;p.y=y;}else{p.x=camp.x;p.y=camp.y;}
+      p.food=cap(num(v.food,86),0,100);p.rest=cap(num(v.rest,91),0,100);p.priority=kinds.includes(v.priority)?v.priority:p.priority;
+      p.cargo=v.cargo&&kinds.slice(0,3).includes(v.cargo.kind)&&Number.isInteger(v.cargo.amount)&&v.cargo.amount>0&&v.cargo.amount<=4?{kind:v.cargo.kind,amount:v.cargo.amount}:null;
+    }
+    return true;
+  }
+  function state(){return {...snapshot(),pawns:pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,food:p.food,rest:p.rest,priority:p.priority,cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job}:null})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved()};}
+  return {camp,sites,pawns,stock,labels,update,setPriority,cyclePriority,snapshot,restore,state};
+}
+
+// Settlement placement is independent of simulation state and uses existing walkability.
+function makeSettlementLayout(){
+  const used=new Set();
+  function point(x,y){
+    for(let r=0;r<=12;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      const tx=x+dx,ty=y+dy,key=tx+','+ty;
+      if(used.has(key)||!walkable(tx,ty)||dist(tx+.5,ty+.5,130.5,137.5)>9.5)continue;
+      if(Math.floor(player.x)!==tx||Math.floor(player.y)!==ty){if(!astar(player.x,player.y,tx+.5,ty+.5).length)continue;}
+      used.add(key);return {x:tx+.5,y:ty+.5};
+    }
+    throw Error('集落の配置場所がありません');
+  }
+  const camp=point(133,138);
+  return {camp,starts:[point(132,137),point(134,138),point(133,139)],sites:[
+    {id:'wood-1',kind:'wood',...point(125,137)},
+    {id:'stone-1',kind:'stone',...point(131,144)},
+    {id:'food-1',kind:'food',...point(138,137)}
+  ]};
+}
+const colony=createColony(makeSettlementLayout(),astar,walkable);
+function drawColonySite(site,now){
+  const q=screenPos(site.x,site.y),x=q.x,y=q.y;
+  drawShadow(x,y+2,14);
+  if(site.kind==='camp'){
+    poly([[x-20,y],[x,y-10],[x+20,y],[x,y+10]],color(C.soil1),color(C.wood0));
+    for(let i=-1;i<=1;i++){const xx=x+i*10;rect(xx-4,y-9,9,7,color(C.wood0));rect(xx-3,y-8,7,2,color(C.wood3));rect(xx-2,y-5,5,2,color(C.wood2));}
+    rect(x-2,y-15,4,15,color(C.wood1));rect(x-1,y-18,8,5,color(C.gold1));rect(x,y-17,5,1,color(C.white));
+    return;
+  }
+  if(site.amount>0){
+    if(site.kind==='wood'){for(let i=0;i<3;i++){rect(x-13+i*6,y-8+i*2,15,5,color(C.wood1));rect(x-12+i*6,y-8+i*2,10,1,color(C.wood3));rect(x+i*6,y-7+i*2,4,3,color(C.wood2));}}
+    else if(site.kind==='stone'){for(let i=0;i<3;i++){const xx=x-9+i*8,yy=y-2+(i%2)*3;poly([[xx-5,yy],[xx-3,yy-7],[xx+3,yy-9],[xx+6,yy-3],[xx+4,yy+1]],color(C.stone1),color(C.ink));rect(xx-2,yy-6,5,2,color(C.stone3));}}
+    else{for(let i=0;i<3;i++){const xx=x-8+i*8;poly([[xx-6,y],[xx-6,y-8],[xx,y-13],[xx+6,y-7],[xx+6,y]],color(C.leaf1),color(C.deep));rect(xx-3,y-9,3,2,color(C.leaf3));rect(xx+1,y-5,3,3,color(C.flower));}}
+  }else{rect(x-5,y-2,10,2,color(C.soil1));}
+  rect(x-10,y+7,20,3,color(C.deep));if(site.amount>0)rect(x-9,y+8,Math.max(1,Math.round(18*site.amount/site.max)),1,color(C.gold1));
+}
+function colonyStatus(p){
+  if(p.cargo)return '運搬：'+colony.labels[p.cargo.kind]+' '+p.cargo.amount;
+  if(p.job?.type==='gather')return p.job.phase==='moving'?'採集場所へ移動':'採集作業中';
+  if(p.job?.type==='eat')return p.job.phase==='moving'?'食事へ移動':'食事中';
+  if(p.job?.type==='rest')return p.job.phase==='moving'?'休息へ移動':'休息中';
+  if(p.food<=35&&colony.stock.food===0)return '食料不足';
+  return '待機中';
+}
+function toggleColony(){colonyOpen=!colonyOpen;mapOpen=false;inventoryOpen=false;}
+function drawColonyOverlay(){
+  panel(350,115,580,490,C.gold1);pixelText('集落管理 · 住民の暮らし',640,134,20,color(C.gold1),'center');
+  pixelText('備蓄　木材 '+colony.stock.wood+'　石材 '+colony.stock.stone+'　食料 '+colony.stock.food,375,172,17,'#e8dfbd');
+  pixelText('住民 / 行動　　満腹度・休息度　　担当作業',375,208,14,'#a4b6a3');
+  for(let i=0;i<colony.pawns.length;i++){
+    const p=colony.pawns[i],y=236+i*88;
+    rect(374,y,532,78,'#1c302e');
+    pixelText(p.name,385,y+7,17,color(C.gold1));pixelText(colonyStatus(p),385,y+32,13,'#d2d9bd');
+    for(const [j,value,label] of [[0,p.food,'食事'],[1,p.rest,'休息']]){
+      const yy=y+8+j*28;pixelText(label+' '+Math.round(value)+'%',562,yy,12,'#d6d1b3');
+      rect(562,yy+17,150,5,color(C.ink));if(value>0)rect(563,yy+18,Math.max(1,Math.round(148*value/100)),3,color(value<30?C.gold0:C.grass2));
+    }
+    drawPixelButton(735,y+15,155,40,colony.labels[p.priority]+' [変更]',C.grass2);
+    hitTargets[hitTargets.length-1].action='colony-priority:'+p.id;
+  }
+  pixelText('担当をクリックで変更。食事・休息・運搬は自動です。',375,514,13,'#b9c7ae');
+  drawPixelButton(740,550,155,37,'集落を閉じる',C.gold1);
+}
+
 function goTo(x,y){const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
 function reveal(){const cx=Math.floor(player.x),cy=Math.floor(player.y),r=10;let changed=false;for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=idx(x,y);if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r&&!explored[i]){explored[i]=1;exploredCount++;changed=true;}}if(changed)mapDirty=true;
   for(const l of landmarks){if(!discovered.has(l.id)&&dist(player.x,player.y,l.x,l.y)<l.radius){discovered.add(l.id);notify(`発見：${l.name}`);playChime(660,0.14);}}
@@ -383,22 +534,22 @@ function updatePlayer(dt){player.walking=false;if(player.path.length){const targ
   if(cam.follow){cam.x+=(player.x-cam.x)*Math.min(1,dt*7);cam.y+=(player.y-cam.y)*Math.min(1,dt*7);}
   if(player.walking){player.footstepTimer-=dt;if(player.footstepTimer<=0){playFootstep();player.footstepTimer=runToggle?.29:.48;}}else player.footstepTimer=Math.min(player.footstepTimer,.12);updateCloth(dt,Math.sin(elapsed*.8)*1.3+(weather==='雨'?1.8:0));reveal();
 }
-function drawPlayer(now){const p=screenPos(player.x,player.y),sx=p.x,sy=p.y;const bob=player.walking?Math.round(Math.sin(player.step*2)*2):Math.round(Math.sin(now*2.1)*1);drawShadow(sx,sy+1,12);
-  const dir=player.dir,side=(dir===0||dir===1||dir===7)?-1:(dir===3||dir===4||dir===5)?1:0,backFacing=[1,2,3].includes(dir);
+function drawPlayer(now,actor=player){const p=screenPos(actor.x,actor.y),sx=p.x,sy=p.y;const bob=actor.walking?Math.round(Math.sin(actor.step*2)*2):Math.round(Math.sin(now*2.1)*1);drawShadow(sx,sy+1,12);
+  const dir=actor.dir,side=(dir===0||dir===1||dir===7)?-1:(dir===3||dir===4||dir===5)?1:0,backFacing=[1,2,3].includes(dir);
   // cape is a two-point Verlet cloth panel, kept behind the body.
-  const l=player.clothL,r=player.clothR;poly([[sx-7,sy-40+bob],[sx+7,sy-40+bob],[sx+r.x,sy+r.y-6+bob],[sx+l.x,sy+l.y-5+bob]],color(C.cloth0),color(C.deep));poly([[sx-4,sy-35+bob],[sx+4,sy-35+bob],[sx+r.x*.65,sy+r.y*.85+bob],[sx+l.x*.65,sy+l.y*.85+bob]],color(C.cloth1));
+  const l=actor.clothL,r=actor.clothR;poly([[sx-7,sy-40+bob],[sx+7,sy-40+bob],[sx+r.x,sy+r.y-6+bob],[sx+l.x,sy+l.y-5+bob]],color(actor.clothDark??C.cloth0),color(C.deep));poly([[sx-4,sy-35+bob],[sx+4,sy-35+bob],[sx+r.x*.65,sy+r.y*.85+bob],[sx+l.x*.65,sy+l.y*.85+bob]],color(actor.clothLight??C.cloth1));
   // legs: alternating step phase, with a planted far foot.
-  const stride=player.walking?Math.sin(player.step)*4:0, stride2=player.walking?Math.sin(player.step+Math.PI)*4:0;
+  const stride=actor.walking?Math.sin(actor.step)*4:0, stride2=actor.walking?Math.sin(actor.step+Math.PI)*4:0;
   rect(sx-6+Math.round(stride*.35),sy-17+bob,5,12,color(C.wood0));rect(sx-7+Math.round(stride*.35),sy-6+bob,7,4,color(C.wood2));
   rect(sx+2+Math.round(stride2*.35),sy-17+bob,5,12,color(C.wood1));rect(sx+1+Math.round(stride2*.35),sy-6+bob,7,4,color(C.wood3));
   // tunic and shoulder mantle
-  poly([[sx-9,sy-43+bob],[sx-7,sy-53+bob],[sx+7,sy-53+bob],[sx+10,sy-42+bob],[sx+7,sy-20+bob],[sx-7,sy-20+bob]],color(C.cloth0),color(C.ink));
-  poly([[sx-7,sy-48+bob],[sx,sy-53+bob],[sx+7,sy-48+bob],[sx+5,sy-42+bob],[sx-5,sy-42+bob]],color(C.cloth1));
+  poly([[sx-9,sy-43+bob],[sx-7,sy-53+bob],[sx+7,sy-53+bob],[sx+10,sy-42+bob],[sx+7,sy-20+bob],[sx-7,sy-20+bob]],color(actor.clothDark??C.cloth0),color(C.ink));
+  poly([[sx-7,sy-48+bob],[sx,sy-53+bob],[sx+7,sy-48+bob],[sx+5,sy-42+bob],[sx-5,sy-42+bob]],color(actor.clothLight??C.cloth1));
   rect(sx-3,sy-50+bob,6,3,color(C.gold0));rect(sx-1,sy-46+bob,2,17,color(C.wood0));
   // arms swing subtly; facing changes the visible silhouette.
-  const armSwing=player.walking?Math.round(Math.sin(player.step+Math.PI/2)*3):0;
+  const armSwing=actor.walking?Math.round(Math.sin(actor.step+Math.PI/2)*3):0;
   rect(sx-12+side*2,sy-45+bob+armSwing,5,15,color(C.wood0));rect(sx-12+side*2,sy-31+bob+armSwing,5,4,color(C.skin));
-  rect(sx+7+side*2,sy-45+bob-armSwing,5,15,color(C.cloth0));rect(sx+8+side*2,sy-31+bob-armSwing,4,4,color(C.skin));
+  rect(sx+7+side*2,sy-45+bob-armSwing,5,15,color(actor.clothDark??C.cloth0));rect(sx+8+side*2,sy-31+bob-armSwing,4,4,color(C.skin));
   // head, hair and small directional eye pixel.
   const hx=sx+side*1,hy=sy-64+bob;rect(hx-6,hy-7,13,14,color(C.skin));rect(hx-5,hy-8,11,4,color(C.wood0));rect(hx-7,hy-4,3,8,color(C.wood0));rect(hx+5,hy-3,3,7,color(C.wood1));rect(hx-4,hy+4,9,3,color(C.skinShade));
   if(!backFacing){const eyeX=side<0?hx-4:hx+3;rect(eyeX,hy-1,2,2,color(C.ink));if(dir===5||dir===6||dir===7)rect(hx-3,hy+1,7,1,color(C.skinShade));}else{rect(hx-6,hy-4,12,5,color(C.wood0));rect(hx-4,hy-7,8,3,color(C.wood1));}
@@ -433,8 +584,10 @@ function drawWorld(now){rect(0,0,W,H,color(C.deep));
   const drawables=[];
   for(const o of objects){if(o.x<minX-4||o.x>maxX+4||o.y<minY-4||o.y>maxY+4)continue;const oi=idx(clamp(Math.floor(o.x),0,255),clamp(Math.floor(o.y),0,255));if(!explored[oi])continue;drawables.push({depth:o.x+o.y+.0001,kind:'object',o});}
   for(const p of pickups){if(p.taken||p.x<minX||p.x>maxX||p.y<minY||p.y>maxY)continue;if(!explored[idx(Math.floor(p.x),Math.floor(p.y))])continue;drawables.push({depth:p.x+p.y,kind:'pickup',p});}
+  for(const s of [{...colony.camp,kind:'camp'},...colony.sites])if(explored[idx(Math.floor(s.x),Math.floor(s.y))])drawables.push({depth:s.x+s.y,kind:'colonySite',s});
+  for(const p of colony.pawns)if(explored[idx(Math.floor(p.x),Math.floor(p.y))])drawables.push({depth:p.x+p.y,kind:'settler',p});
   drawables.push({depth:player.x+player.y,kind:'player'});drawables.sort((a,b)=>a.depth-b.depth);
-  for(const d of drawables){if(d.kind==='player')drawPlayer(now);else if(d.kind==='pickup')drawPickup(d.p,now);else{const o=d.o;const overlap=o.kind==='tree'&&dist(o.x,o.y,player.x,player.y)<1.8&&o.x+o.y>player.x+player.y;if(overlap)ctx.globalAlpha=.62;drawObject(o,now);ctx.globalAlpha=1;}}
+  for(const d of drawables){if(d.kind==='player')drawPlayer(now);else if(d.kind==='colonySite')drawColonySite(d.s,now);else if(d.kind==='settler'){drawPlayer(now,d.p);if(d.p.cargo){const q=screenPos(d.p.x,d.p.y);rect(q.x+8,q.y-38,7,8,color(C.wood1));rect(q.x+9,q.y-37,5,2,color(C.wood3));}}else if(d.kind==='pickup')drawPickup(d.p,now);else{const o=d.o;const overlap=o.kind==='tree'&&dist(o.x,o.y,player.x,player.y)<1.8&&o.x+o.y>player.x+player.y;if(overlap)ctx.globalAlpha=.62;drawObject(o,now);ctx.globalAlpha=1;}}
   // Soft, pixel-stepped environmental atmosphere, not a fullscreen blur.
   drawAtmosphere();drawParticles();
   if(selected.length){const s=selected[0];if(s==='player'){const p=screenPos(player.x,player.y);poly([[p.x,p.y-4],[p.x+11,p.y+1],[p.x,p.y+6],[p.x-11,p.y+1]],null,color(C.gold1));}else{const o=objects.find(v=>v.id===s);if(o){const p=screenPos(o.x,o.y);poly([[p.x,p.y-3],[p.x+13,p.y+3],[p.x,p.y+9],[p.x-13,p.y+3]],null,color(C.gold1));}}}
@@ -468,28 +621,29 @@ function drawUI(){hitTargets.length=0;
   drawPixelButton(420,644,100,42,`音 ${muted?'OFF':'ON'}`,C.gold0,false);
   drawPixelButton(529,644,100,42,'保存',C.gold0,false);
   drawPixelButton(638,644,100,42,'記録 [I]',C.grass2,inventoryOpen);
-  pixelText('右クリック：移動   WASD：視点   R：走る   Shift＋左クリック：複数選択',760,651,11,'#c8c8aa');
-  pixelText('道をたどり、森の奥に眠る遺物を見つけよう。',760,674,12,'#8da58b');
+  drawPixelButton(748,644,112,42,'集落 [C]',C.grass2,colonyOpen);
+  pixelText('木 '+colony.stock.wood+'  石 '+colony.stock.stone+'  食 '+colony.stock.food,878,650,15,'#e8dfbd');
+  pixelText('右クリック：移動  WASD：視点  R：走る',878,674,11,'#8da58b');
   if(notificationTimer>0){panel(420,92,440,42,C.gold1);pixelText(notification,640,104,16,'#f2e6c7','center');}
-  if(mapOpen)drawMapOverlay();if(inventoryOpen)drawInventoryOverlay();
-  if(selected.length&&!mapOpen&&!inventoryOpen){let label='';if(selected[0]==='player')label='旅人';else{const o=objects.find(v=>v.id===selected[0]);if(o)label=({tree:'古木',rock:'苔むした岩',temple:'古代神殿',ruins:'崩壊した回廊',crystalGarden:'水晶の庭園',plaza:'石像の広場',shrine:'森の祠',waterfall:'白霧の滝',bridge:'木製の橋',statue:'石像',lantern:'古いランタン',stone:'石柱',brokenColumn:'折れた石柱',fern:'シダ',reed:'水辺の葦'})[o.kind]||'地物';}if(label){const p=screenPos(player.x,player.y);panel(520,570,240,36,C.gold0);pixelText(label,640,579,14,color(C.gold1),'center');}}
+  if(mapOpen)drawMapOverlay();if(inventoryOpen)drawInventoryOverlay();if(colonyOpen)drawColonyOverlay();
+  if(selected.length&&!mapOpen&&!inventoryOpen&&!colonyOpen){let label='';if(selected[0]==='player')label='旅人';else{const o=objects.find(v=>v.id===selected[0]);if(o)label=({tree:'古木',rock:'苔むした岩',temple:'古代神殿',ruins:'崩壊した回廊',crystalGarden:'水晶の庭園',plaza:'石像の広場',shrine:'森の祠',waterfall:'白霧の滝',bridge:'木製の橋',statue:'石像',lantern:'古いランタン',stone:'石柱',brokenColumn:'折れた石柱',fern:'シダ',reed:'水辺の葦'})[o.kind]||'地物';}if(label){const p=screenPos(player.x,player.y);panel(520,570,240,36,C.gold0);pixelText(label,640,579,14,color(C.gold1),'center');}}
 }
 
 function notify(message){notification=message;notificationTimer=3.2;}
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
 function decodeBytes(s,target){const raw=atob(s);for(let i=0;i<raw.length&&i<target.length;i++)target[i]=raw.charCodeAt(i);}
-function saveGame(){try{saveTimer=0;const data={version:1,seed,player:{x:player.x,y:player.y},collection,discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),dayClock,timeMode,weather};localStorage.setItem('grit-land-pixel-save',JSON.stringify(data));notify('旅の記録を保存しました');return true;}catch(e){notify('保存できませんでした');return false;}}
-function loadGame(){try{const raw=localStorage.getItem('grit-land-pixel-save');if(!raw)return false;const d=JSON.parse(raw);if(d.version!==1)return false;player.x=clamp(d.player?.x??player.x,1,254);player.y=clamp(d.player?.y??player.y,1,254);player.path=[];player.walking=false;player.footstepTimer=0;runToggle=false;cam.follow=true;Object.assign(collection,d.collection||{});(d.discovered||[]).forEach(v=>discovered.add(v));const taken=new Set(d.taken||[]);pickups.forEach(p=>p.taken=taken.has(p.id));if(d.explored){decodeBytes(d.explored,explored);exploredCount=0;for(let i=0;i<N;i++)exploredCount+=explored[i];mapDirty=true;}dayClock=d.dayClock??dayClock;timeMode=d.timeMode||timeMode;weather=d.weather||weather;cam.x=player.x;cam.y=player.y;notify('前回の旅の記録を読み込みました');return true;}catch(e){return false;}}
+function saveGame(){try{saveTimer=0;const data={version:1,seed,player:{x:player.x,y:player.y},collection,discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),dayClock,timeMode,weather,colony:colony.snapshot()};localStorage.setItem('grit-land-pixel-save',JSON.stringify(data));notify('旅の記録を保存しました');return true;}catch(e){notify('保存できませんでした');return false;}}
+function loadGame(){try{const raw=localStorage.getItem('grit-land-pixel-save');if(!raw)return false;const d=JSON.parse(raw);if(d.version!==1)return false;player.x=clamp(d.player?.x??player.x,1,254);player.y=clamp(d.player?.y??player.y,1,254);player.path=[];player.walking=false;player.footstepTimer=0;runToggle=false;cam.follow=true;Object.assign(collection,d.collection||{});(d.discovered||[]).forEach(v=>discovered.add(v));const taken=new Set(d.taken||[]);pickups.forEach(p=>p.taken=taken.has(p.id));if(d.explored){decodeBytes(d.explored,explored);exploredCount=0;for(let i=0;i<N;i++)exploredCount+=explored[i];mapDirty=true;}dayClock=d.dayClock??dayClock;timeMode=d.timeMode||timeMode;weather=d.weather||weather;if(d.colony)colony.restore(d.colony);cam.x=player.x;cam.y=player.y;notify('前回の旅の記録を読み込みました');return true;}catch(e){return false;}}
 function cycleTime(){const modes=['auto','morning','day','dusk','night'];timeMode=modes[(modes.indexOf(timeMode)+1)%modes.length];updatePalette();notify(`時間帯：${timeLabel()}`);}
 function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];notify(`天候：${weather}`);}
-function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('地図')){mapOpen=!mapOpen;inventoryOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a.startsWith('記録')){inventoryOpen=!inventoryOpen;mapOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
+function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('colony-priority:')){colony.cyclePriority(a.slice(16));}else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a.startsWith('記録')){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
 function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{startAudio();const p=canvasPoint(e);if(e.button===2){if(!mapOpen&&!inventoryOpen){const w=screenToWorld(p.x,p.y);goTo(w.x,w.y);}return;}if(e.button!==0)return;if(hitUI(p.x,p.y))return;if(mapOpen||inventoryOpen){mapOpen=false;inventoryOpen=false;return;}
+canvas.addEventListener('pointerdown',e=>{startAudio();const p=canvasPoint(e);if(e.button===2){if(!mapOpen&&!inventoryOpen&&!colonyOpen){const w=screenToWorld(p.x,p.y);goTo(w.x,w.y);}return;}if(e.button!==0)return;if(hitUI(p.x,p.y))return;if(mapOpen||inventoryOpen||colonyOpen){mapOpen=false;inventoryOpen=false;colonyOpen=false;return;}
   const w=screenToWorld(p.x,p.y);let best=null,bestD=34;for(const o of objects){if(!explored[idx(clamp(Math.floor(o.x),0,255),clamp(Math.floor(o.y),0,255))])continue;const sp=screenPos(o.x,o.y),d=dist(p.x,p.y,sp.x,sp.y-24);if(d<bestD){bestD=d;best=o;}}
   if(best){if(e.shiftKey){if(!selected.includes(best.id))selected.push(best.id);}else selected=[best.id];}else{if(e.shiftKey){if(!selected.includes('player'))selected.push('player');}else selected=['player'];}
 });
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){mapOpen=!mapOpen;inventoryOpen=false;}if(k==='i'&&!e.repeat){inventoryOpen=!inventoryOpen;mapOpen=false;}if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){mapOpen=false;inventoryOpen=false;}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}if(k==='i'&&!e.repeat){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}if(k==='c'&&!e.repeat)toggleColony();if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){mapOpen=false;inventoryOpen=false;colonyOpen=false;}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 
 function startAudio(){if(audioCtx||!audioEnabled)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{audioCtx=new AC();audioMaster=audioCtx.createGain();audioMaster.gain.value=muted?0:.22;audioMaster.connect(audioCtx.destination);
@@ -506,27 +660,28 @@ function updateAudio(){if(!audioCtx||muted)return;const t=audioCtx.currentTime;i
 
 function tick(dt){elapsed+=dt;frame++;if(timeMode==='auto'){dayClock=(dayClock+dt)%240;updatePalette();}else updatePalette();
   let panX=0,panY=0;if(keys['w']||keys['arrowup']){panX-=1;panY-=1;}if(keys['s']||keys['arrowdown']){panX+=1;panY+=1;}if(keys['a']||keys['arrowleft']){panX-=1;panY+=1;}if(keys['d']||keys['arrowright']){panX+=1;panY-=1;}if(panX||panY){const l=Math.hypot(panX,panY);cam.x+=panX/l*dt*13;cam.y+=panY/l*dt*13;cam.follow=false;}
-  updatePlayer(dt);updateParticles(dt);if(notificationTimer>0)notificationTimer-=dt;saveTimer+=dt;if(saveTimer>18){saveTimer=0;saveGameSilent();}weatherTimer+=dt;if(weatherTimer>115){weatherTimer=0;if(rng()<.32)weather=weather==='晴れ'?'霧':weather==='霧'?'雨':'晴れ';}
+  updatePlayer(dt);colony.update(dt);updateParticles(dt);if(notificationTimer>0)notificationTimer-=dt;saveTimer+=dt;if(saveTimer>18){saveTimer=0;saveGameSilent();}weatherTimer+=dt;if(weatherTimer>115){weatherTimer=0;if(rng()<.32)weather=weather==='晴れ'?'霧':weather==='霧'?'雨':'晴れ';}
   updateAudio();
 }
-function saveGameSilent(){try{const data={version:1,seed,player:{x:player.x,y:player.y},collection,discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),dayClock,timeMode,weather};localStorage.setItem('grit-land-pixel-save',JSON.stringify(data));}catch(e){}}
+function saveGameSilent(){try{const data={version:1,seed,player:{x:player.x,y:player.y},collection,discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),dayClock,timeMode,weather,colony:colony.snapshot()};localStorage.setItem('grit-land-pixel-save',JSON.stringify(data));}catch(e){}}
 function render(){ctx.imageSmoothingEnabled=false;drawWorld(elapsed);drawUI();}
 let last=performance.now(),acc=0,fpsFrames=0,fpsTime=0;
-function loop(now){const delta=Math.min(.12,(now-last)/1000);last=now;acc+=delta;while(acc>=1/60){tick(1/60);acc-=1/60;}fpsFrames++;fpsTime+=delta;if(fpsTime>=1){fps=fpsFrames/fpsTime;fpsFrames=0;fpsTime=0;}render();requestAnimationFrame(loop);}
+function loop(now){const delta=Math.min(.12,(now-last)/1000);last=now;acc+=delta;while(acc>=1/60){if(gameStarted)tick(1/60);acc-=1/60;}fpsFrames++;fpsTime+=delta;if(fpsTime>=1){fps=fpsFrames/fpsTime;fpsFrames=0;fpsTime=0;}render();requestAnimationFrame(loop);}
 
 // Restore before first render, then validate the handcrafted routes.
 loadGame();
 const reachable=validateLandmarks();
 window.__game={
   step(n=1){for(let i=0;i<Math.max(0,Math.min(36000,n|0));i++)tick(1/60);render();return this.getState();},
-  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){mapOpen=!mapOpen;inventoryOpen=false;}else if(key==='i'){inventoryOpen=!inventoryOpen;mapOpen=false;}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
+  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(key==='i'){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(key==='c'){toggleColony();}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
   goTo(x,y){const ok=goTo(Number(x),Number(y));return {accepted:ok,pathLength:player.path.length};},
-  save(){return saveGame();},load(){return loadGame();},toggleMap(){mapOpen=!mapOpen;inventoryOpen=false;render();return mapOpen;},toggleInventory(){inventoryOpen=!inventoryOpen;mapOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value))weather=value;return weather;},
-  getState(){return {area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  save(){return saveGame();},load(){return loadGame();},toggleMap(){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value))weather=value;return weather;},
+  colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},
+  getState(){return {colony:colony.state(),colonyOpen,area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
-document.getElementById('start').addEventListener('click',()=>{document.getElementById('boot').style.display='none';startAudio();notify('森の古道へようこそ');});
+document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();notify('森の古道へようこそ');});
 updatePalette();reveal();requestAnimationFrame(loop);
 })();
 </script>
