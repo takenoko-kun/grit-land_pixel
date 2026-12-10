@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.8</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.9</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -45,6 +45,7 @@
     </div>
   </div>
 </div>
+<script src="art/character-art.js"></script>
 <script>
 (() => {
 'use strict';
@@ -58,6 +59,9 @@ const stage=document.getElementById('stage');
 const DEVELOPER_TOOLS = true;
 let developerTab='game',developerHeaderHeight=0,developerLive=false;
 const developerLooks=new Map();
+// The accepted stick-limb art is part of the game, independent of the debug workspace.
+const characterArt=window.GritCharacterArt?.createCharacterArt(document)||null;
+function baseCharacterDesign(actor){return actor===player?'A':({'settler-1':'C','settler-2':'B','settler-3':'D'}[actor.id]||'A');}
 let scale=1;
 function resizeStage(){
   const header=DEVELOPER_TOOLS?developerHeaderHeight:0;
@@ -1659,12 +1663,14 @@ function actorColors(actor){
 }
 function drawPlayer(now,actor=player){
   const p=screenPos(actor.x,actor.y),sx=p.x,sy=p.y;
-  const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id);
-  if(variant&&window.__devCharacterArt){
+  const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id),base=baseCharacterDesign(actor);
+  const art=variant&&window.__devCharacterArt?window.__devCharacterArt:characterArt;
+  const look=variant&&art?.has(variant)?variant:base;
+  if(art){
     const pose=actor.walking?(actor.cargo?(Math.sin(actor.step)>=0?'carry-a':'carry-b'):(Math.sin(actor.step)>=0?'walk-a':'walk-b')):actor.cargo?'carry':'idle';
     const dir=actor.dir,face=[0,1,2].includes(dir)?'back':[6,7].includes(dir)?'left':[3,4].includes(dir)?'right':'front';
     drawShadow(sx,sy+1,10);
-    window.__devCharacterArt.draw(ctx,variant,sx,sy,face,pose,color(C.white),actor.cargo?.kind||null);
+    art.draw(ctx,look,sx,sy,face,pose,color(C.white),actor.cargo?.kind||null,base);
     return;
   }
   const walk=actor.walking?Math.sin(actor.step):0,bob=actor.walking?Math.round(Math.abs(walk)*-2):0;
@@ -2030,8 +2036,8 @@ function pickScene(x,y){
   const hits=[];
   for(const a of [player,...colony.pawns]){
     const q=screenPos(a.x,a.y);
-    const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),art=look&&window.__devCharacterArt;
-    const bounds=art?.bounds?.(look),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
+    const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),base=baseCharacterDesign(a),art=look&&window.__devCharacterArt?window.__devCharacterArt:characterArt;
+    const bounds=art?.bounds?.(look||base,base),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
     if(x>=q.x-left&&x<=q.x+right&&y>=q.y-top&&y<=q.y+5)hits.push({id,depth:a.x+a.y,actor:true});
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
@@ -2218,7 +2224,7 @@ function configureDeveloperView(tab='game',header=0,live=false){
 function setDeveloperAppearance(id,variant){
   if(!DEVELOPER_TOOLS||!(id==='player'||colony.pawns.some(p=>p.id===id)))return false;
   if(variant===null||variant==='original'){developerLooks.delete(id);return true;}
-  if(!['A','B','C','D'].includes(variant)||!window.__devCharacterArt)return false;
+  if(typeof variant!=='string'||!window.__devCharacterArt?.has(variant))return false;
   developerLooks.set(id,variant);return true;
 }
 function developerInfo(){
