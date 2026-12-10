@@ -451,6 +451,99 @@ function runTests(html, log){
   const builtLedger=smallLots.c.snapshot(),builtText=JSON.stringify(builtLedger);
   const badConsumed=cloneSave(builtLedger);badConsumed.inventory.created.wood++;badConsumed.inventory.consumed.wood++;
   check(!smallLots.c.restore(badConsumed)&&JSON.stringify(smallLots.c.snapshot())===builtText,'reject fabricated construction consumption even when ledger sums balance');
+  // SYS-211: numeric work profiles, stable tie-breaks and interruption rules.
+  const workLayout={camp:{x:8.5,y:8.5},starts:[{x:4.5,y:4.5},{x:5.5,y:4.5},{x:6.5,y:4.5}],
+    sites:[{id:'wood-1',kind:'wood',x:4.5,y:6.5},{id:'stone-1',kind:'stone',x:6.5,y:6.5},{id:'water-1',kind:'water',x:4.5,y:7.5}],
+    plots:[{id:'wall-1',kind:'wall',x:10.5,y:8.5}]};
+  function workFixture(withWood=true,withPile=true,blocked=[]){
+    const f=gridSim({...workLayout,blocks:blocked}),s=f.g.snapshot();
+    if(withWood)fixtureStock(s,'wood',4);
+    if(withPile)fixtureMint(s,'stone',4,'ground',null,{x:5.5,y:5.5});
+    if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
+    return f;
+  }
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water','work matrix defines one stable column order');
+  setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
+  check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
+  const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
+  const qtyBefore=JSON.stringify(wg.state().inventory.quantityReservations);
+  check(wg.setWorkPriority(id1,'build',1)&&wg.setWorkPriority(id1,'haul',4)&&worker.job.jobId===haulJob&&JSON.stringify(wg.state().inventory.quantityReservations)===qtyBefore,'numeric edits including a newly superior task preserve current job and reservation');
+  check(wg.setWorkPriority(id1,'wood',0)&&worker.job.jobId===haulJob,'turning an unrelated category OFF does not interrupt current work');
+  check(wg.setWorkPriority(id1,'haul',0)&&!worker.job&&!wg.state().inventory.quantityReservations.length&&wg.groundStacks().some(s=>s.id===haulStack&&s.amount===4),'OFF of active category releases uncollected quantity immediately');
+  wg.update(1/60);
+  check(worker.job?.type==='buildFetch'&&worker.job.jobId!==haulJob,'next selection uses updated priorities and new job ID');
+
+  wf=workFixture();wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:2,haul:2,wood:2});wg.update(1/60);
+  check(worker.job?.type==='buildFetch','equal numeric priorities choose construction before hauling and gathering');
+  const buildJob=worker.job.jobId;
+  check(wg.setWorkPriority(id1,'build',4)&&worker.job.jobId===buildJob,'lowering active construction priority does not discard it');
+  check(until(wg,()=>worker.job?.type==='buildDeliver',20),'construction carries material while lower-ranked');
+  const savedBuildCargo=worker.cargo,buildDrop={x:Math.floor(worker.x)+.5,y:Math.floor(worker.y)+.5};
+  check(wg.setWorkPriority(id1,'build',0)&&!worker.cargo&&wg.groundStacks().some(s=>s.id===savedBuildCargo.stackId&&s.amount===savedBuildCargo.amount&&s.x===buildDrop.x&&s.y===buildDrop.y)&&!wg.state().reservations.some(r=>r.siteId==='wall-1')&&ledgerOK(wg),'turning construction OFF drops carried material and frees its exclusive site');
+  check(wg.plots[0].status==='planned'&&wg.plots[0].materials===0,'turning work OFF does not cancel the blueprint');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:1,haul:2,stone:3});wg.update(1/60);
+  check(worker.job?.type==='haulPickup','unavailable highest-priority construction falls through to executable hauling');
+  wf=workFixture(false,false);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:1,haul:2,wood:4,stone:3});wg.update(1/60);
+  check(worker.job?.type==='gather'&&worker.job.siteId==='stone-1','priority 3 stone gathering outranks priority 4 wood gathering');
+  wf=workFixture(false,false);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{wood:2,stone:2});wg.update(1/60);
+  check(worker.job?.siteId==='wood-1','equal gathering priorities follow left-to-right column order');
+  const noChange=JSON.stringify(wg.snapshot());
+  check(!wg.setWorkPriority(id1,'wood',5)&&!wg.setWorkPriority(id1,'wood',-1)&&!wg.setWorkPriority(id1,'wood',1.2)&&!wg.setWorkPriority(id1,'unknown',1)&&!wg.setWorkPriority('unknown','wood',1)&&!wg.setWorkEnabled('false')&&JSON.stringify(wg.snapshot())===noChange,'invalid work commands never change live state');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{haul:2});
+  check(until(wg,()=>worker.job?.type==='deliver',20),'hauling fixture reaches carrying stage');
+  const carryWork=worker.cargo,activeProfile=JSON.stringify(worker.priorities),oldJobId=worker.job.jobId;
+  check(wg.setWorkEnabled(false)&&!worker.cargo&&wg.groundStacks().some(s=>s.id===carryWork.stackId)&&!wg.workState().enabled&&JSON.stringify(worker.priorities)===activeProfile&&ledgerOK(wg),'global work OFF immediately drops cargo but preserves per-resident profile');
+  run(wg,5);
+  check(!wg.pawns.some(p=>p.job&&['gather','haulPickup','deliver','buildFetch','buildDeliver','construct'].includes(p.job.type))&&wg.stock.stone===0,'global OFF prevents all normal work without time pause');
+  const offSave=wg.snapshot(),offCopy=workFixture(false,true);
+  check(offCopy.g.restore(offSave)&&JSON.stringify(offCopy.g.snapshot())===JSON.stringify(offSave)&&!offCopy.g.workState().enabled,'save restores global OFF and numeric settings exactly');
+  check(wg.setWorkEnabled(true)&&until(wg,()=>worker.job?.type==='haulPickup',10)&&worker.job.jobId!==oldJobId,'global ON selects a new job rather than restoring canceled transport');
+  check(until(wg,()=>wg.stock.stone===4,20)&&ledgerOK(wg),'resumed logistics recovers the same dropped resources');
+  const workCopy=wg.workState();workCopy.residents[0].priorities.haul=99;workCopy.columns[0].id='bad';
+  check(wg.workState().residents[0].priorities.haul===2&&wg.workState().columns[0].id==='build','work API returns detached settings and column copies');
+
+  wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
+  ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1};p.retry=0;});
+  check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
+  wg.update(1/60);
+  check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
+  const needJobs=wg.pawns.map(p=>p.job.jobId);
+  wg.setWorkEnabled(true);wg.setWorkEnabled(false);
+  check(wg.pawns.every((p,i)=>p.job.jobId===needJobs[i]),'global toggle does not interrupt life-maintenance actions');
+  check(until(wg,()=>wg.pawns[0].food>35&&wg.pawns[1].thirst>35&&wg.pawns[2].rest>=90,30)&&ledgerOK(wg),'life maintenance completes while normal work remains disabled');
+  wf=workFixture(false,false);wg=wf.g;ws=wg.snapshot();fixtureStock(ws,'water',0);
+  ws.pawns[0].thirst=20;ws.pawns[0].retry=0;check(wg.restore(ws),'prepare depleted water and unassigned residents');
+  run(wg,2);check(!wg.pawns[0].job&&wg.sites.find(s=>s.kind==='water').amount===24,'water gathering OFF is respected even when water stock is empty');
+  wg.setWorkPriority(id1,'water',1);wg.update(1/60);
+  check(wg.pawns[0].job?.type==='gather'&&wg.pawns[0].job.siteId==='water-1','water gathering becomes available when assigned');
+  const workManual=wg.moveResidents(id1,3.5,3.5,42);check(workManual[0].accepted,'manual order replaces automatic work');
+  const manualId=wg.pawns[0].job.jobId;wg.setWorkEnabled(false);wg.setWorkPriority(id1,'water',0);
+  check(wg.pawns[0].job?.type==='move'&&wg.pawns[0].job.jobId===manualId,'normal work settings do not cancel a manual move');
+  check(walkUntil(wf,()=>!wg.pawns[0].job,15),'manual move completes even with normal work disabled');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{haul:1});wg.update(1/60);
+  const cancelled=worker.job.jobId;
+  check(wg.cancelResidentAction(id1)&&!worker.job&&worker.retry===3&&!wg.state().inventory.quantityReservations.length,'explicit work cancellation releases claims and starts three-second retry grace');
+  run(wg,2);check(!worker.job,'explicit cancellation grace prevents immediate re-selection');
+  run(wg,1.1);check(worker.job?.type==='haulPickup'&&worker.job.jobId!==cancelled,'new automatic job can be selected after grace expires');
+  const activeSave=wg.snapshot(),activeRaw=JSON.stringify(activeSave);
+  function rejectWork(label,change){const invalid=cloneSave(activeSave);change(invalid);check(!wg.restore(invalid)&&JSON.stringify(wg.snapshot())===activeRaw,label);}
+  rejectWork('reject unknown work category in saved profile',v=>v.pawns[0].priorities.magic=1);
+  rejectWork('reject missing work category',v=>delete v.pawns[0].priorities.water);
+  rejectWork('reject saved priority outside 0–4',v=>v.pawns[0].priorities.haul=5);
+  rejectWork('reject fractional saved priority',v=>v.pawns[0].priorities.haul=1.5);
+  rejectWork('reject disabled category with an active normal job',v=>v.pawns[0].priorities.haul=0);
+  rejectWork('reject globally disabled state containing an active normal job',v=>v.workEnabled=false);
+  rejectWork('reject non-boolean global work flag',v=>v.workEnabled=1);
+  const workRestored=workFixture(false,true);
+  check(workRestored.g.restore(activeSave)&&JSON.stringify(workRestored.g.snapshot())===activeRaw,'active work profile and quantity reservation restore exactly');
+  for(let i=0;i<600;i++){wg.update(1/60);workRestored.g.update(1/60);}
+  check(JSON.stringify(wg.snapshot())===JSON.stringify(workRestored.g.snapshot()),'saved work selection continues deterministically with stable ordering');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -675,6 +768,25 @@ function runTests(html, log){
   check(lg.save(),'live logistics state passes full game save validation');
   const logisticsRaw=store.get(saveKey),logisticsReload=boot().game;
   check(logisticsReload.save()&&store.get(saveKey)===logisticsRaw,'live logistics save resumes exact stack IDs, owners and reservations');
+  // Actual game input, work matrix and pause-independent settings.
+  store.clear();const workUI=boot(),wu=workUI.game,wcanvas=workUI.doc.getElementById('game');
+  const clickWork=(x,y)=>wcanvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  wu.setSpeed(0);wu.input('c');wu.step(0);clickWork(705,565);wu.step(0);
+  check(wu.getState().workTab&&wu.getState().colonyOpen&&!wu.getState().stockTab&&!wu.getState().buildTab,'work matrix accessible from colony menu');
+  const workTicks=wu.getState().simTick,firstSetting=wu.workState().residents[0].priorities.build;
+  for(let i=1;i<=5;i++){
+    clickWork(438,327);wu.step(0);
+    if(wu.workState().residents[0].priorities.build!==(firstSetting+i)%5)throw Error('UI cycle order');
+  }
+  check(wu.workState().residents[0].priorities.build===firstSetting&&wu.getState().simTick===workTicks,'matrix cell cycles OFF/1/2/3/4 while paused without advancing time');
+  clickWork(905,183);wu.step(0);
+  check(!wu.workState().enabled&&wu.getState().simSpeed===0,'global work toggle is independent of game pause');
+  const workRawProfiles=JSON.stringify(wu.workState().residents.map(p=>p.priorities));
+  check(wu.save(),'save disabled work matrix state');
+  const workLoad=boot().game;
+  check(!workLoad.workState().enabled&&JSON.stringify(workLoad.workState().residents.map(p=>p.priorities))===workRawProfiles,'full-game reload preserves work settings and global switch');
+  clickWork(905,183);wu.step(0);clickWork(360,565);
+  check(wu.workState().enabled&&!wu.getState().workTab&&wu.getState().colonyOpen,'matrix re-enable and resident menu navigation work');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
