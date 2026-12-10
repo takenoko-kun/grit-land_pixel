@@ -1633,7 +1633,7 @@ function notify(message,seconds=3.2){notification=message;notificationTimer=seco
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
 const SAVE_KEY='grit-land-pixel-save-v2',LEGACY_SAVE_KEY='grit-land-pixel-save',REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
 const SAVE_MAX_CHARS=2000000;
-let autoSaveSuspended=false,lastSaveError='';
+let autoSaveSuspended=false,lastSaveError='',legacySaveFound=false;
 function makeSaveData(){
   return {version:2,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
     runToggle,collection:{...collection},discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),
@@ -1672,7 +1672,16 @@ function prepareGameSave(d,exploredBytes=null){
     // Do not allow Unicode byte truncation in non-browser/mock implementations.
     for(let i=0;i<raw.length;i++)if(raw.charCodeAt(i)>1)return null;
   }
-  if(bytes.length!==N||bytes.some(v=>v!==0&&v!==1))return null;
+  if(bytes.length!==N||bytes.some(v=>v!==0&&v!==1)||!bytes[idx(Math.floor(a.x),Math.floor(a.y))])return null;
+  if(pickups.some(p=>taken.has(p.id)&&!bytes[idx(Math.floor(p.x),Math.floor(p.y))]))return null;
+  for(const id of d.discovered){
+    const l=landmarks.find(v=>v.id===id);let seen=false;
+    const r=Math.ceil(l.radius+2);
+    for(let y=Math.max(0,Math.floor(l.y)-r);y<=Math.min(MH-1,Math.floor(l.y)+r)&&!seen;y++)
+      for(let x=Math.max(0,Math.floor(l.x)-r);x<=Math.min(MW-1,Math.floor(l.x)+r);x++)
+        if(bytes[idx(x,y)]&&Math.hypot(x+.5-l.x,y+.5-l.y)<=l.radius+1.5){seen=true;break;}
+    if(!seen)return null;
+  }
   const count=bytes.reduce((n,v)=>n+v,0);
   const playerCopy={...a,path:a.path.map(t=>({...t}))},found=d.discovered.slice();
   return {apply(){
@@ -1699,7 +1708,7 @@ function writeSave(manual){
     // save first archives that rejected text, preserving it if backup fails.
     if(manual&&autoSaveSuspended){const old=localStorage.getItem(SAVE_KEY);if(old!==null)localStorage.setItem(REJECTED_SAVE_KEY,old);}
     localStorage.setItem(SAVE_KEY,raw);
-    autoSaveSuspended=false;lastSaveError='';saveTimer=0;
+    autoSaveSuspended=false;lastSaveError='';legacySaveFound=false;saveTimer=0;
     if(manual)notify('旅の記録を保存しました');
     return true;
   }catch(e){lastSaveError='WRITE_FAILED';if(manual)notify('保存できませんでした');return false;}
@@ -1709,14 +1718,15 @@ function loadGame(){
   try{
     const raw=localStorage.getItem(SAVE_KEY);
     if(raw===null){
-      if(localStorage.getItem(LEGACY_SAVE_KEY)!==null)notify('旧版セーブは保管済みです。新規開始してください',5);
+      legacySaveFound=localStorage.getItem(LEGACY_SAVE_KEY)!==null;
+      if(legacySaveFound)notify('旧版セーブは保管済みです。新規開始してください',5);
       return false;
     }
     if(typeof raw!=='string'||raw.length>SAVE_MAX_CHARS)throw Error('Invalid save size');
     const candidate=prepareGameSave(JSON.parse(raw));
     if(!candidate)throw Error('Invalid save data');
     candidate.apply();
-    autoSaveSuspended=false;lastSaveError='';notify('前回の旅の記録を読み込みました');
+    autoSaveSuspended=false;lastSaveError='';legacySaveFound=false;notify('前回の旅の記録を読み込みました');
     return true;
   }catch(e){
     autoSaveSuspended=true;lastSaveError='LOAD_REJECTED';
@@ -1972,7 +1982,7 @@ window.__game={
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
-document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();notify('森の古道へようこそ');});
+document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();if(autoSaveSuspended)notify('保存データ不正：自動保存を停止中',5);else if(legacySaveFound)notify('旧版の記録は保管済み。新規ゲームです',5);else notify('森の古道へようこそ');});
 updatePalette();reveal();requestAnimationFrame(loop);
 })();
 </script>
