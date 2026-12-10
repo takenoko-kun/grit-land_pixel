@@ -105,7 +105,7 @@ def review(browser, url, out):
         page.locator("[data-action=reset-all]").click()
         check(page.evaluate("Object.keys(window.__game.developerInfo().appearance).length") == 0, "restore original appearances")
         page.locator("#dev-tab-buildings").click()
-        check(page.locator("canvas[data-building]").count() == 15, "building graphics catalog")
+        check(page.locator("canvas[data-building]").count() == 34, "building graphics catalog")
         screenshot(page, "13-developer-buildings")
         page.locator("#dev-tab-info").click()
         check(page.locator("[data-info-stock]").inner_text().find("木材") >= 0, "actual resource data")
