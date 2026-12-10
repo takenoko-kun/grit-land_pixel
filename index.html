@@ -708,8 +708,8 @@ let moveOrderSequence=0;
 function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // State is the single source of truth; the UI only submits orders.
   const kinds=['build','haul','wood','stone','food','water'];
-  const labels={wood:'木材',stone:'石材',food:'食料',water:'採水',build:'建築',haul:'運搬',off:'休業'};
-  const workColumns=kinds.map(id=>({id,label:labels[id]}));
+  const labels={wood:'木材',stone:'石材',food:'食料',water:'飲水',build:'建築',haul:'運搬',off:'休業'};
+  const workColumns=kinds.map(id=>({id,label:id==='water'?'採水':labels[id]}));
   let workEnabled=true;
   const blankProfile=()=>Object.fromEntries(kinds.map(k=>[k,0]));
   // Previous single-role API remains a convenience preset, not a second source
@@ -725,7 +725,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const v=profileFor(['wood','stone','food'][i]||'haul');
     // One additional water assignment, without changing the initial gathering
     // specializations or build/haul tie-break.
-    if(i===2)v.water=4;
+    if(i===1||i===2)v.water=4;
     return v;
   }
   function primaryWork(profile){
