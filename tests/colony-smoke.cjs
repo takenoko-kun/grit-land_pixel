@@ -615,6 +615,94 @@ function runTests(html,log,artSource=''){
   const gateMove=gateway.g.moveResidents(id3,12.5,7.5,12)[0];
   check(gateMove.accepted&&!gateway.g.setDoorClosed(gate.id,true)&&gateway.valid(7.5,7.5),'door closure rolls back if existing route would be disconnected');
   check(walkUntil(gateway,()=>!gateway.g.pawns[2].job,30)&&gateway.g.setDoorClosed(gate.id,true)&&!gateway.valid(7.5,7.5),'door can close after accepted mover has passed the gateway');
+  // SYS-212 second stage: stockpile ownership, capacity and separate floor layer.
+  let lay=freeBuilding(14),ly=lay.g;
+  const floorPlan=ly.placeBuild('floor',11,8),wallPlan=ly.placeBuild('wall',11,8);
+  check(floorPlan.accepted&&wallPlan.accepted&&ly.plotAt(11,8,'floor').id===floorPlan.id&&ly.plotAt(11,8).id===wallPlan.id,'floor and wall plans share one tile in distinct layers');
+  check(ly.placeBuild('floor',11,8).reason==='OCCUPIED'&&ly.placeBuild('bed',11,8).reason==='OCCUPIED','each floor and structure layer rejects its own duplicates');
+  check(until(ly,()=>ly.plots.every(p=>p.status==='built'),100)&&!lay.valid(11.5,8.5)&&ly.state().inventory.consumed.wood===6&&ledgerOK(ly),'layered floor and wall finish and account for both recipes');
+  const layerSave=ly.snapshot(),layerRaw=JSON.stringify(layerSave),layerCopy=freeBuilding(0);
+  check(layerCopy.g.restore(layerSave)&&JSON.stringify(layerCopy.g.snapshot())===layerRaw&&!layerCopy.valid(11.5,8.5),'layered buildings restore exact identity and collision');
+  check(ly.requestDemolish(floorPlan.id)&&until(ly,()=>!ly.plotAt(11,8,'floor'),35)&&ly.plotAt(11,8).id===wallPlan.id&&!lay.valid(11.5,8.5),'floor-only demolition leaves upper wall and collision intact');
+  check(ly.groundStacks().filter(s=>s.kind==='wood').reduce((n,s)=>n+s.amount,0)===2&&ly.groundStacks().every(s=>lay.valid(s.x,s.y))&&ledgerOK(ly),'floor salvage under solid wall is placed at legal adjacent worker position');
+  check(ly.placeBuild('floor',11,8).accepted,'floor may be added under already completed wall');
+  check(until(ly,()=>ly.plotAt(11,8,'floor')?.status==='built',100),'floor under existing wall can actually be constructed');
+  check(ly.requestDemolish(wallPlan.id)&&until(ly,()=>!ly.plotAt(11,8,'structure'),40)&&ly.plotAt(11,8,'floor').status==='built'&&lay.valid(11.5,8.5)&&ledgerOK(ly),'upper wall removal leaves floor and opens passage');
+  let layerInvalid=cloneSave(layerSave);layerInvalid.plots[1].kind='floor';
+  check(!layerCopy.g.restore(layerInvalid)&&JSON.stringify(layerCopy.g.snapshot())===layerRaw,'save rejects duplicate floor layer without replacing live collision');
+
+  const multiLayout={camp:{x:9.5,y:9.5},starts:[{x:4.5,y:3.5},{x:5.5,y:3.5},{x:6.5,y:3.5}]};
+  let zs=gridSim(multiLayout),zg=zs.g;
+  check(zg.createStockpile(4,7,3,6).accepted&&zg.stockpileView().zones[0].tileCount===4,'reverse corner rectangle designates four distinct storage cells');
+  check(zg.stockpileView().zones[0].capacity===96&&zg.stockpileView().cells.every(c=>c.capacity===24),'capacity is tracked per tile and aggregated by zone');
+  let zoneBefore=JSON.stringify(zg.snapshot());
+  check(zg.createStockpile(3,5,4,6).reason==='OCCUPIED'&&JSON.stringify(zg.snapshot())===zoneBefore,'overlapping rectangle rejected atomically without allocating any cell');
+  check(zg.createStockpile(9,8,10,9).reason==='OCCUPIED'&&JSON.stringify(zg.snapshot())===zoneBefore,'rectangle containing camp rejected atomically');
+  check(zg.createStockpile(-1,2,1,2).reason==='OUT_OF_BOUNDS'&&zg.createStockpile(0,0,15,15).reason==='LIMIT','zone rejects out-of-map and oversized rectangle');
+  check(zg.placeBuild('wall',3,6).reason==='OCCUPIED'&&zg.placeBuild('floor',3,6).accepted,'stockpile excludes structural building but supports an independent floor');
+  const stockFloor=zg.plotAt(3,6,'floor').id;
+  check(zg.cancelBuild(stockFloor)&&zg.zoneAt(3,6)?.id==='zone-1','floor plan cancellation leaves stockpile membership');
+  check(zg.removeStockpile('zone-1')&&!zg.removeStockpile('zone-1')&&zg.stockpileView().zones.length===0,'zone removal is idempotent and clears its cells');
+  check(zg.createStockpile(3,6,3,6).id==='zone-2','removed zone IDs never reused');
+
+  zs=gridSim(multiLayout);zg=zs.g;
+  const za=zg.createStockpile(5,5,5,5),zb=zg.createStockpile(11,10,11,10);
+  check(za.accepted&&zb.accepted&&zg.stockpileView().zones.length===2,'two separately managed stockpiles are supported');
+  const ownerA=za.id+'@5,5',ownerB=zb.id+'@11,10';
+  const multiSeed=zg.snapshot();
+  fixtureMint(multiSeed,'wood',22,'stock',ownerA);
+  const groundId=fixtureMint(multiSeed,'stone',10,'ground',null,{x:5.5,y:4.5});
+  check(zg.restore(multiSeed),'seed almost-full stockpile and actual ground material');
+  zg.pawns.forEach(p=>zg.setWorkPriority(p.id,'haul',1));
+  let captured=null;
+  for(let i=0;i<3600&&zg.stock.stone<10;i++){
+    zg.update(1/60);
+    const st=zg.stockpileView();
+    if(!ledgerOK(zg)||st.cells.some(c=>c.used+c.incoming>c.capacity))throw Error('stockpile invariant violated');
+    if(!captured&&zg.inventoryView().destinationReservations.some(r=>r.storeId===ownerA))captured=zg.snapshot();
+  }
+  check(!!captured&&captured.pawns.some(p=>p.job?.type==='deliver'&&p.job.storeId===ownerA&&p.cargo.amount===2),'pickup splits cargo to fit two remaining units at preferred nearer stockpile');
+  check(zg.stock.stone===10&&zg.stockpileView().cells.find(c=>c.id===ownerA).used===24&&zg.stockpileView().cells.find(c=>c.id===ownerB).used===8&&ledgerOK(zg),'concurrent haulers reserve capacity and fill separate warehouses without overflow or duplication');
+  const storageDone=zg.snapshot(),storageDoneRaw=JSON.stringify(storageDone);
+  const storageReplay=gridSim(multiLayout);
+  check(storageReplay.g.restore(captured)&&JSON.stringify(storageReplay.g.snapshot())===JSON.stringify(captured)&&storageReplay.g.inventoryView().destinationReservations.length>0,'save restores actual destination capacity reservation mid-transport');
+  check(until(storageReplay.g,()=>storageReplay.g.stock.stone===10,60)&&ledgerOK(storageReplay.g)&&storageReplay.g.stockpileView().cells.every(c=>c.used<=24),'loaded transport completes without double delivery');
+  const removedDuring=gridSim(multiLayout);check(removedDuring.g.restore(captured),'prepare removal during transport');
+  const incomingPawn=removedDuring.g.pawns.find(p=>p.job?.type==='deliver'&&p.job.storeId===ownerA),inId=incomingPawn.cargo.stackId;
+  const loc={x:Math.floor(incomingPawn.x)+.5,y:Math.floor(incomingPawn.y)+.5};
+  check(removedDuring.g.removeStockpile(za.id)&&!incomingPawn.cargo&&removedDuring.g.groundStacks().some(s=>s.id===inId&&s.x===loc.x&&s.y===loc.y)&&!removedDuring.g.inventoryView().destinationReservations.some(r=>r.storeId===ownerA),'removing destination cancels in-flight job and drops cargo without teleportation');
+  check(removedDuring.g.groundStacks().some(s=>s.kind==='wood'&&s.amount===22&&s.x===5.5&&s.y===5.5)&&removedDuring.g.stock.wood===0&&ledgerOK(removedDuring.g),'stored material remains on former zone cell when zone is removed');
+  const removedCopy=gridSim(multiLayout);
+  check(removedCopy.g.restore(removedDuring.g.snapshot())&&JSON.stringify(removedCopy.g.snapshot())===JSON.stringify(removedDuring.g.snapshot()),'removed zone and grounded resources restore without stale owners');
+
+  const mealsZone=gridSim(multiLayout),mz=mealsZone.g,mzid=mz.createStockpile(4,5,4,5).id,mzOwner=mzid+'@4,5';
+  let mzSave=mz.snapshot();fixtureStock(mzSave,'food',0);const mzFood=fixtureMint(mzSave,'food',1,'stock',mzOwner);
+  mzSave.pawns[0].food=20;mzSave.pawns[0].retry=0;
+  check(mz.restore(mzSave),'seed meal at remote stockpile');
+  mz.update(1/60);
+  check(mz.pawns[0].job?.type==='eat'&&mz.pawns[0].job.stackId===mzFood&&mz.pawns[0].job.anchor.x===4.5&&mz.pawns[0].job.anchor.y===5.5,'consumption job targets actual remote stored resource rather than camp');
+  check(mz.removeStockpile(mzid)&&!mz.pawns[0].job&&mz.inventoryView().quantityReservations.length===0&&mz.groundStacks().some(s=>s.id===mzFood)&&mz.stock.food===0&&ledgerOK(mz),'removing supply zone cancels meal reservation without consuming or losing it');
+  check(until(mz,()=>mz.pawns[0].food>35,20)&&mz.inventoryView().consumed.food===1&&ledgerOK(mz),'released ground meal is still usable by resident');
+
+  const overflow=gridSim(multiLayout);check(overflow.g.restore(storageDone),'prepare full zone and secondary storage fixture');
+  const overflowSeed=overflow.g.snapshot();fixtureMint(overflowSeed,'wood',16,'stock',ownerB);fixtureMint(overflowSeed,'stone',4,'ground',null,{x:5.5,y:4.5});
+  check(overflow.g.restore(overflowSeed)&&overflow.g.stockpileView().cells.every(c=>c.used===24),'both stockpile cells can reach full capacity');
+  check(until(overflow.g,()=>overflow.g.stock.stone===14,25)&&overflow.g.stockpileView().cells.every(c=>c.used===24)&&overflow.g.inventoryView().stacks.some(s=>s.kind==='stone'&&s.place==='stock'&&s.owner==='camp'&&s.amount===4)&&ledgerOK(overflow.g),'all-full stockpiles fall back to camp without overbooking');
+
+  const badZone=gridSim(multiLayout);check(badZone.g.restore(storageDone),'prepare stored owner validation fixture');
+  function rejectZone(label,mutate,base=storageDone){
+    const v=cloneSave(base),raw=JSON.stringify(badZone.g.snapshot());mutate(v);
+    check(!badZone.g.restore(v)&&JSON.stringify(badZone.g.snapshot())===raw,label);
+  }
+  rejectZone('reject duplicate zone ID',s=>s.zones[1].id=s.zones[0].id);
+  rejectZone('reject overlapping zone rectangles',s=>{s.zones[1].x1=s.zones[1].x2=5;s.zones[1].y1=s.zones[1].y2=5;});
+  rejectZone('reject zone ID counter reuse',s=>s.nextZoneId=1);
+  rejectZone('reject invalid stockpile bounds',s=>s.zones[0].x1=-1);
+  rejectZone('reject stored stack pointing to nonexistent zone cell',s=>s.inventory.stacks.find(v=>v.owner===ownerA).owner=za.id+'@5,6');
+  rejectZone('reject capacity overflow even with correct total ledger',s=>fixtureMint(s,'wood',1,'stock',ownerA));
+  rejectZone('reject missing destination of in-flight cargo',s=>s.pawns.find(p=>p.job?.storeId===ownerA).job.storeId='zone-999@5,5',captured);
+  rejectZone('reject delivery anchor not matching reserved storage cell',s=>s.pawns.find(p=>p.job?.storeId===ownerA).job.anchor.x+=1,captured);
+  rejectZone('reject saved inbound claim plus stored items exceeding capacity',s=>fixtureMint(s,'wood',1,'stock',ownerA),captured);
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -889,6 +977,28 @@ function runTests(html,log,artSource=''){
   check(bu.getState().buildMode===null&&bu.getState().player.pathLength===0,'right click exits build mode without issuing traveller movement');
   bu.input('b');bu.input('escape');
   check(bu.getState().buildMode===null,'B and Escape toggle and exit building mode');
+  // Stockpile tools are actual map input, with a two-corner preview and removal.
+  store.clear();const stockUI=boot(),su=stockUI.game,sc=stockUI.doc.getElementById('game');
+  const clickStock=(x,y)=>sc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  su.setSpeed(0);su.input('b');su.step(0);clickStock(380,148);su.step(0);
+  check(su.getState().buildMode==='stockpile','stockpile designation tool is available in building palette');
+  let pair=null;const pos=su.getState().player;
+  for(let y=Math.floor(pos.y)-7;y<=Math.floor(pos.y)+7&&!pair;y++)for(let x=Math.floor(pos.x)-7;x<=Math.floor(pos.x)+6&&!pair;x++){
+    const a=su.worldToScreen(x+.5,y+.5),b=su.worldToScreen(x+1.5,y+.5);
+    const visible=q=>q.x>360&&q.x<1050&&q.y>210&&q.y<480;
+    if(visible(a)&&visible(b)&&su.canPlaceBuild('wall',x,y).accepted&&su.canPlaceBuild('wall',x+1,y).accepted)pair={x,y,a,b};
+  }
+  check(!!pair,'legal visible adjacent stockpile test cells exist');
+  clickStock(pair.a.x,pair.a.y);su.step(0);
+  check(su.getState().zoneAnchor?.x===pair.x&&su.stockpileState().zones.length===0,'first corner only sets preview, not actual storage');
+  clickStock(pair.b.x,pair.b.y);su.step(0);
+  check(su.stockpileState().zones.length===1&&su.stockpileState().cells.length===2&&su.getState().zoneAnchor===null,'second corner commits two-cell rectangle');
+  check(su.save(),'full game can save designated stockpile');
+  const zoneGameRaw=store.get(saveKey),zoneReload=boot().game;
+  check(zoneReload.save()&&store.get(saveKey)===zoneGameRaw&&zoneReload.stockpileState().cells.length===2,'full-game stockpile saves and reloads exactly');
+  clickStock(540,148);su.step(0);clickStock(pair.a.x,pair.a.y);
+  check(su.stockpileState().zones.length===0,'map removal tool deletes selected stockpile area');
+  su.input('escape');check(su.getState().buildMode===null&&su.getState().zoneAnchor===null,'exit cancels any in-progress corner preview');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
