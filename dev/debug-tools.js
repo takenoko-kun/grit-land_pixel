@@ -26,16 +26,17 @@ function toneOf(light){
 function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
   if(!designById[id])return null;
   if(!['front','right','left','back'].includes(face))face='front';
-  if(!['idle','walk-a','walk-b','carry'].includes(pose))pose='idle';
+  if(!['idle','walk-a','walk-b','carry','carry-a','carry-b'].includes(pose))pose='idle';
+  const carrying=pose.startsWith('carry');
   const tones=toneOf(light),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
-  const key=[id,face,pose,tones.join(','),pose==='carry'?kind:''].join('|');
+  const key=[id,face,pose,tones.join(','),carrying?kind:''].join('|');
   if(cache.has(key))return cache.get(key);
   const canvas=doc.createElement('canvas');canvas.width=FW;canvas.height=FH;
   const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;
   const p={...base,...outfits[id]},palette={};
   const paintColor=k=>palette[k]||(palette[k]='#'+hex(p[k]||k).map((n,i)=>Math.round(Math.min(255,n*tones[i])).toString(16).padStart(2,'0')).join(''));
   const side=face==='right'||face==='left',back=face==='back',flip=face==='left';
-  const stride=pose==='walk-a'?1:pose==='walk-b'?-1:0,bodyY=stride?1:0,hx=side?2:0;
+  const stride=pose.endsWith('-a')?1:pose.endsWith('-b')?-1:0,bodyY=stride?1:0,hx=side?2:0;
   function r(x,y,w,h,k){if(w<=0||h<=0)return;g.fillStyle=paintColor(k);g.fillRect(flip?FW-x-w:x,y,w,h);}
   function rows(x,y,pattern,key){for(let j=0;j<pattern.length;j++){const row=pattern[j];let a=0;while(a<row.length){if(row[a]==='.'){a++;continue;}let b=a+1;while(b<row.length&&row[b]===row[a])b++;r(x+a,y+j,b-a,1,key[row[a]]);a=b;}}}
   // Feet: alternation keeps the lower foot at the common y=46 world anchor.
@@ -84,7 +85,7 @@ function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
     r(12,24+bodyY,7,8,'mid');r(12,24+bodyY,6,1,'hi');r(20,22+bodyY,1,11,'dark');
   }
   const nx=side?21:22,ay=23+bodyY+(stride===-1?-2:0);
-  if(pose!=='carry'){
+  if(!carrying){
     r(nx,ay,6,12,'ink');r(nx+1,ay+1,4,7,'mid');r(nx+1,ay+1,2,5,'hi');
     r(nx+1,ay+8,4,3,'skinShade');r(nx+1,ay+8,3,2,'skin');
   }
@@ -144,7 +145,7 @@ function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
     r(6+H,3+Y,7,7,'ink');r(7+H,4+Y,5,5,'hair');r(8+H,4+Y,3,1,'hairHi');r(8+H,8+Y,4,3,'mid');
     r(9+H,7+Y,2,5,'cream');r(7+H,9+Y,6,2,'cream');r(9+H,9+Y,2,2,'gold');
   }
-  if(pose==='carry'){
+  if(carrying){
     // Cargo belongs to the actual actor; this sprite does not create inventory.
     const x=side?16:9,y=26+bodyY;
     r(x-1,y-1,15,11,'ink');r(x,y,13,9,'leather');r(x,y,13,2,'leatherHi');
