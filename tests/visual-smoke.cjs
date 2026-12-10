@@ -7,7 +7,7 @@ function runVisualSmoke(html,log){
   const handlers={},nodes={},draws={world:[],ui:[]};let frameCalls=0;
   function canvas(id){
     const events={},records=id==='game'?draws.world:id==='interface'?draws.ui:null;
-    const ctx=new Proxy({globalAlpha:1,fillStyle:'',strokeStyle:'',measureText(s){return {width:String(s).length*8}},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}},{get(t,k){if(k in t)return t[k];return (...args)=>{if(records&&['fillText','setTransform','fillRect','stroke','drawImage','clearRect'].includes(k))records.push({name:k,args:args.slice(0,5),fill:t.fillStyle,stroke:t.strokeStyle});};},set(t,k,v){t[k]=v;return true}});
+    const ctx=new Proxy({globalAlpha:1,fillStyle:'',strokeStyle:'',measureText(s){return {width:String(s).length*8}},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}},{get(t,k){if(k in t)return t[k];return (...args)=>{if(records&&['fillText','setTransform','fillRect','stroke','drawImage','clearRect','scale','translate','lineTo','fill'].includes(k))records.push({name:k,args:args.slice(0,5),fill:t.fillStyle,stroke:t.strokeStyle});};},set(t,k,v){t[k]=v;return true}});
     return {width:1280,height:720,style:{},events,getContext(){return ctx;},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},addEventListener(k,f){events[k]=f;}};
   }
   const document={getElementById(id){return nodes[id]??=canvas(id);},createElement(){return canvas('offscreen');}},win={};
@@ -42,6 +42,53 @@ function runVisualSmoke(html,log){
   g.setTime('day');render();const dayColors=new Set(draws.world.filter(d=>d.name==='fillRect').map(d=>d.fill));
   g.setTime('night');render();const nightColors=new Set(draws.world.filter(d=>d.name==='fillRect').map(d=>d.fill));
   check([...dayColors].some(c=>!nightColors.has(c)),'time palette changes world rendering');
+
+  // Camera zoom is independent of the HUD, collision and saved discovery.
+  g.goTo(g.getState().player.x,g.getState().player.y);key('0');render();
+  check(g.getState().camera.zoom===1,'zero restores normal zoom');
+  key('+');render();check(g.getState().camera.zoom===1.25&&draws.world.some(d=>d.name==='scale'&&d.args[0]===1.25),'keyboard zoom scales world canvas');
+  check(draws.ui.some(d=>d.name==='setTransform'&&d.args[0]===2)&&!draws.ui.some(d=>d.name==='scale'&&d.args[0]===1.25),'HUD scale independent of camera');
+  click(1238,267);render();check(g.getState().camera.zoom===1.5,'zoom-in HUD button');
+  click(1144,267);render();check(g.getState().camera.zoom===1.25,'zoom-out HUD button');
+  click(1188,267);render();check(g.getState().camera.zoom===1,'zoom percentage button resets');
+  check(g.setZoom(9)===2&&g.setZoom(.1)===.75,'zoom bounded to 75–200 percent');
+  check(g.setZoom(NaN)===.75,'invalid zoom rejected');
+  for(const z of [.75,1,1.5,2]){
+    g.setZoom(z);
+    const world=g.getState().player,screen=g.worldToScreen(world.x+.5,world.y+1.5),inverse=g.screenToWorld(screen.x,screen.y);
+    check(Math.abs(inverse.x-world.x-.5)<.05&&Math.abs(inverse.y-world.y-1.5)<.05,'world/screen round-trip at '+z);
+  }
+  render();const q=g.worldToScreen(p.x,p.y);click(q.x,q.y-48);check(g.getState().selected[0]==='player','zoomed player sprite selection');
+  g.setZoom(1);render();nodes.start.events.click();let prevented=false;
+  const wheel={clientX:800,clientY:400,deltaY:-1,preventDefault(){prevented=true;}};
+  const anchor=g.screenToWorld(800,400);nodes.game.events.wheel(wheel);const after=g.screenToWorld(800,400);
+  check(prevented&&g.getState().camera.zoom===1.25&&Math.hypot(after.x-anchor.x,after.y-anchor.y)<.001,'wheel zoom anchors cursor world position');
+  render();nodes.game.events.wheel({...wheel,clientX:1200,clientY:150});check(g.getState().camera.zoom===1.25,'wheel over minimap leaves zoom unchanged');
+  g.setZoom(1);key('f');g.step(120);render();
+  const touch=(type,id,x,y)=>nodes.game.events[type]({pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:y});
+  const cam0=g.getState().camera;touch('pointerdown',1,600,360);touch('pointermove',1,680,360);touch('pointerup',1,680,360);
+  const cam1=g.getState().camera;check(!cam1.following&&cam1.x!==cam0.x&&g.getState().player.pathLength===0,'touch drag pans without issuing movement');
+  touch('pointerdown',1,550,360);touch('pointerdown',2,650,360);touch('pointermove',2,750,360);touch('pointerup',2,750,360);touch('pointerup',1,550,360);
+  check(g.getState().camera.zoom>1&&g.getState().camera.zoom<=2,'pinch changes zoom');
+  key('0');key('f');g.step(120);render();
+  click(1180,300);check(g.getState().camera.touchMoveMode,'touch movement mode button');
+  const playerNow=g.getState().player;
+  const target=[[playerNow.x+2,playerNow.y],[playerNow.x-2,playerNow.y],[playerNow.x,playerNow.y+2],[playerNow.x,playerNow.y-2]].find(([x,y])=>g.isWalkable(x,y));
+  check(!!target,'touch move target available');
+  const dest=g.worldToScreen(...target);touch('pointerdown',1,dest.x,dest.y);touch('pointerup',1,dest.x,dest.y);
+  check(g.getState().player.pathLength>0,'tap in movement mode issues path');
+  g.goTo(g.getState().player.x,g.getState().player.y);render();click(1180,300);check(!g.getState().camera.touchMoveMode,'touch selection mode restored');
+  const pos=g.worldToScreen(g.getState().player.x,g.getState().player.y);touch('pointerdown',1,pos.x,pos.y-24);touch('pointerup',1,pos.x,pos.y-24);
+  check(g.getState().selected[0]==='player','tap selects actor');
+  touch('pointerdown',1,600,360);touch('pointercancel',1,600,360);check(g.getState().player.pathLength===0,'cancelled touch cannot move player');
+  // Visit the actual temple vicinity; rendering paths for architecture must not throw.
+  const temple=g.map.landmarks.find(l=>l.id==='temple');
+  const accepted=g.goTo(temple.x,temple.y+4);
+  check(accepted.accepted,'temple approach remains reachable');
+  g.setSpeed(6);g.step(600);g.setSpeed(0);g.setTime('day');g.setZoom(1.5);render();
+  check(g.getState().discovered.includes('temple'),'temple discovery unchanged');
+  check(draws.world.filter(d=>d.name==='lineTo').length>100,'landmark vicinity renders polygonal detail at zoom');
+
   log(passes+' visual integration checks passed (mocked Canvas/DOM; not screenshot validation).');return passes;
 }
 const fs = require('node:fs');
