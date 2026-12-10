@@ -106,7 +106,7 @@ function createWorkspace(game,doc,win){
       const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
       if(c.hasAttribute('data-head')){
         const img=art.frame(c.dataset.sprite,face,'idle');
-        g.drawImage(img,13,23,21,16,0,0,21,16);
+        g.drawImage(img,14,23,21,16,0,0,21,16);
       }else art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,pose);
     }
   }
