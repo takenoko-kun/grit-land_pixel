@@ -172,7 +172,7 @@ function runTests(html, log){
   check(walkUntil(z,()=>!r1.job),'route change still reaches preserved destination');
   z=gridSim({width:24,height:5,camp:{x:2.5,y:2.5},starts:[{x:1.5,y:1.5},{x:1.5,y:2.5},{x:1.5,y:3.5}],blocks:Array.from({length:5},(_,y)=>'3,'+y)});
   r1=z.g.pawns[0];const failure=z.g.moveResidents(id1,22.5,2.5)[0];
-  check(!failure.accepted&&failure.reason==='NO_STOP'&&!r1.job&&cellKey(r1.occupiedStop)==='1,1','unreachable expanded search fails without releasing departure occupancy');
+  check(!failure.accepted&&failure.reason==='UNREACHABLE'&&!r1.job&&cellKey(r1.occupiedStop)==='1,1','unreachable expanded search fails without releasing departure occupancy');
   z.solid.clear();run(z.g,3);
   check(!r1.job&&cellKey(r1.occupiedStop)==='1,1','failed manual order is not restarted when route opens');
   check(!z.g.moveResidents(id1,-1,2)[0].accepted&&!z.g.moveResidents('unknown',2,2)[0].accepted,'invalid coordinate and unknown resident commands rejected');
@@ -260,7 +260,7 @@ function runTests(html, log){
   delayedFixture.g.moveResidents(id1,28.5,2.5,10);delayedFixture.g.update(1/60);
   for(let y=0;y<5;y++)delayedFixture.solid.add('4,'+y);
   delayedFixture.g.update(1/60);
-  check(delayed.state().length===1&&delayed.state()[0].orderId===10&&delayed.state()[0].failures[0].id===id1&&!delayedFixture.g.pawns[0].job,'in-transit failure retains original order ID and does not restart command');
+  check(delayed.state().length===1&&delayed.state()[0].orderId===10&&delayed.state()[0].failures[0].id===id1&&delayed.state()[0].failures[0].reason==='UNREACHABLE'&&!delayedFixture.g.pawns[0].job,'in-transit failure retains original order ID and does not restart command');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
