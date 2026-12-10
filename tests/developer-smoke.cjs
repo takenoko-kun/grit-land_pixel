@@ -1,10 +1,10 @@
 // Run: node tests/developer-smoke.cjs
 'use strict';
-function runDeveloperSmoke(html,devSource,releaseSource,log){
+function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   let passed=0;
   const check=(condition,label)=>{if(!condition)throw Error('FAIL '+label);passed++;log('PASS: '+label);};
   function compileModule(source){const m={exports:{}};new Function('module','require',source)(m,()=>{throw Error('unexpected require');});return m.exports;}
-  const dev=compileModule(devSource),release=compileModule(releaseSource);
+  const runtime=compileModule(artSource),dev=compileModule(devSource),release=compileModule(releaseSource);
   function boot(source,withTools=true,query=''){
     const events={},nodes={},storage=new Map(),intervals=[],worldDraws=[];let scheduled=null,now=0;
     function element(tag='div',attrs={}){
@@ -28,6 +28,7 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
     }
     const doc={head:element('head'),body:element('body'),createElement:tag=>element(tag),getElementById(id){if(id==='developer-tools')return nodes[id]||null;return nodes[id]??=element('canvas',{id});}};
     const win={document:doc,location:{search:query},addEventListener(k,f){events['win-'+k]=f;},setInterval(f){intervals.push(f);}};
+    if(source.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
     const sourceJS=source.split('<script>')[1].split('</script>')[0];
     new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},s=>s,s=>s);
     if(withTools){const params=class{constructor(s){this.s=s;}has(k){return this.s.replace(/^\?/,'').split('&').some(p=>p.split('=')[0]===k);}};
@@ -42,10 +43,12 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   a.nodes.start.events.click();
   a.advance(100);const t0=g.getState().simTick;
   check(t0>0,'normal game ticks');
+  check(a.worldDraws.some(c=>c.width===48&&c.height===56),'normal gameplay uses adopted stick-limb sprites before any face trial');
   const click=(el)=>root.events.click({target:el});
   click(root.querySelector('#dev-tab-characters'));
   check(ws.active==='characters'&&!panel.hidden&&a.nodes.stage.style.display==='none','character tab replaces game viewport without reload');
-  check(panel.querySelectorAll('canvas[data-sprite]').length===24&&dev.DESIGNS.length===4,'four character cards, native/enlarged and four pose previews');
+  check(panel.querySelectorAll('canvas[data-sprite]').length===20&&dev.FACE_DESIGNS.length===10,'ten face cards with enlarged face and native full-body preview');
+  check(panel.querySelectorAll('canvas[data-head]').length===10&&new Set(dev.FACE_DESIGNS.map(d=>d.id)).size===10,'ten individually labelled head previews');
   check(panel.querySelector('[data-character-live]').innerHTML.includes('リナ'),'actual resident data displayed immediately');
   a.advance(100);check(g.getState().simTick===t0,'inspection pauses simulation without changing speed');
   check(g.getState().simSpeed===1,'original speed retained');
@@ -66,6 +69,17 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   }
   const signature=id=>JSON.stringify(pixelMap(art.frame(id,'front','idle')));
   check(art.anchor.x===24&&art.anchor.y===54,'shared native foot anchor at 24,54');
+  check(new Set(dev.FACE_DESIGNS.map(d=>signature(d.id))).size===10,'ten distinct front-view face designs');
+  let trials=0;
+  for(const d of dev.FACE_DESIGNS)for(const body of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
+    const sprite=art.frame(d.id,face,pose,'#f4efd7','stone',body),base=art.frame('F01',face,pose,'#f4efd7','stone',body);
+    const pixels=pixelMap(sprite),original=pixelMap(base),headEnd=({A:38,B:45,C:33,D:36})[body];
+    if(!pixels.slice(53*48,54*48).some(Boolean)||pixels.slice(54*48).some(Boolean))throw Error('face trial lost foot anchor '+d.id+'/'+body+'/'+face+'/'+pose);
+    if(JSON.stringify(pixels.slice(headEnd*48))!==JSON.stringify(original.slice(headEnd*48)))throw Error('face trial altered body '+d.id+'/'+body+'/'+face+'/'+pose);
+    trials++;
+  }
+  check(trials===960,'all 960 face/body/direction/pose trials retain clothing, limbs and foot anchors below the head');
+  check(runtime.createCharacterArt(a.doc).has('A')&&!runtime.createCharacterArt(a.doc).has('F01'),'trial faces excluded from standard runtime registry');
   const frontHeights=[];
   for(const id of ['A','B','C','D']){
     const front=art.frame(id,'front','idle'),pix=pixelMap(front),occupied=pix.map((c,i)=>c?i:-1).filter(i=>i>=0),ys=occupied.map(i=>Math.floor(i/48));
@@ -93,9 +107,9 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   check(new Set(['A','B','C','D'].map(signature)).size===4,'four genuinely different pixel graphics');
   check(!g.setDeveloperAppearance('missing','A')&&!g.setDeveloperAppearance('player','Z'),'unknown appearance or actor rejected');
   const selected=panel.querySelector('[data-actor]');selected.value='settler-1';root.events.change({target:selected});
-  const tryButton=panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='try-look'&&b.dataset.id==='B');
+  const tryButton=panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='try-look'&&b.dataset.id==='F07');
   click(tryButton);
-  check(ws.active==='game'&&panel.hidden&&g.developerInfo().appearance['settler-1']==='B','try-on applies only chosen actor and returns to game');
+  check(ws.active==='game'&&panel.hidden&&g.developerInfo().appearance['settler-1']==='F07','try-on applies only chosen actor and returns to game');
   check(JSON.stringify(g.colonyState())===stateBefore,'try-on changes no colony simulation data');
   a.worldDraws.length=0;g.step(0);
   check(a.worldDraws.some(c=>c.width===48&&c.height===56),'same candidate sprite renderer actually drawn in world');
@@ -120,15 +134,17 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   check(a.nodes.stage.style.display===''&&panel.hidden,'game viewport visible again');
   const without=boot(html,true,'?release=1');
   check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
-  const built=release.buildRelease(html);
+  const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
+  check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&!built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art, not face trial definitions');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
   prod.nodes.start.events.click();prod.advance(100);
   check(prod.game.getState().simTick>0&&prod.nodes.stage.style.top==='50%','release game remains playable without dev tools');
+  check(prod.worldDraws.some(c=>c.width===48&&c.height===56),'standalone release renders adopted stick limbs');
   log(passed+' developer workspace checks passed (DOM/Canvas mocked; actual browser review separate).');
   return passed;
 }
 const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
-runDeveloperSmoke(...['index.html','dev/debug-tools.js','scripts/build-release.cjs'].map(p=>fs.readFileSync(path.join(root,p),'utf8')),console.log);
+runDeveloperSmoke(...['index.html','art/character-art.js','dev/debug-tools.js','scripts/build-release.cjs'].map(p=>fs.readFileSync(path.join(root,p),'utf8')),console.log);
