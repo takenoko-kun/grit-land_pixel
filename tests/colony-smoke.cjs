@@ -6,6 +6,8 @@ function runTests(html, log){
   let count=0;
   function check(ok,label){if(!ok)throw Error('FAIL: '+label);count++;log('PASS: '+label);}
   const core=new Function(source.slice(source.indexOf('function createColony('),source.indexOf('// Settlement placement'))+'\nreturn createColony;')();
+  const geometry=new Function(source.slice(source.indexOf('function segmentClear('),source.indexOf('function gridAstar('))+'\nreturn {segmentClear,shortenPath,pathLength};')();
+  const noticeFactory=new Function(source.slice(source.indexOf('function createMoveNotices('),source.indexOf('const moveNotices=createMoveNotices()'))+'\nreturn createMoveNotices;')();
   const fixture={camp:{x:.5,y:.5},starts:Array.from({length:3},()=>({x:.5,y:.5})),sites:[{id:'wood-1',kind:'wood',x:1.5,y:.5},{id:'stone-1',kind:'stone',x:2.5,y:.5},{id:'food-1',kind:'food',x:3.5,y:.5}]};
   const route=(x,y,tx,ty)=>[{x:Math.floor(tx),y:Math.floor(ty)}], sim=()=>core(fixture,route,()=>true);
   const run=(s,seconds)=>{for(let i=0;i<seconds*60;i++)s.update(1/60);};
@@ -96,7 +98,8 @@ function runTests(html, log){
       return [];
     }
     const layout={camp:options.camp||{x:8.5,y:8.5},starts:options.starts||[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}],sites:options.sites||[],plots:options.plots||[]};
-    const g=core(layout,route,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y))});
+    const routed=options.continuous?(sx,sy,tx,ty)=>geometry.shortenPath(sx,sy,route(sx,sy,tx,ty),valid):route;
+    const g=core(layout,routed,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y)),...(options.continuous?{segmentClear:(sx,sy,ex,ey)=>geometry.segmentClear(sx,sy,ex,ey,valid)}:{}),...(options.otherMovers?{otherMovers:options.otherMovers}:{}),...(options.moveFailed?{moveFailed:options.moveFailed}:{})});
     g.pawns.forEach(p=>g.setPriority(p.id,'off'));
     return {g,solid,valid,layout};
   }
@@ -185,6 +188,79 @@ function runTests(html, log){
   const legacyGrid=gridSim();check(legacyGrid.g.restore(legacyStops)&&legacyGrid.g.state().stopOccupancy.length===3&&stopInvariant(legacyGrid.g,legacyGrid.valid),'legacy overlapping idle residents are assigned distinct legal stops during restore');
   z=gridSim();z.g.moveResidents(id1,8.5,8.5);z.g.update(1/60);const canceledOld=cellKey(z.g.pawns[0].reservedStop);
   check(z.g.moveResidents(id1,12.5,12.5)[0].accepted&&!z.g.state().stopReservations.some(v=>cellKey(v)===canceledOld),'destination change releases obsolete reservation atomically');
+
+  // SYS-111: continuous center-line routing and hypothetical wall transactions.
+  const clear=(x,y)=>x>=0&&x<20&&y>=0&&y<20;
+  const segment=(a,b,valid=clear)=>geometry.segmentClear(a.x,a.y,b.x,b.y,valid);
+  const openStart={x:1.5,y:1.5},openEnd={x:10.5,y:6.5};
+  check(segment(openStart,openEnd)&&segment(openEnd,openStart),'non-axis-aligned open segment accepted in both directions');
+  const horizontal=[{x:1.5,y:3.5},{x:12.5,y:3.5}];
+  check(!segment(...horizontal,(x,y)=>clear(x,y)&&!(Math.floor(x)===6&&Math.floor(y)===3)),'line-of-sight rejects an intermediate blocked cell');
+  check(!segment({x:2.5,y:2.5},{x:3.5,y:3.5},(x,y)=>clear(x,y)&&!(Math.floor(x)===3&&Math.floor(y)===2)),'line-of-sight forbids diagonal corner cutting');
+  check(!segment({x:3.5,y:3.5},{x:2.5,y:2.5},(x,y)=>clear(x,y)&&!(Math.floor(x)===3&&Math.floor(y)===2)),'corner check is symmetric for reversed segment');
+  check(!geometry.segmentClear(NaN,2,3,4,clear)&&!geometry.segmentClear(1,1,20,1,clear),'geometry rejects non-finite and out-of-map endpoints');
+  const gridRoute=Array.from({length:9},(_,i)=>({x:i+2,y:Math.min(6,Math.floor((i+1)*5/9)+1)}));
+  const short=geometry.shortenPath(openStart.x,openStart.y,gridRoute,clear);
+  check(short.length===1&&Math.abs(geometry.pathLength(openStart.x,openStart.y,short)-Math.hypot(9,5))<1e-8,'open route collapses to a single Euclidean segment');
+  const blockedClear=(x,y)=>clear(x,y)&&!(Math.floor(x)===5&&Math.floor(y)===5);
+  const detour=[{x:2,y:5},{x:3,y:5},{x:4,y:5},{x:4,y:4},{x:5,y:4},{x:6,y:4},{x:7,y:5},{x:8,y:5}];
+  // This discrete corridor deliberately avoids the obstacle and its corners.
+  detour.splice(6,1,{x:7,y:4},{x:7,y:5});
+  const smooth=geometry.shortenPath(1.5,5.5,detour,blockedClear);
+  let prev={x:1.5,y:5.5};
+  check(smooth.length>1&&smooth.length<detour.length&&smooth.every(t=>{const n={x:t.x+.5,y:t.y+.5},ok=segment(prev,n,blockedClear);prev=n;return ok;}),'smoothed detour removes waypoints without crossing blocked cells');
+  check(geometry.pathLength(1.5,5.5,smooth)<=geometry.pathLength(1.5,5.5,detour)+1e-8,'smoothed detour never lengthens the input corridor');
+  let wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
+  function readyWall(f){
+    const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:4,progress:10};
+    v.pawns.forEach((p,i)=>{p.priority=i===1?'build':'off';});
+    if(!f.g.restore(v))throw Error('wall fixture restore failed');
+  }
+  readyWall(wallFixture);
+  let mover=wallFixture.g.pawns[0],goal={x:12.5,y:7.5};
+  check(wallFixture.g.moveResidents(id1,goal.x,goal.y)[0].accepted&&mover.path.length===1,'moving resident initially takes one straight segment through planned wall');
+  wallFixture.g.update(1/60);
+  check(wallFixture.g.plots[0].status==='built'&&wallFixture.solid.has('7,7'),'wall commits if all active paths can be rerouted');
+  check(cellKey(mover.reservedStop)===cellKey(goal)&&mover.path.length>1&&stopInvariant(wallFixture.g,wallFixture.valid),'wall transaction preserves reserved stop and replaces affected path before next tick');
+  prev={x:mover.x,y:mover.y};
+  check(mover.path.every(t=>{const n={x:t.x+.5,y:t.y+.5},ok=segment(prev,n,wallFixture.valid);prev=n;return ok;}),'all rerouted segments are immediately legal after wall completes');
+  check(walkUntil(wallFixture,()=>!mover.job)&&cellKey(mover.occupiedStop)===cellKey(goal),'resident reaches unchanged destination without crossing completed wall');
+  const barrier=Array.from({length:16},(_,y)=>'7,'+y).filter(v=>v!=='7,7');
+  wallFixture=gridSim({continuous:true,blocks:barrier,starts:[{x:2.5,y:7.5},{x:6.5,y:7.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
+  readyWall(wallFixture);mover=wallFixture.g.pawns[0];
+  check(wallFixture.g.moveResidents(id1,goal.x,goal.y)[0].accepted,'corridor route initially crosses open gateway');
+  wallFixture.g.update(1/60);
+  check(wallFixture.g.plots[0].status==='planned'&&wallFixture.g.plots[0].materials===4&&!wallFixture.solid.has('7,7')&&mover.path.length===1,'wall completion rolls back when it would disconnect an accepted route');
+  check(walkUntil(wallFixture,()=>!mover.job)&&cellKey(mover.occupiedStop)===cellKey(goal),'resident reaches reserved goal while construction waits');
+  check(walkUntil(wallFixture,()=>wallFixture.g.plots[0].status==='built')&&wallFixture.g.plots[0].materials===0,'wall completes after gateway is no longer needed');
+  wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
+  readyWall(wallFixture);
+  wallFixture.g.moveResidents(id1,7.5,7.5);wallFixture.g.update(1/60);
+  check(wallFixture.g.plots[0].status==='planned'&&!wallFixture.solid.has('7,7')&&cellKey(wallFixture.g.pawns[0].reservedStop)==='7,7','wall cannot consume another resident reserved destination');
+  const traveller={x:2.5,y:7.5,path:[{x:12,y:7}]};
+  wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:8.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}],otherMovers:()=>[traveller]});
+  readyWall(wallFixture);wallFixture.g.update(1/60);
+  check(wallFixture.g.plots[0].status==='built'&&traveller.path.length>1&&cellKey(traveller.path.at(-1))==='12,7','independent traveller route participates in atomic wall update');
+  // Failure ledger: per-command deduplication, real-time deadlines and independent focus.
+  const notices=noticeFactory(),fail=(id,reason='NO_STOP')=>({id,accepted:false,reason});
+  notices.record(1,[fail(id2),{id:id3,accepted:true},fail(id1,'OUT_OF_BOUNDS')]);
+  const n0=notices.state()[0];
+  check(n0.failures.length===2&&n0.text==='マップ外：1人 / 停止場所なし：1人','move notice counts actual failures in fixed reason order');
+  notices.advance(2);notices.record(2,[fail(id3)]);
+  check(notices.state().map(n=>n.orderId).join(',')==='2,1','separate commands create independently ordered notifications');
+  notices.record(1,[fail(id2)]);check(Math.abs(notices.state()[1].remaining-3)<1e-8,'duplicate failure does not extend deadline');
+  notices.record(1,[fail(id3,'UNREACHABLE')]);
+  check(notices.state().map(n=>n.orderId).join(',')==='2,1'&&notices.state()[1].remaining===5&&notices.state()[1].failures.length===3,'delayed new failure updates same notice without moving it');
+  check([notices.next(n0.id),notices.next(n0.id),notices.next(n0.id),notices.next(n0.id)].join(',')===[id1,id2,id3,id1].join(','),'notification camera target cycles in fixed resident ID order');
+  check(notices.state()[1].remaining===5,'clicking does not extend notification deadline');
+  notices.advance(5);check(notices.state().length===0,'all expired notifications removed independently');
+  notices.record(1,[fail(id1),fail('settler-4')]);
+  check(notices.state().length===1&&notices.state()[0].failures.length===1&&notices.state()[0].failures[0].id==='settler-4','after expiration only newly failed residents appear');
+  const delayed=noticeFactory();let delayedFixture=gridSim({continuous:true,width:30,height:5,camp:{x:1.5,y:2.5},starts:[{x:1.5,y:1.5},{x:1.5,y:2.5},{x:1.5,y:3.5}],moveFailed:(orderId,id,reason)=>delayed.record(orderId,[fail(id,reason)])});
+  delayedFixture.g.moveResidents(id1,28.5,2.5,10);delayedFixture.g.update(1/60);
+  for(let y=0;y<5;y++)delayedFixture.solid.add('4,'+y);
+  delayedFixture.g.update(1/60);
+  check(delayed.state().length===1&&delayed.state()[0].orderId===10&&delayed.state()[0].failures[0].id===id1&&!delayedFixture.g.pawns[0].job,'in-transit failure retains original order ID and does not restart command');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -297,6 +373,30 @@ function runTests(html, log){
   mouse('pointerdown',qUi.x,qUi.y,2,false,2);
   check(ug.colonyState().stopReservations.length===0,'hidden game does not accept canvas movement orders');
   check(ug.configureDeveloperView('game',48,false)&&ug.developerInfo().actors.length===4,'return to game preserves developer read-only actor view');
+  // Real generated map plus HUD: find a clear non-diagonal line, issue moves,
+  // and observe notification timing independently of the simulation speed.
+  store.clear();const routeUI=boot(),rg=routeUI.game;
+  const rstart=rg.getState().player;
+  const clearEnd=[[rstart.x+4,rstart.y+2],[rstart.x-4,rstart.y+2],[rstart.x+2,rstart.y-4],[rstart.x+3,rstart.y+1],[rstart.x-3,rstart.y-1]].find(([x,y])=>rg.segmentClear(rstart.x,rstart.y,x,y));
+  check(!!clearEnd,'generated map offers a clear non-diagonal line');
+  const pathInfo=rg.tracePath(rstart.x,rstart.y,...clearEnd);
+  check(pathInfo.path.length===1&&Math.abs(pathInfo.length-Math.hypot(clearEnd[0]-rstart.x,clearEnd[1]-rstart.y))<1e-8,'generated map route uses direct geometric segment');
+  check(rg.goTo(...clearEnd).pathLength===1,'traveller uses same continuous route');
+  rg.step(10);const movingPos=rg.getState().player;
+  check(Math.abs((movingPos.x-rstart.x)*(clearEnd[1]-rstart.y)-(movingPos.y-rstart.y)*(clearEnd[0]-rstart.x))<1e-6,'traveller actually moves along straight line without grid-center zigzags');
+  rg.setSpeed(0);const failedIds=rg.colonyState().pawns.map(p=>p.id);
+  rg.moveResidents(failedIds,-5,-5);rg.moveResidents([failedIds[1]],-6,-6);rg.step(0);
+  check(rg.getState().moveNotices.length===2&&rg.getState().moveNotices[1].failures.length===3,'separate failed commands appear in actual game notice state');
+  const noticeBefore=rg.getState(),canvasRoute=routeUI.doc.getElementById('game');
+  const clickNotice=(y)=>canvasRoute.handlers.pointerdown({button:0,clientX:100,clientY:y,shiftKey:false});
+  clickNotice(150);
+  let nr=rg.getState(),who=nr.colony.pawns[0];
+  check(!nr.camera.following&&Math.abs(nr.camera.x-who.x)<1e-8&&Math.abs(nr.camera.y-who.y)<1e-8,'left upper notice click focuses first failed resident without selecting');
+  clickNotice(150);nr=rg.getState();who=nr.colony.pawns[1];
+  check(Math.abs(nr.camera.x-who.x)<1e-8&&Math.abs(nr.camera.y-who.y)<1e-8&&JSON.stringify(nr.selected)===JSON.stringify(noticeBefore.selected),'second notice click cycles to next failed resident, selection unchanged');
+  check(JSON.stringify(nr.colony)===JSON.stringify(noticeBefore.colony),'notification interaction changes no simulation state');
+  rg.step(299);check(rg.getState().moveNotices.length===2,'notices still visible just before five real seconds while paused');
+  rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
