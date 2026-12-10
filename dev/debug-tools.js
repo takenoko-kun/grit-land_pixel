@@ -2,85 +2,12 @@
    It is deliberately separate from the game's Canvas HUD and saved data. */
 (function(global){
 'use strict';
-// Face selection studies use the approved shared stick-limb renderer.
-// Ten face studies: five hand-authored head silhouettes, two facial treatments each.
-// All use the same hair and skin palette; the body stays identical during comparison.
+// Individual character previews use the same approved faces, proportions and animation as gameplay.
 const FW=48,FH=56,ANCHOR_X=24,ANCHOR_Y=54;
-const mask=src=>src.trim().split(/\s+/);
-const shapes={
- round:{
-  hair:mask('.....ooooo..... ...oHHHHHHHo... ..oHjjHHHHHho.. .oHjjHHHHHHhho. oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhHHHHHHhho. .ohhhHHHHhhho. ..ohhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
-  side:mask('....oooooo..... ..oHHHHHHHHo... .oHjjHHHHHHhho. oHjjHHHHHHHhhho oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhhHHHHHhhho. ..ohhhHHHhhho.. ...ohhhhhhoo... ....ohhhhho.... .....ooooo.....'),
-  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
-  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
- },
- neat:{
-  hair:mask('....ooooooo.... ...oHHHHHHHho.. ..oHjjHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho ..ohhHHHHhhho.. ..ohhhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
-  side:mask('...oooooooo.... ..oHHHHHHHHo... .oHjjHHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho .ohhHHHHHHHhhho ..ohhhHHHHhho.. ...ohhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
-  skin:mask('..StttSSS.. .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. .sSSSSSSSs. ..sssssss.. ...ooooo...'),
-  profile:mask('..StttSSS. .sStttSSSs sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ..sssss... ...ooo....')
- },
- bob:{
-  hair:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
-  side:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
-  skin:mask('...SttSS... ..sSttSSSs. .sSSSSSSSs. .sSSSSSSSs. .sSSSSSSSs. ..sSSSSSs.. ...sSSSs... ....sss.... ....ooo....'),
-  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
- },
- swept:{
-  hair:mask('...ooo..ooo.... ..oHHHooHHHo... .oHjjHHHHHHHho. oHjjHHHHHHHHhho oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
-  side:mask('...oooo........ ..oHHHooooo.... .oHjjHHHHHHo... oHjjHHHHHHHHho. oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
-  skin:mask('....ttSS... ...SttSSSs. .sStSSSSSSs .sSSSSSSSSs .sSSSSSSSSs ..sSSSSSSs. ...sSSSSs.. ....ssss... ....ooo....'),
-  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
- },
- curls:{
-  hair:mask('....oo.ooo..... ..ooHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
-  side:mask('...ooo.ooo..... ..oHHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
-  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
-  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
- }
-};
-const featureSets=[
- {id:'F01',name:'ベーシック',description:'小さな点の目と自然な丸顔。',shape:'round',front:[[-2,8,'e'],[2,8,'e']],right:[[3,8,'e']]},
- {id:'F02',name:'にっこり',description:'頬の色と小さな口で優しい印象。',shape:'round',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[-1,10,'s'],[0,11,'e'],[1,10,'s']],right:[[4,8,'e'],[3,10,'r'],[4,11,'s']]},
- {id:'F03',name:'きりっとした目',description:'細い横長の目、整った短髪。',shape:'neat',front:[[-3,8,'e'],[-2,8,'e'],[2,8,'e'],[3,8,'e'],[0,11,'s']],right:[[3,8,'e'],[4,8,'e'],[4,11,'s']]},
- {id:'F04',name:'おだやかな大人',description:'短髪と眉、顎を少し引き締めた顔。',shape:'neat',front:[[-3,7,'h'],[-2,7,'h'],[2,7,'h'],[3,7,'h'],[-2,9,'e'],[2,9,'e'],[-2,11,'s'],[-1,11,'h'],[0,11,'s'],[1,11,'h'],[2,11,'s']],right:[[3,7,'h'],[4,7,'h'],[4,9,'e'],[3,11,'h']]},
- {id:'F05',name:'やわらかい目',description:'丸い髪の輪郭と縦長の小さな目。',shape:'bob',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e']],right:[[4,7,'e'],[4,8,'e']]},
- {id:'F06',name:'眠たげ',description:'前髪と目の位置を低くして穏やかに。',shape:'bob',front:[[-3,9,'e'],[-2,9,'e'],[2,9,'e'],[3,9,'e'],[0,11,'s']],right:[[3,9,'e'],[4,9,'e'],[4,11,'s']]},
- {id:'F07',name:'明るい表情',description:'動きのある前髪と、縦に長い目。',shape:'swept',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e'],[0,11,'e']],right:[[4,7,'e'],[4,8,'e'],[4,11,'e']]},
- {id:'F08',name:'すっきり顔',description:'横に流した髪と控えめな目・口。',shape:'swept',front:[[-2,9,'e'],[2,9,'e'],[0,11,'s']],right:[[4,9,'e'],[4,11,'s']]},
- {id:'F09',name:'元気な丸顔',description:'ふんわりした髪、少し離れた目と頬。',shape:'curls',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[0,10,'s']],right:[[4,8,'e'],[2,10,'r']]},
- {id:'F10',name:'ミニマル',description:'ふんわりした輪郭に目だけを描いた顔。',shape:'curls',front:[[-2,9,'e'],[2,9,'e']],right:[[4,9,'e']]}
-];
-// Centered 17x14 head pixels. Foreground face windows have separate front/profile shapes.
-function buildHead(shape,view,features){
- const g=Array.from({length:14},()=>Array(17).fill('.'));
- function stamp(rows,cx,top){
-  const width=Math.max(...rows.map(r=>r.length));
-  rows.forEach((r,i)=>{const left=8+cx-Math.floor(width/2)+Math.floor((width-r.length)/2);
-   for(let j=0;j<r.length;j++)if(r[j]!=='.'){
-    if(top+i<0||top+i>=14||left+j<0||left+j>=17)throw Error('face mask exceeds 17x14');
-    g[top+i][left+j]=r[j];
-   }
-  });
- }
- stamp(view==='right'?shape.side:shape.hair,0,0);
- if(view!=='back'){
-  stamp(view==='right'?shape.profile:shape.skin,view==='right'?2:0,5);
-  for(const [x,y,k] of features){
-   const i=x+8;
-   if(!'sStr'.includes(g[y]?.[i]||''))throw Error('face feature not on skin '+view+'/'+x+','+y+' '+g[y]?.[i]);
-   g[y][i]=k;
-  }
- }
- return g.map(row=>row.join(''));
-}
-const FACE_DESIGNS=Object.freeze(featureSets.map(f=>{
- const sh=shapes[f.shape];
- return Object.freeze({id:f.id,name:f.name,description:f.description,heads:{front:buildHead(sh,'front',f.front),right:buildHead(sh,'right',f.right),back:buildHead(sh,'back',[])}});
-}));
+// The ten approved faces now live in the product runtime, not in the dev-only file.
 function createCharacterArt(doc,runtime){
  if(!runtime?.createCharacterArt)throw Error('runtime character renderer unavailable');
- return runtime.createCharacterArt(doc,FACE_DESIGNS);
+ return runtime.createCharacterArt(doc);
 }
 const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
 const BUILDINGS=[
@@ -107,6 +34,7 @@ const css=[
  '.dev-card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:13px;min-width:0}.dev-card h2,.dev-card h3{margin:0 0 6px;color:#f2e5c2;font-size:16px}.dev-card p{font-size:13px;color:#b8c9ba;margin:6px 0}.dev-chip{display:inline-block;border:1px solid #71815c;color:#e1cd97;padding:2px 6px;border-radius:3px;font-size:12px;margin-right:6px}',
  '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}.dev-sprite-field{height:248px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:192px;height:224px}.dev-frames canvas{width:96px;height:112px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
  '.dev-face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}.dev-face-card{display:flex;flex-direction:column}.dev-face-card p{flex:1;min-height:39px}.dev-face-visual{height:130px;display:flex;align-items:center;justify-content:center;gap:12px;background:#2c4534;border:1px solid #4b6651;border-radius:4px;margin-top:5px}.dev-face-visual figure{margin:0;text-align:center}.dev-face-visual canvas{display:block;width:48px;height:56px;margin:auto;image-rendering:pixelated;cursor:default}.dev-face-visual canvas[data-head]{width:126px;height:96px}.dev-face-visual figcaption{font-size:11px;color:#c6d4c3;margin-top:4px}.dev-face-card .dev-try{margin-top:4px}.dev-face-card .dev-try button{width:100%;font-size:12px}',
+ '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
  '.dev-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:5px}.dev-table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}.dev-table-wrap th{background:#293d32;color:#d6e0cb;font-weight:600}.dev-table-wrap td,.dev-table-wrap th{padding:8px 10px;border-bottom:1px solid #354b40}.dev-table-wrap tr:last-child td{border-bottom:0}.dev-table-wrap tbody tr:nth-child(even){background:#1c2c26}',
  '.dev-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.dev-metric{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:5px}.dev-metric span{font-size:12px;color:var(--muted);display:block}.dev-metric strong{font-size:23px;color:#f1e4b9;font-weight:600;font-variant-numeric:tabular-nums}.dev-info-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev-release-link{color:#d5bd84;text-decoration:underline}',
@@ -138,9 +66,17 @@ function createWorkspace(game,doc,win){
     return '<canvas width="'+(head?21:FW)+'" height="'+(head?16:FH)+'" data-sprite="'+d.id+'" '+(head?'data-head':'data-anim')+' aria-label="'+esc(d.name)+(head?' 顔の拡大':' ゲーム実サイズ')+'"></canvas>';
   }
   function characterHTML(){
-    return top('キャラクター','棒状の手足は採用済み。今回は同じ体・服・色で顔の表現だけを比較します。試着時は対象人物の服と体格を維持します。')+
-    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+[['front','正面'],['right','右向き'],['left','左向き'],['back','背面']].map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>全身プレビュー <select data-preview-pose>'+[['idle','待機'],['walk','歩行アニメーション'],['carry','運搬']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
-    '<section class="dev-section"><h2>顔のデザイン候補 F01–F10</h2><p class="dev-muted">顔は同じ色で手描きドット比較。顔の拡大とゲーム実サイズを横並びで確認できます。基準体型は従来案A（棒状の手足・約30px高）。</p><div class="dev-face-grid">'+FACE_DESIGNS.map(d=>
+    const people=game.developerInfo().actors;
+    const dirs=[['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']];
+    return top('キャラクター','顔10種類と棒状の手足を正式採用。住民ごとに顔・身長・体型・髪色が異なります。')+
+    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
+    '<section class="dev-section"><h2>現在の人物・個体差</h2><p class="dev-muted">同じ縮尺で比較できます。下の向き・動作の設定は全身表示に共通です。</p><div class="dev-individual-grid">'+people.map(a=>{
+      const p=a.profile;if(!p)return '';
+      const d=art.getDesign(p.faceId);
+      return '<article class="dev-card dev-individual"><h3>'+esc(a.name)+'</h3><div class="dev-individual-visual"><canvas width="'+FW+'" height="'+FH+'" data-person="'+esc(a.id)+'" aria-label="'+esc(a.name)+'の全身"></canvas><span class="dev-muted">'+esc(p.heightPx)+'px</span></div><p>'+esc(p.faceId)+' · '+esc(d?.name||'')+'</p><p>'+esc(p.heightLabel)+' / '+esc(p.buildLabel)+' / '+esc(p.hairLabel)+'</p></article>';
+    }).join('')+'</div></section>'+
+    '<section class="dev-section"><h2>8方向・歩行アニメーション</h2><p class="dev-muted">選択した人物の実際のグラフィック。8方向と歩行8コマを同じサイズで比較。</p><div class="dev-motion-grid">'+dirs.map(([id,n])=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-direction="'+id+'"></canvas><figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid">'+Array.from({length:8},(_,i)=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-walk-frame="'+i+'"></canvas><figcaption>歩行 '+(i+1)+'</figcaption></figure>').join('')+'</div></section>'+
+    '<section class="dev-section"><h2>採用済みの顔 F01–F10</h2><p class="dev-muted">顔の拡大と全身実サイズを比較。試着は一時的な顔変更のみで、体型・髪色・能力・セーブは変わりません。</p><div class="dev-face-grid">'+art.designs.map(d=>
       '<article class="dev-card dev-face-card"><h3><span class="dev-chip">'+d.id+'</span>'+esc(d.name)+'</h3><div class="dev-face-visual"><figure>'+frameCanvas(d,true)+'<figcaption>顔の拡大 6×</figcaption></figure><figure>'+frameCanvas(d)+'<figcaption>全身 1×</figcaption></figure></div><p>'+esc(d.description)+'</p><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この顔をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
   }
@@ -154,16 +90,24 @@ function createWorkspace(game,doc,win){
   }
   function drawCharacters(){
     if(active!=='characters')return;
+    const phase=animTick%art.walkFrames;
+    const pose=previewPose==='walk'?'walk-'+phase:previewPose==='carry-walk'?'carry-'+phase:previewPose;
+    const info=game.developerInfo(),people=info.actors;
+    const target=people.find(p=>p.id===targetId)||people[0];
+    function drawPerson(c,person,direction,p){
+      const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
+      const profile=person?.profile;if(!profile)return;
+      art.draw(g,info.appearance[person.id]||profile.faceId,ANCHOR_X,ANCHOR_Y,direction,p,'#f4efd7',null,profile.bodyId,profile);
+    }
+    for(const c of panel.querySelectorAll('canvas[data-person]'))drawPerson(c,people.find(p=>p.id===c.dataset.person),face,pose);
+    for(const c of panel.querySelectorAll('canvas[data-direction]'))drawPerson(c,target,c.dataset.direction,pose);
+    for(const c of panel.querySelectorAll('canvas[data-walk-frame]'))drawPerson(c,target,face,'walk-'+c.dataset.walkFrame);
     for(const c of panel.querySelectorAll('canvas[data-sprite]')){
       const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
       if(c.hasAttribute('data-head')){
-        // Crop the actual A-body idle sprite: head begins at native y=24.
         const img=art.frame(c.dataset.sprite,face,'idle');
-        g.drawImage(img,14,23,21,16,0,0,21,16);
-      }else{
-        const p=previewPose==='walk'?(animTick%2===0?'walk-a':'walk-b'):previewPose;
-        art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,p);
-      }
+        g.drawImage(img,13,23,21,16,0,0,21,16);
+      }else art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,pose);
     }
   }
   function drawBuildings(){
@@ -180,7 +124,7 @@ function createWorkspace(game,doc,win){
       const byId=Object.fromEntries(c.pawns.map(p=>[p.id,p]));
       update('[data-character-live]',table(['人物','デザイン','座標','行動','食事','飲水','休息','担当'],d.actors.map(a=>{
         const p=byId[a.id],look=d.appearance[a.id];
-        return tr([a.name,look?look+' '+(art.getDesign(look)?.name||'試着'):'標準（棒状の手足）',pos(a),a.action,p?pct(p.food):'—',p?pct(p.thirst):'—',p?pct(p.rest):'—',p?(labels[p.priority]||p.priority):'探索']);
+        return tr([a.name,(look||a.profile?.faceId||'—')+' / '+(a.profile?.heightLabel||'—')+' / '+(a.profile?.buildLabel||'—'),pos(a),a.action,p?pct(p.food):'—',p?pct(p.thirst):'—',p?pct(p.rest):'—',p?(labels[p.priority]||p.priority):'探索']);
       })));
       for(const e of panel.querySelectorAll('[data-applied]'))e.textContent=d.appearance[targetId]===e.dataset.applied?'この人物に適用中':'';
     }else if(active==='buildings'){
@@ -212,13 +156,14 @@ function createWorkspace(game,doc,win){
     if(b.dataset.action==='try-look'){if(game.setDeveloperAppearance(targetId,b.dataset.id))setTab('game');return;}
     if(b.dataset.action==='reset-look')game.setDeveloperAppearance(targetId,null);
     if(b.dataset.action==='reset-all')for(const a of game.developerInfo().actors)game.setDeveloperAppearance(a.id,null);
+    if(b.dataset.action==='reset-all'||b.dataset.action==='reset-look')drawCharacters();
     if(b.dataset.action==='refresh-buildings')drawBuildings();
     refresh();
   });
   root.addEventListener('change',e=>{
     const el=e.target;
     if(el.hasAttribute('data-live-run')){live=el.checked;syncLayout();refresh();}
-    else if(el.hasAttribute('data-actor')){if(game.developerInfo().actors.some(a=>a.id===el.value))targetId=el.value;refresh();}
+    else if(el.hasAttribute('data-actor')){if(game.developerInfo().actors.some(a=>a.id===el.value))targetId=el.value;refresh();drawCharacters();}
     else if(el.hasAttribute('data-face')){face=el.value;drawCharacters();}
     else if(el.hasAttribute('data-preview-pose')){previewPose=el.value;drawCharacters();}
   });
@@ -230,11 +175,11 @@ function createWorkspace(game,doc,win){
   win.addEventListener('resize',syncLayout);
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
-  win.setInterval(()=>{if(active==='characters'&&previewPose==='walk'){animTick++;drawCharacters();}},180);
+  win.setInterval(()=>{if(active==='characters'&&(previewPose==='walk'||previewPose==='carry-walk')){animTick++;drawCharacters();}},80);
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,FACE_DESIGNS,TABS,BUILDINGS};
+const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
