@@ -593,7 +593,7 @@ let selected=[],mapOpen=false,inventoryOpen=false,colonyOpen=false,gameStarted=f
 let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,nextInsectAt=0,noiseGainNode=null,ambientOsc=[];
 const keys=Object.create(null),hitTargets=[],pointer={x:-999,y:-999},hudRegions=[];
 const builtWalls=new Set();
-let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,buildMode=null,buildPage=0;
+let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,buildMode=null,buildPage=0,zoneAnchor=null;
 function baseWalkable(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!blocked[i];}
 function walkable(x,y){return baseWalkable(x,y)&&!builtWalls.has(idx(Math.floor(x),Math.floor(y)));}
 function nearestWalkable(x,y){let bx=clamp(Math.floor(x),0,MW-1),by=clamp(Math.floor(y),0,MH-1);if(walkable(bx,by))return {x:bx,y:by};for(let r=1;r<8;r++)for(let yy=by-r;yy<=by+r;yy++)for(let xx=bx-r;xx<=bx+r;xx++){if(Math.abs(xx-bx)!==r&&Math.abs(yy-by)!==r)continue;if(walkable(xx,yy))return {x:xx,y:yy};}return null;}
@@ -1750,7 +1750,7 @@ function colonyStatus(p){
   if(p.food<=35&&!colony.inventorySummary().some(s=>s.kind==='food'&&s.stock+s.ground>s.reserved))return '食料不足';
   return '待機中';
 }
-function toggleColony(){buildMode=null;colonyOpen=!colonyOpen;mapOpen=false;inventoryOpen=false;if(!colonyOpen){buildTab=false;stockTab=false;workTab=false;}}
+function toggleColony(){buildMode=null;zoneAnchor=null;colonyOpen=!colonyOpen;mapOpen=false;inventoryOpen=false;if(!colonyOpen){buildTab=false;stockTab=false;workTab=false;}}
 function drawColonyOverlay(){
   if(workTab){drawWorkOverlay();return;}
   if(stockTab){drawStockOverlay();return;}
@@ -1813,7 +1813,7 @@ function drawStockOverlay(){
   rows.forEach((s,i)=>{const y=245+i*49;rect(374,y,532,43,'#1c302e');pixelText(colony.labels[s.kind],385,y+13,15,'#e8dfbd');
     columns.forEach(([k],j)=>pixelText(String(s[k]),515+j*65,y+12,16,k==='ground'?color(C.gold1):'#e0e9d2','center'));});
   pixelText('予約は未取得・未消費の確保分（総量の内数）。',375,456,13,'#b9c7ae');
-  pixelText('地面の物資は住民が運び、倉庫に到着してから保管分になります。',375,478,12,'#b9c7ae','left',530);
+  const st=colony.stockpileView();pixelText('備蓄区域 '+st.zones.length+' / '+st.cells.length+'タイル · 保管 '+st.cells.reduce((n,c)=>n+c.used,0)+' / '+st.cells.reduce((n,c)=>n+c.capacity,0)+'（野営地は別）',375,478,12,'#b9c7ae','left',530);
   pixelText('中断した荷物・取消した現場資材は地面に残ります。',375,499,12,'#b9c7ae');
   drawPixelButton(375,550,155,37,'住民管理',C.grass2);
   drawPixelButton(558,550,155,37,'建築管理',C.grass2);
@@ -1854,18 +1854,32 @@ function drawBuildOverlay(){
   drawPixelButton(740,550,155,37,'集落を閉じる',C.gold1);
 }
 function setBuildMode(mode){
-  if(mode!==null&&!['wall','bed','floor','door','remove','door-toggle'].includes(mode))return false;
-  cancelMouseSelection();buildMode=mode;
+  if(mode!==null&&!['wall','bed','floor','door','remove','door-toggle','stockpile','remove-stockpile','remove-floor'].includes(mode))return false;
+  cancelMouseSelection();buildMode=mode;zoneAnchor=null;
   if(mode){mapOpen=false;inventoryOpen=false;colonyOpen=false;selected=[];cam.follow=false;}
   return true;
 }
-const placeMessages={UNKNOWN_KIND:'不明な建築物です',OUT_OF_BOUNDS:'マップ外です',BLOCKED:'通行できない地形です',UNEXPLORED:'未探索の場所です',OCCUPIED:'他の設備・建築物があります',ITEMS:'地面の物資を先に運搬してください',RESERVED:'住民・旅人・停止予約があります',LIMIT:'建築数の上限です'};
+const placeMessages={UNKNOWN_KIND:'不明な建築物です',OUT_OF_BOUNDS:'マップ外です',BLOCKED:'通行できない地形です',UNEXPLORED:'未探索の場所です',OCCUPIED:'他の設備・建築物があります',ITEMS:'地面の物資を先に運搬してください',RESERVED:'住民・旅人・停止予約があります',LIMIT:'指定数・面積の上限です'};
 function buildAtScreen(p){
   const t=screenToWorld(p.x,p.y),x=Math.floor(t.x),y=Math.floor(t.y);
-  const plot=colony.plotAt(x,y);
-  if(buildMode==='remove'){
+  if(buildMode==='stockpile'){
+    if(!zoneAnchor){
+      const reason=colony.zonePlacementReason(x,y);
+      if(reason){notify(placeMessages[reason]||'指定できません');return false;}
+      zoneAnchor={x,y};notify('備蓄区域の反対側の角を指定');return true;
+    }
+    const r=colony.createStockpile(zoneAnchor.x,zoneAnchor.y,x,y);
+    if(r.accepted)zoneAnchor=null;else notify(placeMessages[r.reason]||'指定できません');
+    return r.accepted;
+  }
+  if(buildMode==='remove-stockpile'){
+    const z=colony.zoneAt(x,y);if(!z||!isExploredPoint({x,y})){notify('備蓄区域を選んでください');return false;}
+    return colony.removeStockpile(z.id);
+  }
+  const plot=colony.plotAt(x,y,buildMode==='remove-floor'?'floor':buildMode==='door-toggle'?'structure':null);
+  if(buildMode==='remove'||buildMode==='remove-floor'){
     if(!plot||!isExploredPoint(plot)){notify('建築物を選んでください');return false;}
-    return plot.status==='planned'?colony.cancelBuild(plot.id):plot.demolish?colony.cancelDemolish(plot.id):colony.requestDemolish(plot.id);
+    const ok=plot.status==='planned'?colony.cancelBuild(plot.id):plot.demolish?colony.cancelDemolish(plot.id):colony.requestDemolish(plot.id);if(!ok)notify('安全に資材を置ける場所がありません');return ok;
   }
   if(buildMode==='door-toggle'){
     if(!plot||!isExploredPoint(plot)||plot.kind!=='door'||plot.status!=='built'){notify('完成した扉を選んでください');return false;}
@@ -1876,13 +1890,17 @@ function buildAtScreen(p){
   return r.accepted;
 }
 function drawBuildTools(){
-  hud(302,83,800,91,C.gold1);
+  hud(302,83,800,110,C.gold1);
   const tools=[['wall','木壁'],['bed','寝床'],['floor','木床'],['door','木扉'],['remove','取消・解体'],['door-toggle','扉開閉'],[null,'終了']];
   tools.forEach(([mode,label],i)=>{
     const title=mode&&colony.defs[mode]?label+' '+colony.defs[mode].wood:label;
     drawPixelButton(312+i*112,94,107,35,title,C.gold0,buildMode===mode);hitTargets[hitTargets.length-1].action='build-mode:'+(mode||'exit');
   });
-  pixelText('左クリック／タップ：指定　右クリック・Esc：終了　木材数は必要量',316,141,13,'#d7ddc4');
+  for(const [i,[mode,label]] of [['stockpile','備蓄区域'],['remove-stockpile','区域解除'],['remove-floor','床のみ撤去']].entries()){
+    drawPixelButton(312+i*152,134,146,28,label,C.water2,buildMode===mode);hitTargets[hitTargets.length-1].action='build-mode:'+mode;
+  }
+  const help=buildMode==='stockpile'?(zoneAnchor?'反対側の角を指定（最大128タイル）':'備蓄区域の最初の角を指定'):buildMode==='remove-stockpile'?'区域をクリックして解除。物資はその場に残ります。':buildMode==='remove-floor'?'床だけを取消・解体します。上の設備は残ります。':'左クリック／タップ：指定　右クリック・Esc：終了';
+  pixelText(help,316,172,13,'#d7ddc4','left',770);
 }
 function goTo(x,y){if(![x,y].every(Number.isFinite)){notify('無効な移動先です');return false;}if(Math.floor(x)===Math.floor(player.x)&&Math.floor(y)===Math.floor(player.y)){player.path=[];player.walking=false;cam.follow=true;return true;}const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
 function reveal(){const cx=Math.floor(player.x),cy=Math.floor(player.y),r=10;let changed=false;for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=idx(x,y);if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r&&!explored[i]){explored[i]=1;exploredCount++;changed=true;}}if(changed)mapDirty=true;
@@ -1989,7 +2007,7 @@ function onScreen(p,margin=0){const q=viewPoint(p),m=margin*cam.zoom;return q.x>
 function isExploredPoint(o){return !!explored[idx(clamp(Math.floor(o.x),0,MW-1),clamp(Math.floor(o.y),0,MH-1))];}
 function selectionObject(id){
   if(id==='player')return player;
-  return colony.pawns.find(p=>p.id===id)||objects.find(o=>o.id===id)||colony.sites.find(s=>s.id===id)||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
+  return colony.pawns.find(p=>p.id===id)||objects.find(o=>o.id===id)||colony.sites.find(s=>s.id===id)||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||colony.storageCells().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
 }
 function drawSelectionRing(o,selectedRing=true){
   const p=screenPos(o.x,o.y),w=o.kind==='tree'?19:12,c=selectedRing?'#f0d98f':'#dbe6aa';
@@ -2004,6 +2022,10 @@ function drawWorld(now){
     const y=sum-x;if(y<minY||y>maxY)continue;
     if(onScreen(tilePoint(x,y),30))drawTile(x,y,now);
   }
+  // Floor is a distinct visual and logical layer below all structures and actors.
+  for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))drawBuildPlot(p);
+  const storeCells=colony.storageCells();
+  for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),30)){const q=screenPos(s.x,s.y);diamond(q.x,q.y,'#4387a13d','#83b3c5');rect(q.x-9,q.y+7,18,2,'#243e4a');if(s.used+s.incoming>0)rect(q.x-9,q.y+7,Math.max(1,Math.round(18*(s.used+s.incoming)/s.capacity)),2,'#91d0cf');}
   // Path and target are under sprites; undiscovered destinations still do not reveal landmarks.
   if(player.path.length){
     let ax=player.x,ay=player.y;
@@ -2018,7 +2040,13 @@ function drawWorld(now){
   for(const a of colony.pawns){if(a.job?.type==='move'&&selected.includes(a.id)&&a.reservedStop){const p=tilePoint(Math.floor(a.reservedStop.x),Math.floor(a.reservedStop.y));if(onScreen(p,24))diamond(p.x,p.y,null,'#f5dc94');}}
   if(pointer.x>=0&&pointer.y>=0&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(pointer.x,pointer.y)){
     const t=screenToWorld(pointer.x,pointer.y),x=Math.floor(t.x),y=Math.floor(t.y);
-    if(x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]){const p=tilePoint(x,y),reason=buildMode&&colony.defs[buildMode]?colony.placementReason(buildMode,x,y):null;diamond(p.x,p.y,buildMode?(reason?'#a74b3c44':'#9ebc6944'):null,buildMode?(reason?'#e19b7e':'#c8df9d'):walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
+    if(x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]){
+      if(buildMode==='stockpile'){
+        const a=zoneAnchor||{x,y},l=Math.min(a.x,x),r=Math.max(a.x,x),top=Math.min(a.y,y),bottom=Math.max(a.y,y);
+        if((r-l+1)*(bottom-top+1)<=128)for(let yy=top;yy<=bottom;yy++)for(let xx=l;xx<=r;xx++){const q=tilePoint(xx,yy),bad=colony.zonePlacementReason(xx,yy);if(onScreen(q,24))diamond(q.x,q.y,bad?'#b85f4944':'#4e99b155',bad?'#e19b7e':'#a9d9ed');}
+        else {const q=tilePoint(x,y);diamond(q.x,q.y,'#a74b3c44','#e19b7e');}
+      }else{const p=tilePoint(x,y),reason=buildMode&&colony.defs[buildMode]?colony.placementReason(buildMode,x,y):null;diamond(p.x,p.y,buildMode?(reason?'#a74b3c44':'#9ebc6944'):null,buildMode?(reason?'#e19b7e':'#c8df9d'):walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
+    }
   }
   const drawables=[];
   for(const o of objects){
@@ -2029,7 +2057,8 @@ function drawWorld(now){
   }
   for(const p of pickups){if(!p.taken&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),25))drawables.push({depth:p.x+p.y,kind:'pickup',p});}
   for(const s of [{...colony.camp,kind:'camp'},...colony.sites])if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),35))drawables.push({depth:s.x+s.y,kind:'colonySite',s});
-  for(const p of colony.plots)if(p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
+  for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))for(const item of s.items)drawables.push({depth:s.x+s.y+.0004,kind:'groundStack',s:{...item,x:s.x,y:s.y}});
+  for(const p of colony.plots)if(p.kind!=='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
   for(const s of colony.groundStacks())if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))drawables.push({depth:s.x+s.y+.0005,kind:'groundStack',s});
   for(const p of colony.pawns)if(onScreen(screenPos(p.x,p.y),56))drawables.push({depth:p.x+p.y,kind:'settler',p});
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
@@ -2093,6 +2122,7 @@ function selectedDetails(id){
   if(id==='player')return ['旅人','探索担当 · '+(player.walking?'移動中':'待機中')];
   if(o.name)return [o.name,colonyStatus(o)+' · 食事 '+Math.round(o.food)+'% / 休息 '+Math.round(o.rest)+'%'];
   if(id==='camp')return ['野営地','食事・休息・資源の搬入先'];
+  if(o.zoneId)return ['備蓄区域 '+o.zoneId,'保管 '+o.used+'/'+o.capacity+' · 搬入予約 '+o.incoming+' · '+o.items.map(v=>colony.labels[v.kind]+v.amount).join(' ')];
   if(o.place==='ground')return [colony.labels[o.kind]+' · 地面','数量 '+o.amount+' / 予約 '+o.reserved+' · '+o.id];
   if(colony.sites.includes(o))return [colony.labels[o.kind]+'の採集地','残量 '+o.amount+' / '+o.max];
   if(colony.plots.includes(o)){const d=colony.defs[o.kind];return [d.label,plotStatusText(o)];}
@@ -2235,7 +2265,7 @@ function prepareGameSave(d,exploredBytes=null){
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
-    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;stockTab=false;workTab=false;buildMode=null;buildPage=0;
+    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;stockTab=false;workTab=false;buildMode=null;buildPage=0;zoneAnchor=null;
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
   }};
 }
@@ -2296,7 +2326,8 @@ function pickScene(x,y){
     if(Math.abs(x-q.x)<24&&y>=q.y-28&&y<=q.y+12)hits.push({id:s.id,depth:s.x+s.y,actor:false});
   }
   for(const s of colony.groundStacks()){if(!isExploredPoint(s))continue;const q=groundStackPos(s);if(Math.abs(x-q.x)<=10&&y>=q.y-15&&y<=q.y+6)hits.push({id:s.id,depth:s.x+s.y+.0005,actor:false});}
-  for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-(p.kind==='wall'&&p.status==='built'?38:15)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y,actor:false});}
+  for(const s of colony.storageCells()){if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.2)hits.push({id:s.id,depth:s.x+s.y+.0003,actor:false});}
+  for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-(p.kind==='wall'&&p.status==='built'?38:15)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
   for(const o of objects){
     if(!isExploredPoint(o))continue;const q=screenPos(o.x,o.y);
     const width=o.kind==='tree'?55:o.kind==='temple'?75:['ruins','waterfall','plaza','crystalGarden'].includes(o.kind)?60:o.kind==='shrine'?35:20;
@@ -2466,7 +2497,7 @@ function configureDeveloperView(tab='game',header=0,live=false){
   stage.style.display=tab==='game'?'':'none';resizeStage();
   if(changed){
     for(const key of Object.keys(keys))keys[key]=false;
-    cancelMouseSelection();buildMode=null;touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
+    cancelMouseSelection();buildMode=null;zoneAnchor=null;touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
     if(audioCtx&&wasGame!==(tab==='game')){
       try{const task=tab==='game'?audioCtx.resume():audioCtx.suspend();task?.catch?.(()=>{});}catch(e){}
     }
@@ -2527,7 +2558,7 @@ window.__game={
   inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
-  getState(){return {simTick,simSpeed,saveStatus:{version:6,colonyVersion:8,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,buildMode,buildPage,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  getState(){return {simTick,simSpeed,saveStatus:{version:6,colonyVersion:8,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,buildMode,buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
