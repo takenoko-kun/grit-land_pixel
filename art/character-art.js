@@ -78,6 +78,143 @@ const bodies={
  back:mask('....ooooo.... ...oCCCCcco.. ..oCCccccvvo. .oCCccccccvvo .oCcccccccvvo ..occBbbcvvo. ..ovvbbbvvo.. ..ovvccvvvo.. .ovvvccvvvvo. .ovvvccvvvvvo ovvvccccvvvvo ovvccccvvvvvo .ooooooooooo.')
  }
 };
+const shapes={
+ round:{
+  hair:mask('.....ooooo..... ...oHHHHHHHo... ..oHjjHHHHHho.. .oHjjHHHHHHhho. oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhHHHHHHhho. .ohhhHHHHhhho. ..ohhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  side:mask('....oooooo..... ..oHHHHHHHHo... .oHjjHHHHHHhho. oHjjHHHHHHHhhho oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhhHHHHHhhho. ..ohhhHHHhhho.. ...ohhhhhhoo... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
+  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
+ },
+ neat:{
+  hair:mask('....ooooooo.... ...oHHHHHHHho.. ..oHjjHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho ..ohhHHHHhhho.. ..ohhhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
+  side:mask('...oooooooo.... ..oHHHHHHHHo... .oHjjHHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho .ohhHHHHHHHhhho ..ohhhHHHHhho.. ...ohhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('..StttSSS.. .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. .sSSSSSSSs. ..sssssss.. ...ooooo...'),
+  profile:mask('..StttSSS. .sStttSSSs sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ..sssss... ...ooo....')
+ },
+ bob:{
+  hair:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
+  side:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
+  skin:mask('...SttSS... ..sSttSSSs. .sSSSSSSSs. .sSSSSSSSs. .sSSSSSSSs. ..sSSSSSs.. ...sSSSs... ....sss.... ....ooo....'),
+  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
+ },
+ swept:{
+  hair:mask('...ooo..ooo.... ..oHHHooHHHo... .oHjjHHHHHHHho. oHjjHHHHHHHHhho oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
+  side:mask('...oooo........ ..oHHHooooo.... .oHjjHHHHHHo... oHjjHHHHHHHHho. oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('....ttSS... ...SttSSSs. .sStSSSSSSs .sSSSSSSSSs .sSSSSSSSSs ..sSSSSSSs. ...sSSSSs.. ....ssss... ....ooo....'),
+  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
+ },
+ curls:{
+  hair:mask('....oo.ooo..... ..ooHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  side:mask('...ooo.ooo..... ..oHHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
+  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
+ }
+};
+const featureSets=[
+ {id:'F01',name:'ベーシック',description:'小さな点の目と自然な丸顔。',shape:'round',front:[[-2,8,'e'],[2,8,'e']],right:[[3,8,'e']]},
+ {id:'F02',name:'にっこり',description:'頬の色と小さな口で優しい印象。',shape:'round',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[-1,10,'s'],[0,11,'e'],[1,10,'s']],right:[[4,8,'e'],[3,10,'r'],[4,11,'s']]},
+ {id:'F03',name:'きりっとした目',description:'細い横長の目、整った短髪。',shape:'neat',front:[[-3,8,'e'],[-2,8,'e'],[2,8,'e'],[3,8,'e'],[0,11,'s']],right:[[3,8,'e'],[4,8,'e'],[4,11,'s']]},
+ {id:'F04',name:'おだやかな大人',description:'短髪と眉、顎を少し引き締めた顔。',shape:'neat',front:[[-3,7,'h'],[-2,7,'h'],[2,7,'h'],[3,7,'h'],[-2,9,'e'],[2,9,'e'],[-2,11,'s'],[-1,11,'h'],[0,11,'s'],[1,11,'h'],[2,11,'s']],right:[[3,7,'h'],[4,7,'h'],[4,9,'e'],[3,11,'h']]},
+ {id:'F05',name:'やわらかい目',description:'丸い髪の輪郭と縦長の小さな目。',shape:'bob',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e']],right:[[4,7,'e'],[4,8,'e']]},
+ {id:'F06',name:'眠たげ',description:'前髪と目の位置を低くして穏やかに。',shape:'bob',front:[[-3,9,'e'],[-2,9,'e'],[2,9,'e'],[3,9,'e'],[0,11,'s']],right:[[3,9,'e'],[4,9,'e'],[4,11,'s']]},
+ {id:'F07',name:'明るい表情',description:'動きのある前髪と、縦に長い目。',shape:'swept',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e'],[0,11,'e']],right:[[4,7,'e'],[4,8,'e'],[4,11,'e']]},
+ {id:'F08',name:'すっきり顔',description:'横に流した髪と控えめな目・口。',shape:'swept',front:[[-2,9,'e'],[2,9,'e'],[0,11,'s']],right:[[4,9,'e'],[4,11,'s']]},
+ {id:'F09',name:'元気な丸顔',description:'ふんわりした髪、少し離れた目と頬。',shape:'curls',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[0,10,'s']],right:[[4,8,'e'],[2,10,'r']]},
+ {id:'F10',name:'ミニマル',description:'ふんわりした輪郭に目だけを描いた顔。',shape:'curls',front:[[-2,9,'e'],[2,9,'e']],right:[[4,9,'e']]}
+];
+// Centered 17x14 head pixels. Foreground face windows have separate front/profile shapes.
+function buildHead(shape,view,features){
+ const g=Array.from({length:14},()=>Array(17).fill('.'));
+ function stamp(rows,cx,top){
+  const width=Math.max(...rows.map(r=>r.length));
+  rows.forEach((r,i)=>{const left=8+cx-Math.floor(width/2)+Math.floor((width-r.length)/2);
+   for(let j=0;j<r.length;j++)if(r[j]!=='.'){
+    if(top+i<0||top+i>=14||left+j<0||left+j>=17)throw Error('face mask exceeds 17x14');
+    g[top+i][left+j]=r[j];
+   }
+  });
+ }
+ stamp(view==='right'?shape.side:shape.hair,0,0);
+ if(view!=='back'){
+  stamp(view==='right'?shape.profile:shape.skin,view==='right'?2:0,5);
+  for(const [x,y,k] of features){
+   const i=x+8;
+   if(!'sStr'.includes(g[y]?.[i]||''))throw Error('face feature not on skin '+view+'/'+x+','+y+' '+g[y]?.[i]);
+   g[y][i]=k;
+  }
+ }
+ return g.map(row=>row.join(''));
+}
+const FACE_DESIGNS=Object.freeze(featureSets.map(f=>{
+ const sh=shapes[f.shape];
+ return Object.freeze({id:f.id,name:f.name,description:f.description,heads:{front:buildHead(sh,'front',f.front),right:buildHead(sh,'right',f.right),back:buildHead(sh,'back',[])}});
+}));
+// Appearance v1: deterministic from the existing persistent actor ID.
+// Do not change the v1 mapping; no simulation RNG or save-schema change.
+const HEIGHTS=Object.freeze({short:{label:'小柄',pixels:28},average:{label:'標準',pixels:32},tall:{label:'長身',pixels:36}});
+const BUILDS=Object.freeze({slim:{label:'細身',width:9},regular:{label:'標準',width:12},broad:{label:'がっしり',width:16}});
+const HAIR=Object.freeze({
+ chestnut:{label:'栗色',h:'#4a382e',H:'#845434',j:'#bd8a56'},
+ dark:{label:'黒褐色',h:'#303136',H:'#4c4544',j:'#77645a'},
+ ash:{label:'灰褐色',h:'#494440',H:'#81796b',j:'#b5a890'},
+ auburn:{label:'赤茶',h:'#53382e',H:'#a05d3e',j:'#ce9464'}
+});
+const initialAppearance=Object.freeze({
+ player:{faceId:'F01',bodyId:'A',height:'average',build:'regular',hair:'chestnut'},
+ 'settler-1':{faceId:'F05',bodyId:'C',height:'tall',build:'slim',hair:'dark'},
+ 'settler-2':{faceId:'F04',bodyId:'B',height:'average',build:'broad',hair:'ash'},
+ 'settler-3':{faceId:'F09',bodyId:'D',height:'short',build:'regular',hair:'auburn'}
+});
+function identityHash(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.codePointAt(0),16777619);return h>>>0;}
+function appearanceFor(id){
+ if(typeof id!=='string'||!id)return null;
+ let p=Object.hasOwn(initialAppearance,id)?initialAppearance[id]:null;
+ if(!p){
+  const h=identityHash('grit-appearance-v1:'+id);
+  p={faceId:FACE_DESIGNS[h%10].id,bodyId:'ABCD'[(h>>>8)%4],height:Object.keys(HEIGHTS)[(h>>>12)%3],build:Object.keys(BUILDS)[(h>>>17)%3],hair:Object.keys(HAIR)[(h>>>23)%4]};
+ }
+ return {...p,heightPx:HEIGHTS[p.height].pixels,bodyWidth:BUILDS[p.build].width,heightLabel:HEIGHTS[p.height].label,buildLabel:BUILDS[p.build].label,hairLabel:HAIR[p.hair].label};
+}
+const DIRECTIONS=Object.freeze(['front','front-right','right','back-right','back','back-left','left','front-left']);
+const DIR_BY_WORLD=Object.freeze(['back-left','back','back-right','right','front-right','front','front-left','left']);
+function directionFor(dir){return DIR_BY_WORLD[((Number.isInteger(dir)?dir:5)%8+8)%8];}
+const WALK_FRAMES=8;
+function animationPose(walking,phase,carrying=false){
+ if(!walking)return carrying?'carry':'idle';
+ const n=Number.isFinite(phase)?phase:0,tau=Math.PI*2;
+ return (carrying?'carry-':'walk-')+Math.floor(((n%tau+tau)%tau)/tau*WALK_FRAMES);
+}
+function normalizePose(p){
+ if(p==='walk-a')return 'walk-0';if(p==='walk-b')return 'walk-4';
+ if(p==='carry-a')return 'carry-0';if(p==='carry-b')return 'carry-4';
+ return p==='idle'||p==='carry'||/^(walk|carry)-[0-7]$/.test(p)?p:'idle';
+}
+function fitRows(rows,width){
+ const w=Math.max(...rows.map(r=>r.length));
+ return rows.map(r=>{
+  const left=Math.floor((w-r.length)/2),full='.'.repeat(left)+r+'.'.repeat(w-left-r.length);
+  return Array.from({length:width},(_,x)=>full[Math.min(w-1,Math.floor((x+.5)*w/width))]).join('');
+ });
+}
+// Three-quarter views: a distinct turned face window plus foreshortened torso.
+// Forward diagonal retains both eyes (far eye may be partly covered by hair).
+// Rear diagonal uses back hair and a small side ear, not a forward-facing face.
+function diagonalHead(head,back){
+ const src=fitRows(back?head.back:head.front,17);
+ return src.map((row,y)=>{
+  const out=Array(17).fill('.');
+  for(let x=0;x<17;x++){
+   const v=row[x];if(v==='.')continue;
+   const skin='sStre'.includes(v);
+   let nx=8+Math.round((x-8)*.86)+(skin&&!back?1:0);
+   nx=Math.max(0,Math.min(16,nx));
+   if(out[nx]==='e'&&v!=='e')continue;
+   out[nx]=v;
+  }
+  if(back&&y>=7&&y<=9){const i=out.findLastIndex(v=>v!=='.');if(i>=2)out[i-1]=y===8?'S':'s';}
+  return out.join('');
+ });
+}
 const handTip=mask('.s. sSS .s.');
 const shoeFront=mask('oKo ooo');
 const shoeSide=mask('oKKo oooo');
@@ -89,17 +226,18 @@ function toneOf(light){
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
 }
 function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
-function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A'){
+function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
  const faceDesign=Object.hasOwn(faceById,id)?faceById[id]:null;
  if(!Object.hasOwn(designById,id)&&!faceDesign)return null;
  const requested=id;if(faceDesign)id=Object.hasOwn(designById,bodyId)?bodyId:'A';
- if(!['front','right','left','back'].includes(face))face='front';
- if(!['idle','walk-a','walk-b','carry','carry-a','carry-b'].includes(pose))pose='idle';
- const side=face==='right'||face==='left',back=face==='back',mirror=face==='left',view=side?'right':face;
- const step=pose.endsWith('-a')?1:pose.endsWith('-b')?-1:0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
- const t=toneOf(light),key=[requested,id,face,pose,t.join(','),carrying?kind:''].join('|');
+ if(!DIRECTIONS.includes(face))face='front';
+ pose=normalizePose(pose);
+ const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
+ const moving=pose.includes('-'),phase=moving?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
+ const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
+ const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
  if(cache.has(key))return cache.get(key);
- const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29'};
+ const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
  if(carrying){
   if(kind==='stone')Object.assign(p,{m:'#687778',M:'#a4b2a9',N:'#c9d1c4'});
   if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
@@ -119,24 +257,40 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let err=dx+dy;
   for(;;){dot(x0,y0,k);if(w===2)dot(x0+1,y0,k);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
  }
- const body=bodies[id][view],head=faceDesign?faceDesign.heads[view]:heads[id][view],bob=step?-1:0;
- const bottom=-d.leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
- const feet=side?
-  [{x:step?-step*4:-2,lift:step===1?2:0},{x:step?step*4:2,lift:step===-1?2:0}]:
-  [{x:-3-step,lift:step===1?2:0},{x:3+step,lift:step===-1?2:0}];
- // Draw far leg first, then near leg. At least one shoe remains planted at the anchor.
- for(const [i,f] of feet.entries()){
-  const sign=i===0?-1:1,hipX=side?(i===0?-1:1):sign*2,ankleY=-2-f.lift;
-  stick(hipX,bottom-1,f.x,ankleY,i===0?'q':'a',d.shin);
-  stamp(side?shoeSide:shoeFront,f.x+(side?1:0),-2-f.lift,i===0);
+ let body=bodies[id][view],head=faceDesign?faceDesign.heads[view]:heads[id][view];
+ if(diagonal){
+  const set=faceDesign?faceDesign.heads:heads[id];
+  head=diagonalHead(set,back);
+  body=fitRows(body,Math.max(8,Math.max(...body.map(r=>r.length))-1));
  }
- const armY=bodyY+4,reachY=bottom-1,spread=id==='D'?9:8;
- const arms=[{x:-spread+(side?step*2:0),y:reachY+(step===1?-2:0)},{x:spread+(side?-step*2:0),y:reachY+(step===-1?-2:0)}];
- if(side){arms[0].x=-4-step*4;arms[1].x=5+step*4;arms[0].y=reachY+(step===1?-2:0);arms[1].y=reachY+(step===-1?-2:0);}
- const loadX=side?7:0,loadY=bodyY+4;
+ if(build)body=fitRows(body,BUILDS[build].width-(side?2:diagonal?1:0));
+ const width=build?BUILDS[build].width:Math.max(...body.map(r=>r.length));
+ // Height changes leg length, not head size or pixel scaling. Keep at least five leg pixels.
+ let leg=height?HEIGHTS[height].pixels-body.length-head.length+3:d.leg;
+ if(leg<5&&height){const n=5-leg;body=body.filter((_,i)=>i<body.length-2-n||i>=body.length-2);leg=5;}
+ const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):0;
+ const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
+ const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
+ const spread=build?Math.max(2,Math.round(width/4)):3;
+ const stride=moving?Math.round(step*(side?5:diagonal?4:1)):0;
+ const feet=side||diagonal?
+  [{x:-2-stride,lift:phase<4?lift:0},{x:2+stride,lift:phase>=4?lift:0}]:
+  [{x:-spread-Math.round(step),lift:phase<4?lift:0},{x:spread+Math.round(step),lift:phase>=4?lift:0}];
+ // Far leg first; one foot remains planted for all eight frames.
+ for(const [i,f] of feet.entries()){
+  const sign=i===0?-1:1,hipX=(side?sign:sign*Math.max(2,Math.round(width/5))),ankleY=-2-f.lift;
+  const kneeY=Math.round((bottom+ankleY)/2),kneeX=Math.round((hipX+f.x)/2)+(f.lift?(side||diagonal?1:sign):0);
+  stick(hipX,bottom-1,kneeX,kneeY,i===0?'q':'a',d.shin);
+  stick(kneeX,kneeY,f.x,ankleY,i===0?'q':'a',d.shin);
+  stamp(side||diagonal?shoeSide:shoeFront,f.x+(side||diagonal?1:0),-2-f.lift,i===0);
+ }
+ const armY=bodyY+Math.min(4,body.length-2),reachY=bottom-1,armSpread=build?Math.round(width/2)+3:id==='D'?9:8;
+ const arms=[{x:-armSpread,y:reachY+(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)},{x:armSpread,y:reachY-(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)}];
+ if(side||diagonal){arms[0].x=-4+Math.round(step*4);arms[1].x=5-Math.round(step*4);}
+ const loadX=side?7:diagonal?4:0,loadY=bodyY+Math.min(4,body.length-2);
  if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
  const arm=(i,tip=true)=>{
-  const sign=i===0?-1:1,f=arms[i],sx=side?(i===0?-2:3):sign*d.shoulder;
+  const sign=i===0?-1:1,f=arms[i],sx=side?(i===0?-2:3):sign*Math.max(3,Math.round(width/2)-1);
   const elbowX=Math.round((sx+f.x)/2)+(side?0:sign),elbowY=Math.round((armY+f.y)/2);
   stick(sx,armY,elbowX,elbowY,i===0?'q':'a',d.arm);
   stick(elbowX,elbowY,f.x,f.y,i===0?'q':'a',d.arm);
@@ -152,7 +306,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   if(!back){stamp(side?cargoSide:cargoFront,loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
   else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
  }
- stamp(head,side?2:0,headY,false,faceDesign?palettes.A:null);
+ stamp(head,side?2:diagonal?1:0,headY,false,headPalette);
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(!faceDesign&&id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
@@ -163,9 +317,9 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
   if(!colors.has(col))colors.set(col,tint(col,t));g.fillStyle=colors.get(col);g.fillRect(x,y,end-x,1);x=end;
  }
- if(cache.size>=512)cache.clear();cache.set(key,c);return c;
+ if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
-function createCharacterArt(doc,faceDesigns=[]){
+function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
  const cache=new Map(),faceById=Object.create(null);
  for(const f of faceDesigns){
   if(!/^F\d\d$/.test(f.id)||Object.hasOwn(faceById,f.id))throw Error('invalid face design '+f.id);
@@ -173,22 +327,22 @@ function createCharacterArt(doc,faceDesigns=[]){
   faceById[f.id]=f;
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
- const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A')=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId);
+ const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
  return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
-  getDesign,has:id=>!!getDesign(id),
-  bounds(id,bodyId='A'){
+  getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,
+  bounds(id,bodyId='A',profile=null){
    const d=getDesign(id);if(!d)return null;
    const b=Object.hasOwn(faceById,id)?(Object.hasOwn(designById,bodyId)?designById[bodyId]:designById.A):d;
-   return {halfWidth:Math.max(b.halfWidth+3,10),height:b.bodyHeight+5};
+   return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+5};
   },
   frame,
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A'){
-   const sprite=frame(id,face,pose,light,cargo,bodyId);if(!sprite)return false;
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
+   const sprite=frame(id,face,pose,light,cargo,bodyId,profile);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
   }
  };
 }
-const exported={createCharacterArt,DESIGNS};
+const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose};
 if(global?.document)global.GritCharacterArt=exported;
 else if(typeof module==='object'&&module.exports)module.exports=exported;
 })(typeof window==='undefined'?null:window);
