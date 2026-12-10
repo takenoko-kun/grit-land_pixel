@@ -2,179 +2,85 @@
    It is deliberately separate from the game's Canvas HUD and saved data. */
 (function(global){
 'use strict';
-// Fourth iteration: retain the hand-authored heads; separate torso, line limbs and tiny extremities.
-// Integer rasterization, transparent background and stable foot anchor. No external image assets.
-const DESIGNS=Object.freeze([
- {id:'A',name:'絵本風・細い手足',tone:'苔緑・栗色・はちみつ',description:'丸い髪型と短いケープ。1pxの手足と小さな革靴。',silhouette:'約30px高 / 手足1px / 標準のバランス',colors:['#3c5742','#7b9c61','#e9bc8a','#b27f50'],bodyHeight:30,halfWidth:13,leg:8,arm:1,shin:1,shoulder:5},
- {id:'B',name:'箱庭ミニチュア',tone:'青緑・黄土・革',description:'大きめの帽子、小さな胴体、短い棒状の手足。',silhouette:'約23px高 / 手足1px / 小型住民',colors:['#38565b','#80a6a0','#d2a45d','#e6c798'],bodyHeight:23,halfWidth:13,leg:6,arm:1,shin:1,shoulder:5},
- {id:'C',name:'すらっとした旅人',tone:'深い赤・亜麻・焦茶',description:'少し長い手足と細い胴体。靴の先で方向と歩幅を表現。',silhouette:'約35px高 / 腕1px・脚2px / 長めの手足',colors:['#6f3e43','#bf6655','#decda1','#815844'],bodyHeight:35,halfWidth:13,leg:13,arm:1,shin:2,shoulder:5},
- {id:'D',name:'ほのぼの・小さなケープ',tone:'青紫・クリーム・金茶',description:'頭巾と広がる短い服。裾から細い脚と丸い靴がのぞく。',silhouette:'約32px高 / 手足1px / 柔らかな輪郭',colors:['#50586d','#9394b5','#e2d7b8','#bf9861'],bodyHeight:32,halfWidth:14,leg:8,arm:1,shin:1,shoulder:5}
-]);
-const designById=Object.fromEntries(DESIGNS.map(d=>[d.id,d]));
+// Face selection studies use the approved shared stick-limb renderer.
+// Ten face studies: five hand-authored head silhouettes, two facial treatments each.
+// All use the same hair and skin palette; the body stays identical during comparison.
 const FW=48,FH=56,ANCHOR_X=24,ANCHOR_Y=54;
-const cacheByDocument=new WeakMap();
-const common={o:'#29342f',h:'#49392f',H:'#805337',j:'#b38051',s:'#bd8865',S:'#e7b88b',t:'#f8d5a6',e:'#3c3830',r:'#d89a79',b:'#694b38',B:'#b38355',g:'#efd08b',p:'#41483e',P:'#686c53',k:'#42362e',K:'#8d6a48',l:'#b2a783',L:'#e8dbb2',m:'#805b39',M:'#c89c64',N:'#e8c98a'};
-const palettes={
- A:{...common,c:'#57794d',C:'#9bb875',v:'#3d5942',h:'#4a382e',H:'#845434',j:'#bd8a56',o:'#304135'},
- B:{...common,c:'#527d7b',C:'#95b5a6',v:'#35555d',h:'#92693c',H:'#c79a55',j:'#e6c27a',o:'#2c4142',p:'#465a51',P:'#70816a'},
- C:{...common,c:'#a84f48',C:'#d77b60',v:'#763d43',h:'#513b31',H:'#87593a',j:'#c48c52',o:'#353039',p:'#4b4546',P:'#73625a',l:'#ae9875',L:'#ecdaae'},
- D:{...common,c:'#777c99',C:'#aaa9c5',v:'#515b75',h:'#62453b',H:'#9e704d',j:'#c59a6d',o:'#384052',p:'#55545f',P:'#888598',l:'#bdb397',L:'#f0e3c1'}
-};
 const mask=src=>src.trim().split(/\s+/);
-// Rows are deliberately asymmetric in the side views; front and back are independent drawings.
-// Unlike the previous attempts, no procedural face geometry is stretched or reprojected.
-const heads={
- A:{
- front:mask(
- '.....ooooo..... ...oHHHHHHo.... ..oHjHHHHHhho.. .oHjjHHHHHhhho. .oHHHHHHHhhhho. ohHHHhHHhhhsso ohHHhSttSSShho ohHhtStSSSSsho ohhStSeSSeSsho .ohsSSSSSSSso. .oohSrSSSrSho. ..oosSSSSsoo.. ....osssso.... .....oooo.....'),
- right:mask(
- '....oooooo..... ..oHHHHHHHo.... .oHjHHHHHhho... oHjjHHHHHHhho.. oHHHHHHHHhhho.. ohHHHHHhHHhsso. ohHHHHhSttSSso. ohHHHhStSSSSso. ohHHhsSSSSeSto. .ohhhSrSSSSso.. .oohhsSSSSso... ..oohssSso..... ....osssso..... .....oooo......'),
- back:mask(
- '.....ooooo..... ...oHHHHHHo.... ..oHjHHHHHhho.. .oHjjHHHHHhhho. .oHHHHHHHhhhho. ohHHHHHHHHhhho ohHHHhHHHHhhho ohHHHhHHhHhhho ohhHHhHhhhHhho .ohhHHHHhhhho. .oohhhhHhhhho. ..oohhhhhhoo.. ....ohhhho.... .....oooo.....')
+const shapes={
+ round:{
+  hair:mask('.....ooooo..... ...oHHHHHHHo... ..oHjjHHHHHho.. .oHjjHHHHHHhho. oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhHHHHHHhho. .ohhhHHHHhhho. ..ohhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  side:mask('....oooooo..... ..oHHHHHHHHo... .oHjjHHHHHHhho. oHjjHHHHHHHhhho oHHHHHHHHHHhhho oHHHHHHHHHHhhho oHHHhHHHHHHhhho oHHHhHHHHHHhhho oHHhhHHHHHHhhho .ohhhHHHHHhhho. ..ohhhHHHhhho.. ...ohhhhhhoo... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
+  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
  },
- B:{
- front:mask(
- '.....ooooo..... ...oHHjjHHHo... ..oHjjjjHHHHo.. .oHjjHHHHHHHHo. oHHHHHHHHHHHHHo oHHHHHHHHHHHHHo .ooooooooooooo. ..ossSttSSso... ..osSSSeSSso... ...osSSSSso.... ....oooooo.....'),
- right:mask(
- '....oooooo..... ..oHHjjHHHHo... .oHjjjjHHHHHo.. oHjjHHHHHHHHHo. oHHHHHHHHHHHHHo .oHHHHHHHHHHHHoo ..oooooooooooo.. ...ossSttSSso... ...osSSSSeSso... ....osSSSSso.... .....oooooo.....'),
- back:mask(
- '.....ooooo..... ...oHHjjHHHo... ..oHjjjjHHHHo.. .oHjjHHHHHHHHo. oHHHHHHHHHHHHHo oHHHHHHHHHHHHHo .ooooooooooooo. ..ohhhhhhhho... ..ohHhhhhHho... ...ohhhhhho.... ....oooooo.....')
+ neat:{
+  hair:mask('....ooooooo.... ...oHHHHHHHho.. ..oHjjHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho ..ohhHHHHhhho.. ..ohhhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
+  side:mask('...oooooooo.... ..oHHHHHHHHo... .oHjjHHHHHHhho. .oHHjHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .oHHHHHHHHHhhho .ohhHHHHHHHhhho .ohhHHHHHHHhhho ..ohhhHHHHhho.. ...ohhhhhhhho.. ...ohhhhhhho... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('..StttSSS.. .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. .sSSSSSSSs. ..sssssss.. ...ooooo...'),
+  profile:mask('..StttSSS. .sStttSSSs sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ..sssss... ...ooo....')
  },
- C:{
- front:mask(
- '....oooooo.... ...oHHHHHHo... ..oHjjHHHhho.. .oHjHHHHHhhho. .oHHHHHHHhhho. ohHHhHHhhStso ohHhtttSSSSho ohhtSSeSSeSho .ohsSSSSSSso. .oosSSSSSsoo. ..oosSSSsoo.. ....osssso.... .....ooo......'),
- right:mask(
- '....oooooo.... ..oHHHHHHHo... .oHjjHHHHhho.. oHjjHHHHHhhho. oHHHHHHHHhhho. ohHHHHhSttSSo. ohHHHhStSSSSso ohHhhSSSSeSto. .ohhsSSSSSSso. .oohssSSSSso.. ..oohssSsoo... ....osssso.... .....ooo......'),
- back:mask(
- '....oooooo.... ...oHHHHHHo... ..oHjjHHHhho.. .oHjHHHHHhhho. .oHHHHHHHhhho. ohHHHHHHHHhho ohHHhHHHHHhho ohhHhHHHHhhho .ohhhHHHHhho. .oohhhhhhhoo. ..oohhhhhoo.. ....ohhhho.... .....ooo......')
+ bob:{
+  hair:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
+  side:mask('....ooooooo.... ..oHHHHHHHHHHo.. .oHjjHHHHHHHHho. oHjjHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHHHHHHHHHHHhho oHHhHHHHHHHHHhho oHHhHHHHHHHHHhho oHhhHHHHHHHHHhho oHhhHHHHHHHHHhho .ohhhHHHHHHHhho. .ohhhHHHHHHhhho. ..ooooooooooo..'),
+  skin:mask('...SttSS... ..sSttSSSs. .sSSSSSSSs. .sSSSSSSSs. .sSSSSSSSs. ..sSSSSSs.. ...sSSSs... ....sss.... ....ooo....'),
+  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
  },
- D:{
- front:mask(
- '.....oooooo..... ...oCCCCCCCo.... ..oCCCCCcccco... .oCCCCccccccco.. .oCCCccccccccco. oCCCcccHHHcccvo oCCccHHHHHhccvo oCccHSttSShcvoo oCchStSeSSeScvo oCchsSSSSSScvvo .occhsSSSSscvo. ..occhsssscvvo. ...ovvvvvvvvo.. .....oooooo.....'),
- right:mask(
- '.....ooooooo.... ...oCCCCCCCCo... ..oCCCCCccccco.. .oCCCCcccccccco. .oCCCccccccccco. oCCCcccHHHcccvo oCCccHHHHHhccvo oCccHHSttSSscvo oCchhStSSSeScvo oCchhsSSSSSSsvo .occhhsSSSSsvo. ..occhhssssvvo. ...ovvvvvvvvo.. .....oooooo.....'),
- back:mask(
- '.....oooooo..... ...oCCCCCCCo.... ..oCCCCCcccco... .oCCCCccccccco.. .oCCCccccccccco. oCCCcccccccccvvo oCCcccccccccvvvo oCccccccccccvvvo oCccccccccccvvvo oCcccccccccvvvvo .occccccccvvvvo. ..occccccvvvvo.. ...ovvvvvvvvo... .....oooooo.....')
+ swept:{
+  hair:mask('...ooo..ooo.... ..oHHHooHHHo... .oHjjHHHHHHHho. oHjjHHHHHHHHhho oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
+  side:mask('...oooo........ ..oHHHooooo.... .oHjjHHHHHHo... oHjjHHHHHHHHho. oHHjHHHHHHHHhho oHHHHHHHHHHHhho oHHHHHHHHHHHhho oHHhHHHHHHHHhho .ohhHHHHHHHhho. .ohhHHHHHHHhho. ..ohhhHHHHhho.. ...ohhhhhho... ....ohhhhho.... .....ooooo.....'),
+  skin:mask('....ttSS... ...SttSSSs. .sStSSSSSSs .sSSSSSSSSs .sSSSSSSSSs ..sSSSSSSs. ...sSSSSs.. ....ssss... ....ooo....'),
+  profile:mask('...SttSS.. ..sSttSSs. .sSSSSSSSs .sSSSSSSSs .sSSSSSSSt ..sSSSSSs. ...sSSSs.. ....sss... ....ooo...')
+ },
+ curls:{
+  hair:mask('....oo.ooo..... ..ooHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  side:mask('...ooo.ooo..... ..oHHHoHHHoo... .oHjHHHHHHHHo.. ooHjjHHjHHHHhoo oHjHHHHHHHHHHho oHHHHHhHHHHHHho oHHHhHHHHHHHHho oHHHHHHhHHHHHho oHHhhHHHHHHhhho .oHhHHhHHHHhho. .ohhHHHHHHhhho. ..ohhhhhhhhho.. ...ohhhhhho... .....ooooo.....'),
+  skin:mask('..StttSS... .sStttSSSs. sSSSSSSSSSs sSSSSSSSSSs sSSSSSSSSSs .sSSSSSSSs. ..sSSSSSs.. ...sssss... ....ooo....'),
+  profile:mask('..StttSS.. .sStttSSs. sSSSSSSSSs sSSSSSSSSs .sSSSSSSSt .sSSSSSSs. ..sSSSSs.. ...ssss... ....oo....')
  }
 };
-// Torso masks omit the former full-width sleeves and trousers. Only the clothes are filled.
-const bodies={
- A:{
- front:mask('...ooooo... ..oCCCCCco. .oCCcccccv. oCCcLllccvo oCcvLLlccvo .ocvLbBcvvo .ocvLbbcvvo .ocvLgbcvvo ..obbbbbo.. ..ovccvvo.. ...ooooo...'),
- right:mask('...ooooo... ..oCCCCCco. .oCCccccvo. oCCccLlcvo. oCccvLLcvo. .ocvvLbBvo. .ocvvLbbvo. .ocvvLgbvo. ..obbbbbo.. ..ovccvo... ...oooo....'),
- back:mask('...ooooo... ..oCCCCCco. .oCCcccccv. oCCccccccvo oCcccccccvo .occcBbcvvo .occcBbcvvo .occcbbcvvo ..ovvvvvo.. ..ovccvvo.. ...ooooo...')
- },
- B:{
- front:mask('..ooooooo.. .oCCCCCCco. oCCcccccvoo oCccBbbcvvo oCcvBBbcvvo oCcvBgbcvvo .ocvbbbcvo. ..ovvvvvo.. ...ooooo...'),
- right:mask('..ooooooo.. .oCCCCCCco. oCCccccvvo. oCccccBbvvo oCcccvBBvvo oCcccvBgvvo .occcvbbvo. ..ovvvvvo.. ...ooooo...'),
- back:mask('..ooooooo.. .oCCCCCCco. oCCcccccvoo oCccBbbcvvo oCccBBbcvvo oCccBbbcvvo .ocvbbbcvo. ..ovvvvvo.. ...ooooo...')
- },
- C:{
- front:mask('...ooooo... ..oCCLLCco. .oCCllLccvo oCccLllcvvo oCcvLllcvvo .ocvLlbBvvo .ocvLlbBvvo .ocvLlgBvvo ..obbbbbo.. ..ovccvvo.. ..ovccvvo.. ...ooooo...'),
- right:mask('...ooooo... ..oCCLLCco. .oCCllLccvo oCCcvLlcvvo oCccvLlcvvo .ocvvLbBvvo .ocvvLbBvvo .ocvvLgBvvo ..obbbbbo.. ..ovccvo... ..ovccvo... ...oooo....'),
- back:mask('...ooooo... ..oCCCCcco. .oCCcccccv. oCcccccccvo oCccBbbcvvo .occBbbcvvo .occBbbcvvo .occbbbcvvo ..obbbbbo.. ..ovccvvo.. ..ovccvvo.. ...ooooo...')
- },
- D:{
- front:mask('....ooooo.... ...oCCLLCco.. ..oCCLLllcvo. .oCCLLLllccvo .oCcLLLllccvo ..ocLLLllcvo. ..obbbgbbvo.. ..oLLLllLvo.. .oLLLLllLLvo. .oLLLLllLLvvo oLLLLLllLLvvo oLLLllllLLvvo .ooooooooooo.'),
- right:mask('....ooooo.... ...oCCLLCco.. ..oCCLLllcvo. .oCCLLLllccvo .oCcLLLllccvo ..ocLLLllcvo. ..obbbgbbvo.. ..oLLLllLvo.. .oLLLLllLLvo. .oLLLLllLLvo. oLLLLLllLLvvo oLLLllllLLvvo .ooooooooooo.'),
- back:mask('....ooooo.... ...oCCCCcco.. ..oCCccccvvo. .oCCccccccvvo .oCcccccccvvo ..occBbbcvvo. ..ovvbbbvvo.. ..ovvccvvvo.. .ovvvccvvvvo. .ovvvccvvvvvo ovvvccccvvvvo ovvccccvvvvvo .ooooooooooo.')
- }
-};
-const handTip=mask('.s. sSS .s.');
-const shoeFront=mask('oKo ooo');
-const shoeSide=mask('oKKo oooo');
-const cargoFront=mask('....ooooo.... ..oMMMMMMMo.. .oMNNNNNNMMo. oMMMMMMMMMMMo oMbMbMbMbMbMo oMMMMMMMMMMMo oMbMbMbMbMbMo .oMMMMMMMMMo. ..ooooooooo..');
-const cargoSide=mask('...ooooo..... .oMMMMMMo.... oMNNNNMMMo... oMMMMMMMbo... oMbMbMMMbo... oMMMMMMMbo... oMbMbMMMbo... .oMMMMMbo.... ..oooooo.....');
-const cargoBack=mask('..oooooo.. .oMNNMMMo. oMMMMMMMo oMbMbMbMo oMMMMMMMo .ooooooo.');
-function toneOf(light){
- if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
- return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
-}
-function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
-function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
- if(!designById[id])return null;
- if(!['front','right','left','back'].includes(face))face='front';
- if(!['idle','walk-a','walk-b','carry','carry-a','carry-b'].includes(pose))pose='idle';
- const side=face==='right'||face==='left',back=face==='back',mirror=face==='left',view=side?'right':face;
- const step=pose.endsWith('-a')?1:pose.endsWith('-b')?-1:0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
- const t=toneOf(light),key=[id,face,pose,t.join(','),carrying?kind:''].join('|');
- let cache=cacheByDocument.get(doc);if(!cache){cache=new Map();cacheByDocument.set(doc,cache);}
- if(cache.has(key))return cache.get(key);
- const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29'};
- if(carrying){
-  if(kind==='stone')Object.assign(p,{m:'#687778',M:'#a4b2a9',N:'#c9d1c4'});
-  if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
-  if(kind==='water')Object.assign(p,{m:'#3d6a79',M:'#75a9b7',N:'#b0d7d6'});
- }
- const px=new Array(FW*FH).fill(null);
- function dot(x,y,k){if(!p[k])throw Error('unknown pixel symbol '+k);x=Math.round(x)+ANCHOR_X;y=Math.round(y)+ANCHOR_Y;if(mirror)x=2*ANCHOR_X-x;
-  if(x<0||x>=FW||y<0||y>=FH)throw Error('character pixel outside frame');px[y*FW+x]=p[k];
- }
- function stamp(rows,x,y,shade=false){
+const featureSets=[
+ {id:'F01',name:'ベーシック',description:'小さな点の目と自然な丸顔。',shape:'round',front:[[-2,8,'e'],[2,8,'e']],right:[[3,8,'e']]},
+ {id:'F02',name:'にっこり',description:'頬の色と小さな口で優しい印象。',shape:'round',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[-1,10,'s'],[0,11,'e'],[1,10,'s']],right:[[4,8,'e'],[3,10,'r'],[4,11,'s']]},
+ {id:'F03',name:'きりっとした目',description:'細い横長の目、整った短髪。',shape:'neat',front:[[-3,8,'e'],[-2,8,'e'],[2,8,'e'],[3,8,'e'],[0,11,'s']],right:[[3,8,'e'],[4,8,'e'],[4,11,'s']]},
+ {id:'F04',name:'おだやかな大人',description:'短髪と眉、顎を少し引き締めた顔。',shape:'neat',front:[[-3,7,'h'],[-2,7,'h'],[2,7,'h'],[3,7,'h'],[-2,9,'e'],[2,9,'e'],[-2,11,'s'],[-1,11,'h'],[0,11,'s'],[1,11,'h'],[2,11,'s']],right:[[3,7,'h'],[4,7,'h'],[4,9,'e'],[3,11,'h']]},
+ {id:'F05',name:'やわらかい目',description:'丸い髪の輪郭と縦長の小さな目。',shape:'bob',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e']],right:[[4,7,'e'],[4,8,'e']]},
+ {id:'F06',name:'眠たげ',description:'前髪と目の位置を低くして穏やかに。',shape:'bob',front:[[-3,9,'e'],[-2,9,'e'],[2,9,'e'],[3,9,'e'],[0,11,'s']],right:[[3,9,'e'],[4,9,'e'],[4,11,'s']]},
+ {id:'F07',name:'明るい表情',description:'動きのある前髪と、縦に長い目。',shape:'swept',front:[[-2,7,'e'],[-2,8,'e'],[2,7,'e'],[2,8,'e'],[0,11,'e']],right:[[4,7,'e'],[4,8,'e'],[4,11,'e']]},
+ {id:'F08',name:'すっきり顔',description:'横に流した髪と控えめな目・口。',shape:'swept',front:[[-2,9,'e'],[2,9,'e'],[0,11,'s']],right:[[4,9,'e'],[4,11,'s']]},
+ {id:'F09',name:'元気な丸顔',description:'ふんわりした髪、少し離れた目と頬。',shape:'curls',front:[[-3,8,'e'],[3,8,'e'],[-4,10,'r'],[4,10,'r'],[0,10,'s']],right:[[4,8,'e'],[2,10,'r']]},
+ {id:'F10',name:'ミニマル',description:'ふんわりした輪郭に目だけを描いた顔。',shape:'curls',front:[[-2,9,'e'],[2,9,'e']],right:[[4,9,'e']]}
+];
+// Centered 17x14 head pixels. Foreground face windows have separate front/profile shapes.
+function buildHead(shape,view,features){
+ const g=Array.from({length:14},()=>Array(17).fill('.'));
+ function stamp(rows,cx,top){
   const width=Math.max(...rows.map(r=>r.length));
-  for(let i=0;i<rows.length;i++){const row=rows[i],left=x-Math.floor(width/2)+Math.floor((width-row.length)/2);for(let j=0;j<row.length;j++)if(row[j]!=='.')dot(left+j,y+i,shade?({P:'p',K:'k',B:'b'}[row[j]]||row[j]):row[j]);}
+  rows.forEach((r,i)=>{const left=8+cx-Math.floor(width/2)+Math.floor((width-r.length)/2);
+   for(let j=0;j<r.length;j++)if(r[j]!=='.'){
+    if(top+i<0||top+i>=14||left+j<0||left+j>=17)throw Error('face mask exceeds 17x14');
+    g[top+i][left+j]=r[j];
+   }
+  });
  }
- // Integer line limbs. Endpoints are separate hand/foot stamps, never full sleeves or boots.
- function stick(x0,y0,x1,y1,k,w=1){
-  x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
-  const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let err=dx+dy;
-  for(;;){dot(x0,y0,k);if(w===2)dot(x0+1,y0,k);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
- }
- const body=bodies[id][view],head=heads[id][view],bob=step?-1:0;
- const bottom=-d.leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
- const feet=side?
-  [{x:step?-step*4:-2,lift:step===1?2:0},{x:step?step*4:2,lift:step===-1?2:0}]:
-  [{x:-3-step,lift:step===1?2:0},{x:3+step,lift:step===-1?2:0}];
- // Draw far leg first, then near leg. At least one shoe remains planted at the anchor.
- for(const [i,f] of feet.entries()){
-  const sign=i===0?-1:1,hipX=side?(i===0?-1:1):sign*2,ankleY=-2-f.lift;
-  stick(hipX,bottom-1,f.x,ankleY,i===0?'q':'a',d.shin);
-  stamp(side?shoeSide:shoeFront,f.x+(side?1:0),-2-f.lift,i===0);
- }
- const armY=bodyY+4,reachY=bottom-1,spread=id==='D'?9:8;
- const arms=[{x:-spread+(side?step*2:0),y:reachY+(step===1?-2:0)},{x:spread+(side?-step*2:0),y:reachY+(step===-1?-2:0)}];
- if(side){arms[0].x=-4-step*4;arms[1].x=5+step*4;arms[0].y=reachY+(step===1?-2:0);arms[1].y=reachY+(step===-1?-2:0);}
- const loadX=side?7:0,loadY=bodyY+4;
- if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
- const arm=(i,tip=true)=>{
-  const sign=i===0?-1:1,f=arms[i],sx=side?(i===0?-2:3):sign*d.shoulder;
-  const elbowX=Math.round((sx+f.x)/2)+(side?0:sign),elbowY=Math.round((armY+f.y)/2);
-  stick(sx,armY,elbowX,elbowY,i===0?'q':'a',d.arm);
-  stick(elbowX,elbowY,f.x,f.y,i===0?'q':'a',d.arm);
-  if(tip)stamp(handTip,f.x,f.y-1,i===0);
- };
- // Far arm underneath clothing. Front and back both keep their arm tips visible.
- arm(0,!carrying);
- if(carrying&&back)stamp(cargoBack,loadX+4,loadY);
- stamp(body,0,bodyY);
- if(!carrying)arm(1);
- else{
-  arm(1,false);
-  if(!back){stamp(side?cargoSide:cargoFront,loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
-  else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
- }
- stamp(head,side?2:0,headY);
- // Colored seams, clasps and a single hair accessory distinguish each silhouette.
- if(id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
- if(id==='B')dot(side?3:0,headY+6,'g');
- if(id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
- if(id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
- const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
- const colors=new Map();
- for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
-  if(!colors.has(col))colors.set(col,tint(col,t));g.fillStyle=colors.get(col);g.fillRect(x,y,end-x,1);x=end;
- }
- if(cache.size>=512)cache.clear();cache.set(key,c);return c;
-}
-function createCharacterArt(doc){
- return {designs:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
-  bounds(id){const d=designById[id];return d?{halfWidth:d.halfWidth+3,height:d.bodyHeight+4}:null;},
-  frame:(...args)=>makeFrame(doc,...args),
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null){
-   const sprite=makeFrame(doc,id,face,pose,light,cargo);if(!sprite)return false;
-   ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
+ stamp(view==='right'?shape.side:shape.hair,0,0);
+ if(view!=='back'){
+  stamp(view==='right'?shape.profile:shape.skin,view==='right'?2:0,5);
+  for(const [x,y,k] of features){
+   const i=x+8;
+   if(!'sStr'.includes(g[y]?.[i]||''))throw Error('face feature not on skin '+view+'/'+x+','+y+' '+g[y]?.[i]);
+   g[y][i]=k;
   }
- };
+ }
+ return g.map(row=>row.join(''));
+}
+const FACE_DESIGNS=Object.freeze(featureSets.map(f=>{
+ const sh=shapes[f.shape];
+ return Object.freeze({id:f.id,name:f.name,description:f.description,heads:{front:buildHead(sh,'front',f.front),right:buildHead(sh,'right',f.right),back:buildHead(sh,'back',[])}});
+}));
+function createCharacterArt(doc,runtime){
+ if(!runtime?.createCharacterArt)throw Error('runtime character renderer unavailable');
+ return runtime.createCharacterArt(doc,FACE_DESIGNS);
 }
 const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
 const BUILDINGS=[
@@ -200,6 +106,7 @@ const css=[
  '.dev-status{color:#cdd8c7;font-size:12px;white-space:nowrap}.dev-section{margin-top:24px}.dev-section h2{font-size:17px;margin:0 0 10px;color:#eadbb1}.dev-muted{font-size:12px;color:var(--muted)}',
  '.dev-card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:13px;min-width:0}.dev-card h2,.dev-card h3{margin:0 0 6px;color:#f2e5c2;font-size:16px}.dev-card p{font-size:13px;color:#b8c9ba;margin:6px 0}.dev-chip{display:inline-block;border:1px solid #71815c;color:#e1cd97;padding:2px 6px;border-radius:3px;font-size:12px;margin-right:6px}',
  '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}.dev-sprite-field{height:248px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:192px;height:224px}.dev-frames canvas{width:96px;height:112px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
+ '.dev-face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}.dev-face-card{display:flex;flex-direction:column}.dev-face-card p{flex:1;min-height:39px}.dev-face-visual{height:130px;display:flex;align-items:center;justify-content:center;gap:12px;background:#2c4534;border:1px solid #4b6651;border-radius:4px;margin-top:5px}.dev-face-visual figure{margin:0;text-align:center}.dev-face-visual canvas{display:block;width:48px;height:56px;margin:auto;image-rendering:pixelated;cursor:default}.dev-face-visual canvas[data-head]{width:126px;height:96px}.dev-face-visual figcaption{font-size:11px;color:#c6d4c3;margin-top:4px}.dev-face-card .dev-try{margin-top:4px}.dev-face-card .dev-try button{width:100%;font-size:12px}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
  '.dev-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:5px}.dev-table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}.dev-table-wrap th{background:#293d32;color:#d6e0cb;font-weight:600}.dev-table-wrap td,.dev-table-wrap th{padding:8px 10px;border-bottom:1px solid #354b40}.dev-table-wrap tr:last-child td{border-bottom:0}.dev-table-wrap tbody tr:nth-child(even){background:#1c2c26}',
  '.dev-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.dev-metric{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:5px}.dev-metric span{font-size:12px;color:var(--muted);display:block}.dev-metric strong{font-size:23px;color:#f1e4b9;font-weight:600;font-variant-numeric:tabular-nums}.dev-info-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev-release-link{color:#d5bd84;text-decoration:underline}',
@@ -208,7 +115,7 @@ const css=[
 ].join('\n');
 function createWorkspace(game,doc,win){
   if(!game?.developerInfo?.()||doc.getElementById('developer-tools'))return null;
-  const art=createCharacterArt(doc);win.__devCharacterArt=art;
+  const art=createCharacterArt(doc,win.GritCharacterArt);win.__devCharacterArt=art;
   let active='game',live=false,targetId='player',face='front',previewPose='idle',animTick=0,headerHeight=52;
   const root=doc.createElement('div');root.id='developer-tools';
   const style=doc.createElement('style');style.textContent=css;doc.head.appendChild(style);
@@ -227,14 +134,14 @@ function createWorkspace(game,doc,win){
   function actorOptions(){
     return game.developerInfo().actors.map(a=>'<option value="'+esc(a.id)+'" '+(a.id===targetId?'selected':'')+'>'+esc(a.name)+'</option>').join('');
   }
-  function frameCanvas(d,pose,large=false,anim=false){
-    return '<canvas width="'+FW+'" height="'+FH+'" data-sprite="'+d.id+'" data-pose="'+pose+'" '+(large?'data-large ':'')+(anim?'data-anim ':'')+'aria-label="'+esc(d.name)+' '+esc(pose)+'"></canvas>';
+  function frameCanvas(d,head=false){
+    return '<canvas width="'+(head?21:FW)+'" height="'+(head?16:FH)+'" data-sprite="'+d.id+'" '+(head?'data-head':'data-anim')+' aria-label="'+esc(d.name)+(head?' 顔の拡大':' ゲーム実サイズ')+'"></canvas>';
   }
   function characterHTML(){
-    return top('キャラクター','デフォルメは維持し、手足を細い棒と小さな先端だけで描く第4版。能力・役割・セーブは変更しません。')+
-    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+[['front','正面'],['right','右向き'],['left','左向き'],['back','背面']].map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>拡大プレビュー <select data-preview-pose>'+[['idle','待機'],['walk','歩行アニメーション'],['carry','運搬']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の外見に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
-    '<section class="dev-section"><h2>棒状の手足・比較 A–D（第4版）</h2><p class="dev-muted">頭と服は手描きドット、腕と脚は1〜2pxの線、手と靴は小さな先端ドット。4方向・6ポーズ・資源別運搬。</p><div class="dev-character-grid">'+DESIGNS.map(d=>
-      '<article class="dev-card"><div class="dev-char-row"><div class="dev-sprite-field"><figure>'+frameCanvas(d,'idle',true,true)+'<figcaption>4×</figcaption></figure><figure>'+frameCanvas(d,'idle',false,true)+'<figcaption>1×</figcaption></figure></div><div><h3><span class="dev-chip">案 '+d.id+'</span>'+esc(d.name)+'</h3><p>'+esc(d.description)+'</p><p>'+esc(d.silhouette)+'</p><p>'+d.colors.map(c=>'<span class="dev-swatch" style="background:'+c+'"></span>').join('')+esc(d.tone)+'</p></div></div><div class="dev-frames">'+[['idle','待機'],['walk-a','歩行1'],['walk-b','歩行2'],['carry','運搬']].map(([p,n])=>'<figure>'+frameCanvas(d,p)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この案をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
+    return top('キャラクター','棒状の手足は採用済み。今回は同じ体・服・色で顔の表現だけを比較します。試着時は対象人物の服と体格を維持します。')+
+    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+[['front','正面'],['right','右向き'],['left','左向き'],['back','背面']].map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>全身プレビュー <select data-preview-pose>'+[['idle','待機'],['walk','歩行アニメーション'],['carry','運搬']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
+    '<section class="dev-section"><h2>顔のデザイン候補 F01–F10</h2><p class="dev-muted">顔は同じ色で手描きドット比較。顔の拡大とゲーム実サイズを横並びで確認できます。基準体型は従来案A（棒状の手足・約30px高）。</p><div class="dev-face-grid">'+FACE_DESIGNS.map(d=>
+      '<article class="dev-card dev-face-card"><h3><span class="dev-chip">'+d.id+'</span>'+esc(d.name)+'</h3><div class="dev-face-visual"><figure>'+frameCanvas(d,true)+'<figcaption>顔の拡大 6×</figcaption></figure><figure>'+frameCanvas(d)+'<figcaption>全身 1×</figcaption></figure></div><p>'+esc(d.description)+'</p><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この顔をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
   }
   function buildingHTML(){
@@ -248,9 +155,15 @@ function createWorkspace(game,doc,win){
   function drawCharacters(){
     if(active!=='characters')return;
     for(const c of panel.querySelectorAll('canvas[data-sprite]')){
-      const g=c.getContext('2d');g.clearRect(0,0,FW,FH);
-      const p=c.hasAttribute('data-anim')?(previewPose==='walk'?(animTick%2===0?'walk-a':'walk-b'):previewPose):c.dataset.pose;
-      art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,p);
+      const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
+      if(c.hasAttribute('data-head')){
+        // Crop the actual A-body idle sprite: head begins at native y=24.
+        const img=art.frame(c.dataset.sprite,face,'idle');
+        g.drawImage(img,14,23,21,16,0,0,21,16);
+      }else{
+        const p=previewPose==='walk'?(animTick%2===0?'walk-a':'walk-b'):previewPose;
+        art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,p);
+      }
     }
   }
   function drawBuildings(){
@@ -267,7 +180,7 @@ function createWorkspace(game,doc,win){
       const byId=Object.fromEntries(c.pawns.map(p=>[p.id,p]));
       update('[data-character-live]',table(['人物','デザイン','座標','行動','食事','飲水','休息','担当'],d.actors.map(a=>{
         const p=byId[a.id],look=d.appearance[a.id];
-        return tr([a.name,look?look+' '+designById[look].name:'現行',pos(a),a.action,p?pct(p.food):'—',p?pct(p.thirst):'—',p?pct(p.rest):'—',p?(labels[p.priority]||p.priority):'探索']);
+        return tr([a.name,look?look+' '+(art.getDesign(look)?.name||'試着'):'標準（棒状の手足）',pos(a),a.action,p?pct(p.food):'—',p?pct(p.thirst):'—',p?pct(p.rest):'—',p?(labels[p.priority]||p.priority):'探索']);
       })));
       for(const e of panel.querySelectorAll('[data-applied]'))e.textContent=d.appearance[targetId]===e.dataset.applied?'この人物に適用中':'';
     }else if(active==='buildings'){
@@ -296,7 +209,7 @@ function createWorkspace(game,doc,win){
   root.addEventListener('click',e=>{
     const tab=e.target.closest?.('[data-tab]');if(tab){setTab(tab.dataset.tab);if(tab.dataset.tab==='game')tab.blur?.();return;}
     const b=e.target.closest?.('[data-action]');if(!b)return;
-    if(b.dataset.action==='try-look'){game.setDeveloperAppearance(targetId,b.dataset.id);setTab('game');return;}
+    if(b.dataset.action==='try-look'){if(game.setDeveloperAppearance(targetId,b.dataset.id))setTab('game');return;}
     if(b.dataset.action==='reset-look')game.setDeveloperAppearance(targetId,null);
     if(b.dataset.action==='reset-all')for(const a of game.developerInfo().actors)game.setDeveloperAppearance(a.id,null);
     if(b.dataset.action==='refresh-buildings')drawBuildings();
@@ -321,9 +234,9 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,DESIGNS,TABS,BUILDINGS};
+const exported={createCharacterArt,createWorkspace,FACE_DESIGNS,TABS,BUILDINGS};
 if(typeof module==='object'&&module.exports)module.exports=exported;
-else if(global?.document&&!new URLSearchParams(global.location.search).has('release')){
+else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
 }
 })(typeof window==='undefined'?null:window);
