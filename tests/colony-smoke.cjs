@@ -544,6 +544,77 @@ function runTests(html,log,artSource=''){
   check(workRestored.g.restore(activeSave)&&JSON.stringify(workRestored.g.snapshot())===activeRaw,'active work profile and quantity reservation restore exactly');
   for(let i=0;i<600;i++){wg.update(1/60);workRestored.g.update(1/60);}
   check(JSON.stringify(wg.snapshot())===JSON.stringify(workRestored.g.snapshot()),'saved work selection continues deterministically with stable ordering');
+  // SYS-212: dynamic one-tile construction, demolition, door safety.
+  const freeLayout={camp:{x:8.5,y:8.5},starts:[{x:3.5,y:4.5},{x:3.5,y:5.5},{x:4.5,y:5.5}],sites:[{id:'wood-1',kind:'wood',x:4.5,y:4.5}]};
+  function freeBuilding(wood=16,options={}){
+    const f=gridSim({...freeLayout,continuous:true,...options}),s=f.g.snapshot();
+    fixtureStock(s,'wood',wood);fixtureProfile(s.pawns[0],'build');
+    if(!f.g.restore(s))throw Error('free building fixture');
+    return f;
+  }
+  let fb=freeBuilding(),fg=fb.g;
+  check(fg.placeBuild('unknown',8,9).reason==='UNKNOWN_KIND'&&fg.placeBuild('wall',-1,2).reason==='OUT_OF_BOUNDS','free placement rejects unknown type and outside map');
+  check(fg.placeBuild('wall',8,8).reason==='OCCUPIED'&&fg.placeBuild('bed',4,4).reason==='OCCUPIED','camp and existing resource sites are protected from placement');
+  check(fg.placeBuild('wall',3,4).reason==='RESERVED','resident occupancy is protected at placement');
+  const fr=fg.moveResidents(id2,10.5,10.5,10)[0];
+  check(fr.accepted&&fg.placeBuild('floor',10,10).reason==='RESERVED','reserved future stop is protected from placement');
+  fg.cancelMove(id2);
+  const groundSeed=fg.snapshot();fixtureMint(groundSeed,'stone',1,'ground',null,{x:7.5,y:7.5});
+  check(fg.restore(groundSeed)&&fg.placeBuild('wall',7,7).reason==='ITEMS','free placement rejects a physical resource pile');
+  const placed=fg.placeBuild('wall',11,8),placedBed=fg.placeBuild('bed',12,8),placedFloor=fg.placeBuild('floor',11,9),placedDoor=fg.placeBuild('door',12,9);
+  check([placed,placedBed,placedFloor,placedDoor].every(v=>v.accepted)&&new Set([placed,placedBed,placedFloor,placedDoor].map(v=>v.id)).size===4,'four free building types receive unique stable IDs');
+  check(fg.placeBuild('floor',11,8).reason==='OCCUPIED'&&fg.plots.length===4&&fb.valid(11.5,8.5),'overlapping blueprints rejected and planned wall remains passable');
+  const placedSave=fg.snapshot(),placedRaw=JSON.stringify(placedSave),newFree=freeBuilding(0);
+  check(newFree.g.restore(placedSave)&&JSON.stringify(newFree.g.snapshot())===placedRaw,'free blueprints restore into a world with no prior dynamic plots');
+  check(fg.cancelBuild(placedBed.id)&&!fg.cancelBuild(placedBed.id)&&fg.plots.length===3,'cancel removes a dynamic blueprint exactly once');
+  const another=fg.placeBuild('bed',12,8);
+  check(another.accepted&&another.id!==placedBed.id&&Number(another.id.slice(5))>Number(placedDoor.id.slice(5)),'new blueprint never reuses canceled plot ID');
+  check(until(fg,()=>fg.plots.every(p=>p.status==='built'),150)&&ledgerOK(fg),'all four free building types are constructed through existing material delivery');
+  check(!fb.valid(11.5,8.5)&&fb.valid(11.5,9.5)&&fb.valid(12.5,9.5)&&fg.state().inventory.consumed.wood===16,'wall blocks, floor and default-open door allow travel; total recipe cost is consumed');
+  check(fg.setDoorClosed(placedDoor.id,true)&&!fb.valid(12.5,9.5),'closing a free built door adds collision');
+  const closedSave=fg.snapshot(),closedCopy=freeBuilding(0);
+  check(closedCopy.g.restore(closedSave)&&!closedCopy.valid(12.5,9.5)&&!closedCopy.valid(11.5,8.5)&&JSON.stringify(closedCopy.g.snapshot())===JSON.stringify(closedSave),'closed door and dynamic wall collision restore exactly');
+  check(fg.setDoorClosed(placedDoor.id,false)&&fb.valid(12.5,9.5),'opening door removes collision');
+  const holdDoor=fg.moveResidents(id3,12.5,9.5,11)[0];
+  check(holdDoor.accepted&&!fg.setDoorClosed(placedDoor.id,true)&&fb.valid(12.5,9.5),'door cannot close onto a reserved stop');
+  fg.cancelMove(id3);
+  check(fg.setDoorClosed(placedDoor.id,true),'door closes after the destination reservation is released');
+  check(fg.requestDemolish(placed.id)&&!fg.requestDemolish(placed.id)&&!fg.cancelBuild(placed.id),'built wall has explicit idempotent demolition order');
+  check(until(fg,()=>fg.plots.find(p=>p.id===placed.id)?.demolishProgress>1,30),'resident progresses a demolition job at the target');
+  const demProgress=fg.plots.find(p=>p.id===placed.id).demolishProgress;
+  const demolishSave=fg.snapshot(),demolishCopy=freeBuilding(0);
+  check(demolishCopy.g.restore(demolishSave)&&JSON.stringify(demolishCopy.g.snapshot())===JSON.stringify(demolishSave)&&!demolishCopy.valid(11.5,8.5),'save preserves partial demolition and wall collision');
+  fg.setWorkPriority(id1,'build',0);run(fg,2);
+  check(fg.plots.find(p=>p.id===placed.id).demolishProgress===demProgress&&!fb.valid(11.5,8.5),'disabling construction pauses demolition without prematurely removing the wall');
+  check(fg.cancelDemolish(placed.id)&&!fg.cancelDemolish(placed.id)&&fg.plots.find(p=>p.id===placed.id).demolishProgress===0&&fg.state().inventory.consumed.wood===16,'demolition cancellation resets removal order without recovering materials');
+  check(until(demolishCopy.g,()=>!demolishCopy.g.plots.some(p=>p.id===placed.id),30)&&demolishCopy.valid(11.5,8.5),'restored demolition completes and releases wall collision');
+  const salvage=demolishCopy.g.groundStacks().filter(s=>s.kind==='wood'&&s.x===11.5&&s.y===8.5);
+  check(salvage.reduce((n,s)=>n+s.amount,0)===4&&demolishCopy.g.state().inventory.consumed.wood===12&&ledgerOK(demolishCopy.g),'demolition recovers exactly the embedded material as ground stacks without minting');
+  check(!demolishCopy.g.requestDemolish(placed.id)&&!demolishCopy.g.cancelDemolish(placed.id),'deleted dynamic ID cannot be demolished or refunded again');
+  const afterDemolish=demolishCopy.g.snapshot(),afterRaw=JSON.stringify(afterDemolish),demFinal=freeBuilding(0);
+  check(demFinal.g.restore(afterDemolish)&&JSON.stringify(demFinal.g.snapshot())===afterRaw,'dynamic deletion, salvage and updated collision survive exact save round trip');
+  function rejectPlot(label,mutate){
+    const candidate=cloneSave(closedSave),before=JSON.stringify(closedCopy.g.snapshot());mutate(candidate);
+    check(!closedCopy.g.restore(candidate)&&JSON.stringify(closedCopy.g.snapshot())===before&&!closedCopy.valid(12.5,9.5),label);
+  }
+  rejectPlot('reject duplicate dynamic building ID',s=>s.plots[1].id=s.plots[0].id);
+  rejectPlot('reject duplicate occupied building coordinate',s=>{s.plots[1].x=s.plots[0].x;s.plots[1].y=s.plots[0].y;});
+  rejectPlot('reject unknown building kind',s=>s.plots[0].kind='magic');
+  rejectPlot('reject fractional tile coordinate',s=>s.plots[0].x+=.1);
+  rejectPlot('reject a building on the camp',s=>{s.plots[0].x=8.5;s.plots[0].y=8.5;});
+  rejectPlot('reject a reused dynamic ID counter',s=>s.nextPlotId=1);
+  rejectPlot('reject closed flag on non-door',s=>s.plots[0].closed=true);
+  rejectPlot('reject unrequested demolition progress',s=>s.plots[0].demolishProgress=1);
+  rejectPlot('reject demolition progress beyond duration',s=>{s.plots[0].demolish=true;s.plots[0].demolishProgress=99;});
+  rejectPlot('reject built resource ledger mismatch after deleting a plot',s=>s.plots.shift());
+  // A one-cell gateway cannot close if it would disconnect an accepted move.
+  const doorBarrier=Array.from({length:16},(_,y)=>'7,'+y).filter(v=>v!=='7,7');
+  const gateway=freeBuilding(4,{blocks:doorBarrier,starts:[{x:2.5,y:7.5},{x:6.5,y:6.5},{x:2.5,y:9.5}],camp:{x:2.5,y:8.5},sites:[]});
+  const gate= gateway.g.placeBuild('door',7,7);
+  check(gate.accepted&&until(gateway.g,()=>gateway.g.plots[0].status==='built',60),'build open door in single passable gateway');
+  const gateMove=gateway.g.moveResidents(id3,12.5,7.5,12)[0];
+  check(gateMove.accepted&&!gateway.g.setDoorClosed(gate.id,true)&&gateway.valid(7.5,7.5),'door closure rolls back if existing route would be disconnected');
+  check(walkUntil(gateway,()=>!gateway.g.pawns[2].job,30)&&gateway.g.setDoorClosed(gate.id,true)&&!gateway.valid(7.5,7.5),'door can close after accepted mover has passed the gateway');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -789,6 +860,35 @@ function runTests(html,log,artSource=''){
   check(!workLoad.workState().enabled&&JSON.stringify(workLoad.workState().residents.map(p=>p.priorities))===workRawProfiles,'full-game reload preserves work settings and global switch');
   clickWork(905,183);wu.step(0);clickWork(360,565);
   check(wu.workState().enabled&&!wu.getState().workTab&&wu.getState().colonyOpen,'matrix re-enable and resident menu navigation work');
+  // Integrated build palette input, zoom and persistence.
+  store.clear();const buildingUI=boot(),bu=buildingUI.game,bc=buildingUI.doc.getElementById('game');
+  const clickBuild=(x,y,button=0)=>bc.handlers.pointerdown({button,clientX:x,clientY:y,shiftKey:false});
+  bu.setSpeed(0);bu.input('c');bu.step(0);clickBuild(450,565);bu.step(0);
+  clickBuild(810,212);bu.step(0);
+  check(bu.getState().buildMode==='wall'&&!bu.getState().colonyOpen,'free-building button opens world placement palette');
+  clickBuild(589,112);bu.step(0);
+  check(bu.getState().buildMode==='floor','world palette selects floor tool');
+  const wp=bu.getState().player;
+  const candidateTiles=[];
+  for(let y=Math.floor(wp.y)-7;y<=Math.floor(wp.y)+7;y++)for(let x=Math.floor(wp.x)-7;x<=Math.floor(wp.x)+7;x++){
+    const p=bu.worldToScreen(x+.5,y+.5);
+    if(p.x>360&&p.x<1080&&p.y>195&&p.y<480&&bu.canPlaceBuild('floor',x,y).accepted)candidateTiles.push({x,y,p});
+  }
+  check(candidateTiles.length>2,'visible explored map has legal free construction tiles');
+  const ft=candidateTiles[0];clickBuild(ft.p.x,ft.p.y);bu.step(0);
+  const fp=bu.colonyState().plots.find(p=>p.kind==='floor'&&p.x===ft.x+.5&&p.y===ft.y+.5);
+  check(!!fp&&fp.status==='planned'&&bu.isWalkable(fp.x,fp.y),'map click creates a floor blueprint at chosen tile while paused');
+  const frameBefore=bu.getState().simTick;clickBuild(ft.p.x,ft.p.y);bu.step(0);
+  check(bu.colonyState().plots.filter(p=>p.x===fp.x&&p.y===fp.y&&p.status!=='empty').length===1&&bu.getState().simTick===frameBefore,'duplicate map clicks cannot overlap plans or advance paused time');
+  check(bu.save(),'full game saves arbitrary building position');
+  const freeRaw=store.get(saveKey),freeReload=boot().game;
+  check(freeReload.save()&&store.get(saveKey)===freeRaw&&freeReload.colonyState().plots.some(p=>p.id===fp.id),'arbitrary blueprint survives full game save and reload');
+  clickBuild(813,112);bu.step(0);clickBuild(ft.p.x,ft.p.y);bu.step(0);
+  check(bu.getState().buildMode==='remove'&&!bu.colonyState().plots.some(p=>p.id===fp.id),'world removal tool cancels chosen blueprint');
+  clickBuild(ft.p.x,ft.p.y,2);
+  check(bu.getState().buildMode===null&&bu.getState().player.pathLength===0,'right click exits build mode without issuing traveller movement');
+  bu.input('b');bu.input('escape');
+  check(bu.getState().buildMode===null,'B and Escape toggle and exit building mode');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
