@@ -236,7 +236,7 @@ function runTests(html,log,artSource=''){
   check(geometry.pathLength(1.5,5.5,smooth)<=geometry.pathLength(1.5,5.5,detour)+1e-8,'smoothed detour never lengthens the input corridor');
   let wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
   function readyWall(f){
-    const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:0,progress:10};fixtureMint(v,'wood',4,'plot','wall-1');
+    const v=f.g.snapshot();v.plots[0]={...v.plots[0],status:'planned',materials:0,progress:10};fixtureMint(v,'wood',4,'plot','wall-1');
     v.pawns.forEach((p,i)=>{fixtureProfile(p,i===1?'build':'off');});
     if(!f.g.restore(v))throw Error('wall fixture restore failed');
   }
@@ -575,8 +575,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v4'));legacy.version=3;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v3',legacyText);store.delete('grit-land-pixel-save-v4');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v3')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v5'));legacy.version=4;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v4',legacyText);store.delete('grit-land-pixel-save-v5');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v4')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -687,10 +687,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v4';
-  check(safe.getState().saveStatus.version===4&&safe.getState().saveStatus.colonyVersion===6&&safe.save(),'new root v4 and colony v6 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v5';
+  check(safe.getState().saveStatus.version===5&&safe.getState().saveStatus.colonyVersion===7&&safe.save(),'new root v5 and colony v7 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===4&&good.colony.version===6&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===5&&good.colony.version===7&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
