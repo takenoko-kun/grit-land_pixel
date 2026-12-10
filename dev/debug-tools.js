@@ -2,16 +2,13 @@
    It is deliberately separate from the game's Canvas HUD and saved data. */
 (function(global){
 'use strict';
-// Four intentionally different rendering approaches. No external image assets.
-// Integer rasterization: pixel coordinates, transparent background, stable foot anchor.
-// Third iteration: hand-authored indexed pixel stamps, not generated polygons or mesh.
-// Each character uses its own head, clothes and boots. "." denotes transparency.
-// Native art is intentionally compact, with restrained two-dot facial features.
+// Fourth iteration: retain the hand-authored heads; separate torso, line limbs and tiny extremities.
+// Integer rasterization, transparent background and stable foot anchor. No external image assets.
 const DESIGNS=Object.freeze([
- {id:'A',name:'絵本風ミニキャラ',tone:'苔緑・栗色・はちみつ',description:'丸い髪型、小さな目、短いマント。表情と輪郭をやわらかく。',silhouette:'約30px高 / 2.5〜3頭身 / 親しみやすさ重視',colors:['#3c5742','#7b9c61','#e9bc8a','#b27f50'],bodyHeight:30,halfWidth:12},
- {id:'B',name:'見下ろしミニチュア',tone:'青緑・黄土・革',description:'斜め上から見た帽子と肩を主役に。顔を描き込みすぎない。',silhouette:'約24px高 / 小さな箱庭の住民 / 視認性重視',colors:['#38565b','#80a6a0','#d2a45d','#e6c798'],bodyHeight:24,halfWidth:13},
- {id:'C',name:'王道16bit RPG',tone:'深い赤・亜麻・焦茶',description:'明快な髪型、丈の短い上着とブーツ。くっきりした色面と素直な横顔。',silhouette:'約35px高 / 3.5頭身 / メリハリ重視',colors:['#6f3e43','#bf6655','#decda1','#815844'],bodyHeight:35,halfWidth:12},
- {id:'D',name:'ほのぼのファンタジー',tone:'青紫・クリーム・金茶',description:'柔らかい頭巾、丸みのあるケープと裾。落ち着いた色で優しい雰囲気。',silhouette:'約32px高 / やや丸いシルエット / 温かみ重視',colors:['#50586d','#9394b5','#e2d7b8','#bf9861'],bodyHeight:32,halfWidth:13}
+ {id:'A',name:'絵本風・細い手足',tone:'苔緑・栗色・はちみつ',description:'丸い髪型と短いケープ。1pxの手足と小さな革靴。',silhouette:'約30px高 / 手足1px / 標準のバランス',colors:['#3c5742','#7b9c61','#e9bc8a','#b27f50'],bodyHeight:30,halfWidth:13,leg:8,arm:1,shin:1,shoulder:5},
+ {id:'B',name:'箱庭ミニチュア',tone:'青緑・黄土・革',description:'大きめの帽子、小さな胴体、短い棒状の手足。',silhouette:'約24px高 / 手足1px / 小型住民',colors:['#38565b','#80a6a0','#d2a45d','#e6c798'],bodyHeight:24,halfWidth:13,leg:6,arm:1,shin:1,shoulder:5},
+ {id:'C',name:'すらっとした旅人',tone:'深い赤・亜麻・焦茶',description:'少し長い手足と細い胴体。靴の先で方向と歩幅を表現。',silhouette:'約35px高 / 腕1px・脚2px / 長めの手足',colors:['#6f3e43','#bf6655','#decda1','#815844'],bodyHeight:35,halfWidth:13,leg:13,arm:1,shin:2,shoulder:5},
+ {id:'D',name:'ほのぼの・小さなケープ',tone:'青紫・クリーム・金茶',description:'頭巾と広がる短い服。裾から細い脚と丸い靴がのぞく。',silhouette:'約32px高 / 手足1px / 柔らかな輪郭',colors:['#50586d','#9394b5','#e2d7b8','#bf9861'],bodyHeight:32,halfWidth:14,leg:8,arm:1,shin:1,shoulder:5}
 ]);
 const designById=Object.fromEntries(DESIGNS.map(d=>[d.id,d]));
 const FW=48,FH=56,ANCHOR_X=24,ANCHOR_Y=54;
@@ -60,52 +57,32 @@ const heads={
  '.....oooooo..... ...oCCCCCCCo.... ..oCCCCCcccco... .oCCCCccccccco.. .oCCCccccccccco. oCCCcccccccccvvo oCCcccccccccvvvo oCccccccccccvvvo oCccccccccccvvvo oCcccccccccvvvvo .occccccccvvvvo. ..occccccvvvvo.. ...ovvvvvvvvo... .....oooooo.....')
  }
 };
+// Torso masks omit the former full-width sleeves and trousers. Only the clothes are filled.
 const bodies={
  A:{
- front:mask(
- '......oooooo...... ....oCCCCCCCco.... ...oCCCCcccccvo... ..oCCcccccCccvvo.. .oCCccLllcccvvvo. .oCccLLLllccvvoo. oCCcLLbBllccvvbo. oCcvLLbbllcvvvoo. oCcvLlbBllcvvvoo. .osvLLbbllcvvso. .oSvLLgbllcvvSo. ..oobbbbbboooo.. ...oPPpPPppo.... ...ooooooooo....'),
- right:mask(
- '......oooooo...... ....oCCCCCCco..... ...oCCCCccccvo.... ..oCCcccccccvo.... .oCCccccLllcvvo... .oCcccvLLLlcvoo... oCCccvLbBllcvoo... oCccvvLbbllcvbo... oCcvvvLbBllcvbo... .oCvvvLbbllcvso... .oCvvvLgbllcvSo... ..oovbbbbbbooo.... ...oPPppPppo...... ...ooooooooo......'),
- back:mask(
- '......oooooo...... ....oCCCCCCCco.... ...oCCCCcccccvo... ..oCCCcccccccvvo.. .oCCCccccccccvvo. .oCCcccccccccvvo. oCCcccccccccvvvo. oCccccccccccvvvo. oCcccvBbbcccvvvo. .osccvBbbcccvso. .oSccvbbbcccvSo. ..oocvvvvvvvoo.. ...oPPpPPppo.... ...ooooooooo....')
+ front:mask('...ooooo... ..oCCCCCco. .oCCcccccv. oCCcLllccvo oCcvLLlccvo .ocvLbBcvvo .ocvLbbcvvo .ocvLgbcvvo ..obbbbbo.. ..ovccvvo.. ...ooooo...'),
+ right:mask('...ooooo... ..oCCCCCco. .oCCccccvo. oCCccLlcvo. oCccvLLcvo. .ocvvLbBvo. .ocvvLbbvo. .ocvvLgbvo. ..obbbbbo.. ..ovccvo... ...oooo....'),
+ back:mask('...ooooo... ..oCCCCCco. .oCCcccccv. oCCccccccvo oCcccccccvo .occcBbcvvo .occcBbcvvo .occcbbcvvo ..ovvvvvo.. ..ovccvvo.. ...ooooo...')
  },
  B:{
- front:mask(
- '.....oooooooo..... ...oCCCCCCCCcco... ..oCCCCCccccccvo.. .oCCCCccccccccvvo. oCCCcccBbbccccvvo oCCcccBBbbccccvvo oCcccvBBgbcccvvvo oCcccvbbbbcccvvvo .oScvvBbbcccvvSo. .ossovbbbbvvvsoo. ..oooovvvvvooo... ....oPPPPppo..... ....oooooooo.....'),
- right:mask(
- '.....oooooooo..... ...oCCCCCCCCco.... ..oCCCCCcccccvo... .oCCCCcccccccvvo.. oCCCccccccBbbvvo. oCCcccccccBBbvvo. oCccccvvccBBgvvo. oCccccvvccbbbvvo. .oCcccvvccBbbvSo. .osccovvvvvvvsoo. ..oooovvvvvooo... ....oPPPPppo..... ....oooooooo.....'),
- back:mask(
- '.....oooooooo..... ...oCCCCCCCCcco... ..oCCCCCccccccvo.. .oCCCCccccccccvvo. oCCCcccBbbccccvvo oCCcccBBbbccccvvo oCccccBBbbcccvvvo oCccccbbbbcccvvvo .oScvcBbbcccvvSo. .osccobbbbvvvsoo. ..oooovvvvvooo... ....oPPPPppo..... ....oooooooo.....')
+ front:mask('..ooooooo.. .oCCCCCCco. oCCcccccvoo oCccBbbcvvo oCcvBBbcvvo oCcvBgbcvvo .ocvbbbcvo. ..ovvvvvo.. ...ooooo...'),
+ right:mask('..ooooooo.. .oCCCCCCco. oCCccccvvo. oCccccBbvvo oCcccvBBvvo oCcccvBgvvo .occcvbbvo. ..ovvvvvo.. ...ooooo...'),
+ back:mask('..ooooooo.. .oCCCCCCco. oCCcccccvoo oCccBbbcvvo oCccBBbcvvo oCccBbbcvvo .ocvbbbcvo. ..ovvvvvo.. ...ooooo...')
  },
  C:{
- front:mask(
- '......oooooo...... ....oCCCLLCCCo.... ...oCCCllLcccco... ..oCCcLllLcccvvo.. .oCCccLlllcccvvo. .oCccLLlllcccvvo. oCCcvLlllbBccvvvo oCcvvLlllbbccvvvo oCcvvLlllbbccvvvo oCcvvLlllbBccvvvo .osvvLllLgbccvso. .oSvvbbbbbbccvSo. ..oobbbgbbbvoo... ...ovvcccvvvo.... ...ovvcccvvvo.... ...ovvcccvvvo.... ....oooooooo.....'),
- right:mask(
- '......oooooo...... ....oCCCLLCCo..... ...oCCCllLccco.... ..oCCcLllLcccvo... .oCCccLlllcccvvo.. .oCccvLlllcccvvo.. oCCcvvLlllbBcvvo. oCcvvvLlllbbcvvo. oCcvvvLlllbbcvvo. oCcvvvLlllbBcvvo. .oCvvvLllLgbcvso. .oSvvvbbbbbbcvSo. ..oobbbgbbbvoo... ...ovvcccvvvo.... ...ovvcccvvvo.... ...ovvcccvvvo.... ....oooooooo.....'),
- back:mask(
- '......oooooo...... ....oCCCCCCCo..... ...oCCCCcccco..... ..oCCCccccccvo.... .oCCcccccccccvvo. .oCccccccccccvvo. oCCcccBbbcccvvvo. oCccccBbbcccvvvo. oCccccBbbcccvvvo. oCccccbbbcccvvvo. .oScccBbbcccvSo. .oscccbbbcccvso. ..oobbbbbbbvoo... ...ovvcccvvvo.... ...ovvcccvvvo.... ...ovvcccvvvo.... ....oooooooo.....')
+ front:mask('...ooooo... ..oCCLLCco. .oCCllLccvo oCccLllcvvo oCcvLllcvvo .ocvLlbBvvo .ocvLlbBvvo .ocvLlgBvvo ..obbbbbo.. ..ovccvvo.. ..ovccvvo.. ...ooooo...'),
+ right:mask('...ooooo... ..oCCLLCco. .oCCllLccvo oCCcvLlcvvo oCccvLlcvvo .ocvvLbBvvo .ocvvLbBvvo .ocvvLgBvvo ..obbbbbo.. ..ovccvo... ..ovccvo... ...oooo....'),
+ back:mask('...ooooo... ..oCCCCcco. .oCCcccccv. oCcccccccvo oCccBbbcvvo .occBbbcvvo .occBbbcvvo .occbbbcvvo ..obbbbbo.. ..ovccvvo.. ..ovccvvo.. ...ooooo...')
  },
  D:{
- front:mask(
- '......ooooooo...... ....oCCLLLCCCo..... ...oCCLLLllccco.... ..oCCLLLllccccvo... .oCCCLLLllcccvvvo. .oCCLLLLllcccvvvo. oCCcLLLllLccvvvvo oCccLLLllLccvvvvo oCcvLLLllLccvvvvo .osvLLLllLccvvso. .oSvLLLllLccvvSo. ..oobbbgbbbvooo.. ...oLLLllLllvo... ...oLLLllLllvo... ..oLLLllLLllvvo.. ..oLLLllLLllvvo.. .oLLLLllLLllvvvo. .oLLLllllLllvvvo. ..ooooooooooooo..'),
- right:mask(
- '......ooooooo...... ....oCCLLLCCo...... ...oCCLLLllcco..... ..oCCLLLllcccvo.... .oCCCLLLllccccvo.. .oCCLLLLllccccvo.. oCCcLLLllLcccvvo. oCccLLLllLcccvvo. oCcvLLLllLcccvvo. .oCvLLLllLccvvso. .oSvLLLllLccvvSo. ..oobbbgbbbvooo.. ...oLLLllLllvo... ...oLLLllLllvo... ..oLLLllLLllvvo.. ..oLLLllLLllvvo.. .oLLLLllLLllvvvo. .oLLLllllLllvvvo. ..ooooooooooooo..'),
- back:mask(
- '......ooooooo...... ....oCCCCCCCCo..... ...oCCCCcccccco.... ..oCCCccccccccvo... .oCCCccccccccvvvo. .oCCcccccccccvvvo. oCCcccccccccvvvvo oCccccBbbcccvvvvo oCccccBbbcccvvvvo .oScccBbbcccvvSo. .oscccbbbcccvvso. ..oocvvvvvvvooo.. ...ovvvccvvvvo... ...ovvvccvvvvo... ..ovvvcccvvvvvo.. ..ovvvcccvvvvvo.. .ovvvccccvvvvvvo. .ovvvccccvvvvvvo. ..ooooooooooooo..')
+ front:mask('....ooooo.... ...oCCLLCco.. ..oCCLLllcvo. .oCCLLLllccvo .oCcLLLllccvo ..ocLLLllcvo. ..obbbgbbvo.. ..oLLLllLvo.. .oLLLLllLLvo. .oLLLLllLLvvo oLLLLLllLLvvo oLLLllllLLvvo .ooooooooooo.'),
+ right:mask('....ooooo.... ...oCCLLCco.. ..oCCLLllcvo. .oCCLLLllccvo .oCcLLLllccvo ..ocLLLllcvo. ..obbbgbbvo.. ..oLLLllLvo.. .oLLLLllLLvo. .oLLLLllLLvo. oLLLLLllLLvvo oLLLllllLLvvo .ooooooooooo.'),
+ back:mask('....ooooo.... ...oCCCCcco.. ..oCCccccvvo. .oCCccccccvvo .oCcccccccvvo ..occBbbcvvo. ..ovvbbbvvo.. ..ovvccvvvo.. .ovvvccvvvvo. .ovvvccvvvvvo ovvvccccvvvvo ovvccccvvvvvo .ooooooooooo.')
  }
 };
-const boots={
- A:mask('oPPpo oPPpo oPppo opPpo obBbo oBBbo oKkko ooooo'),
- B:mask('oPppo oPppo obBbo oKkko ooooo'),
- C:mask('oPPpo oPPpo oPppo oPppo opPpo opPpo obBbo obBbo oKkko oKkko ooooo'),
- D:mask('oPpo obbo oKko oooo')
-};
-const sideBoots={
- A:mask('oPPpo oPPpo oPppo opPpo obBbo oBBbo oKKkko oooooo'),
- B:mask('oPppo oPppo obBbo oKKkko oooooo'),
- C:mask('oPPpo oPPpo oPppo oPppo opPpo opPpo obBbo obBbo oKKkko oKKkko oooooo'),
- D:mask('oPpo obbo oKKko ooooo')
-};
+const handTip=mask('.s. sSS .s.');
+const shoeFront=mask('oKo ooo');
+const shoeSide=mask('oKKo oooo');
 const cargoFront=mask('....ooooo.... ..oMMMMMMMo.. .oMNNNNNNMMo. oMMMMMMMMMMMo oMbMbMbMbMbMo oMMMMMMMMMMMo oMbMbMbMbMbMo .oMMMMMMMMMo. ..ooooooooo..');
 const cargoSide=mask('...ooooo..... .oMMMMMMo.... oMNNNNMMMo... oMMMMMMMbo... oMbMbMMMbo... oMMMMMMMbo... oMbMbMMMbo... .oMMMMMbo.... ..oooooo.....');
 const cargoBack=mask('..oooooo.. .oMNNMMMo. oMMMMMMMo oMbMbMbMo oMMMMMMMo .ooooooo.');
@@ -123,7 +100,7 @@ function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
  const t=toneOf(light),key=[id,face,pose,t.join(','),carrying?kind:''].join('|');
  let cache=cacheByDocument.get(doc);if(!cache){cache=new Map();cacheByDocument.set(doc,cache);}
  if(cache.has(key))return cache.get(key);
- const p={...palettes[id]};
+ const d=designById[id],p={...palettes[id],a:'#455044',q:'#303a34',u:'#605c50'};
  if(carrying){
   if(kind==='stone')Object.assign(p,{m:'#687778',M:'#a4b2a9',N:'#c9d1c4'});
   if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
@@ -137,24 +114,46 @@ function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
   const width=Math.max(...rows.map(r=>r.length));
   for(let i=0;i<rows.length;i++){const row=rows[i],left=x-Math.floor(width/2)+Math.floor((width-row.length)/2);for(let j=0;j<row.length;j++)if(row[j]!=='.')dot(left+j,y+i,shade?({P:'p',K:'k',B:'b'}[row[j]]||row[j]):row[j]);}
  }
- // The two contact poses alternate the planted foot. Top layers bob by one pixel.
- const shoe=side?sideBoots[id]:boots[id],stride=1,spread=id==='C'?4:3;
- const feet=[{x:-spread-step*stride,lift:step===1?2:0},{x:spread+step*stride,lift:step===-1?2:0}];
- if(side){feet[0].x=step?-step*4:-2;feet[1].x=step?step*4:2;}
- for(const [i,f] of feet.entries())stamp(shoe,f.x,-shoe.length-f.lift,side&&i===0);
- const body=bodies[id][view],head=heads[id][view],bodyBottom=-shoe.length+(id==='D'?2:id==='B'?2:3),bob=step?-1:0;
- const bodyY=bodyBottom-body.length+bob;
- // Hidden-in-front load is layered before body; frontal load is held between the hands.
- if(carrying&&back)stamp(cargoBack,6,bodyY+5);
- stamp(body,0,bodyY);
- const headY=bodyY-head.length+3;
- stamp(head,side?2:0,headY);
- if(carrying&&!back){
-  const x=side?6:0,y=bodyY+(id==='D'?7:5);
-  stamp(side?cargoSide:cargoFront,x,y);
-  stamp(mask('oss. oSSo .oo.'),x-5,y+4);
-  stamp(mask('.sso oSSo .oo.'),x+5,y+4);
+ // Integer line limbs. Endpoints are separate hand/foot stamps, never full sleeves or boots.
+ function stick(x0,y0,x1,y1,k,w=1){
+  x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let err=dx+dy;
+  for(;;){dot(x0,y0,k);if(w===2)dot(x0+1,y0,k);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
  }
+ const body=bodies[id][view],head=heads[id][view],bob=step?-1:0;
+ const bottom=-d.leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
+ const feet=side?
+  [{x:step?-step*4:-2,lift:step===1?2:0},{x:step?step*4:2,lift:step===-1?2:0}]:
+  [{x:-3-step,lift:step===1?2:0},{x:3+step,lift:step===-1?2:0}];
+ // Draw far leg first, then near leg. At least one shoe remains planted at the anchor.
+ for(const [i,f] of feet.entries()){
+  const sign=i===0?-1:1,hipX=side?(i===0?-1:1):sign*2,ankleY=-2-f.lift;
+  stick(hipX,bottom-1,f.x,ankleY,i===0?'q':'a',d.shin);
+  stamp(side?shoeSide:shoeFront,f.x+(side?1:0),-2-f.lift,i===0);
+ }
+ const armY=bodyY+4,reachY=bottom-1,spread=id==='D'?9:8;
+ const arms=[{x:-spread+(side?step*2:0),y:reachY+(step===1?-2:0)},{x:spread+(side?-step*2:0),y:reachY+(step===-1?-2:0)}];
+ if(side){arms[0].x=-4-step*4;arms[1].x=5+step*4;arms[0].y=reachY+(step===1?-2:0);arms[1].y=reachY+(step===-1?-2:0);}
+ const loadX=side?7:0,loadY=bodyY+4;
+ if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
+ const arm=(i,tip=true)=>{
+  const sign=i===0?-1:1,f=arms[i],sx=side?(i===0?-2:3):sign*d.shoulder;
+  const elbowX=Math.round((sx+f.x)/2)+(side?0:sign),elbowY=Math.round((armY+f.y)/2);
+  stick(sx,armY,elbowX,elbowY,i===0?'q':'a',d.arm);
+  stick(elbowX,elbowY,f.x,f.y,i===0?'q':'a',d.arm);
+  if(tip)stamp(handTip,f.x,f.y-1,i===0);
+ };
+ // Far arm underneath clothing. Front and back both keep their arm tips visible.
+ arm(0,!carrying);
+ if(carrying&&back)stamp(cargoBack,loadX+4,loadY);
+ stamp(body,0,bodyY);
+ if(!carrying)arm(1);
+ else{
+  arm(1,false);
+  if(!back){stamp(side?cargoSide:cargoFront,loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
+  else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
+ }
+ stamp(head,side?2:0,headY);
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(id==='B')dot(side?3:0,headY+6,'g');
@@ -232,9 +231,9 @@ function createWorkspace(game,doc,win){
     return '<canvas width="'+FW+'" height="'+FH+'" data-sprite="'+d.id+'" data-pose="'+pose+'" '+(large?'data-large ':'')+(anim?'data-anim ':'')+'aria-label="'+esc(d.name)+' '+esc(pose)+'"></canvas>';
   }
   function characterHTML(){
-    return top('キャラクター','前の4案を撤回し、手でドットを指定して描き直した第3版。小さな人物の見た目を比較できます。能力・役割・セーブは変更しません。')+
+    return top('キャラクター','デフォルメは維持し、手足を細い棒と小さな先端だけで描く第4版。能力・役割・セーブは変更しません。')+
     '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+[['front','正面'],['right','右向き'],['left','左向き'],['back','背面']].map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>拡大プレビュー <select data-preview-pose>'+[['idle','待機'],['walk','歩行アニメーション'],['carry','運搬']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の外見に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
-    '<section class="dev-section"><h2>キャラクター新案 A–D（第3版）</h2><p class="dev-muted">48×56 pxの透明セル内に手描きドットを配置。実サイズは案ごとに異なります。4方向・6ポーズ・資源別運搬。</p><div class="dev-character-grid">'+DESIGNS.map(d=>
+    '<section class="dev-section"><h2>棒状の手足・比較 A–D（第4版）</h2><p class="dev-muted">頭と服は手描きドット、腕と脚は1〜2pxの線、手と靴は小さな先端ドット。4方向・6ポーズ・資源別運搬。</p><div class="dev-character-grid">'+DESIGNS.map(d=>
       '<article class="dev-card"><div class="dev-char-row"><div class="dev-sprite-field"><figure>'+frameCanvas(d,'idle',true,true)+'<figcaption>4×</figcaption></figure><figure>'+frameCanvas(d,'idle',false,true)+'<figcaption>1×</figcaption></figure></div><div><h3><span class="dev-chip">案 '+d.id+'</span>'+esc(d.name)+'</h3><p>'+esc(d.description)+'</p><p>'+esc(d.silhouette)+'</p><p>'+d.colors.map(c=>'<span class="dev-swatch" style="background:'+c+'"></span>').join('')+esc(d.tone)+'</p></div></div><div class="dev-frames">'+[['idle','待機'],['walk-a','歩行1'],['walk-b','歩行2'],['carry','運搬']].map(([p,n])=>'<figure>'+frameCanvas(d,p)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この案をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
   }
