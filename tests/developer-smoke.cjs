@@ -111,7 +111,7 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   const paused=g.getState().simTick;const camera=JSON.stringify(g.getState().camera);
   a.events.keydown({key:'w',repeat:false,preventDefault(){}});a.advance(100);
   check(g.getState().simTick===paused&&JSON.stringify(g.getState().camera)===camera,'game hotkeys are inactive on debug tabs');
-  check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save-v3')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save-v3')).developerLooks,'experimental appearance not stored in save');
+  check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save-v4')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save-v4')).developerLooks,'experimental appearance not stored in save');
   click(root.querySelector('#dev-tab-characters'));
   click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='reset-all'));
   check(Object.keys(g.developerInfo().appearance).length===0,'reset all restores original character graphics');

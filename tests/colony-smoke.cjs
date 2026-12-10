@@ -12,6 +12,10 @@ function runTests(html, log){
   const route=(x,y,tx,ty)=>[{x:Math.floor(tx),y:Math.floor(ty)}], sim=()=>core(fixture,route,()=>true);
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
+  function fixtureProfile(p,role){
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0};
+    if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
+  }
   function fixtureStock(s,kind,n){
     const rows=s.inventory.stacks.filter(v=>v.place==='stock'&&v.kind===kind);
     s.inventory.created[kind]+=n-s.stock[kind];s.stock[kind]=n;
@@ -38,9 +42,9 @@ function runTests(html, log){
   const expected=before.stock.wood+before.pawns[0].cargo.amount;
   check(until(restored,()=>restored.stock.wood===expected,20),'saved cargo delivered once');
   restored.pawns.forEach(p=>restored.setPriority(p.id,'off'));run(restored,8);check(restored.stock.wood===expected,'no duplicate delivery');
-  s=sim();const hungry=s.snapshot();fixtureStock(hungry,'food',1);hungry.pawns.forEach(p=>{p.food=25;p.priority='off';});s.restore(hungry);run(s,1);
+  s=sim();const hungry=s.snapshot();fixtureStock(hungry,'food',1);hungry.pawns.forEach(p=>{p.food=25;fixtureProfile(p,'off');});s.restore(hungry);run(s,1);
   check(s.state().mealsReserved===1&&s.stock.food===1,'reserve last meal without consuming');run(s,3);check(s.stock.food===0&&s.pawns.filter(p=>p.food>35).length===1,'consume last meal once');
-  s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;p.priority='off';});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
+  s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;fixtureProfile(p,'off');});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
   s=core({...fixture,starts:[{x:-5.5,y:.5},{x:-5.5,y:1.5},{x:-5.5,y:2.5}]},()=>[],()=>true);run(s,2);check(s.state().reservations.length===0&&s.stock.wood===0,'unreachable job reserves nothing, including adjacent work tiles');
   // Clock, drinking and material conservation (M2 subset).
   const fixture2={...fixture,plots:[{id:'wall-1',kind:'wall',x:4.5,y:2.5},{id:'bed-1',kind:'bed',x:6.5,y:2.5}]};
@@ -49,7 +53,7 @@ function runTests(html, log){
     let allow=true;
     const c=core(fixture2,route,(x,y)=>!walls.has(key(x,y)),()=>{},
       {setWall:(p,on)=>on?walls.add(key(p.x,p.y)):walls.delete(key(p.x,p.y)),canBlock:()=>allow});
-    const snap=c.snapshot();fixtureStock(snap,'wood',wood);snap.pawns.forEach((p,i)=>p.priority=i<workers?'build':'off');
+    const snap=c.snapshot();fixtureStock(snap,'wood',wood);snap.pawns.forEach((p,i)=>fixtureProfile(p,i<workers?'build':'off'));
     if(!c.restore(snap))throw Error('fixture restore failed');
     return {c,walls,allow:v=>{allow=v;}};
   }
@@ -88,10 +92,10 @@ function runTests(html, log){
   const builtSave=c.snapshot(),builtCopy=construction();check(builtCopy.c.restore(builtSave)&&builtCopy.walls.has('4,2')&&builtCopy.c.plots[0].status==='built','wall collision restored on load');
   const malformed=c.snapshot();malformed.stock.wood=-1;const old=JSON.stringify(c.snapshot());check(!c.restore(malformed)&&JSON.stringify(c.snapshot())===old,'invalid stock save rejected without changing colony');
   a2=construction(6);c=a2.c;c.planBuild('bed-1');check(until(c,()=>c.plots[1].status==='built')&&totalWood(c)===6,'bed requires six wood, including split deliveries');
-  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
+  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;fixtureProfile(p,'off');p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
   run(c,.2);check(c.pawns.filter(p=>p.job?.siteId==='bed-1').length===1&&c.pawns.filter(p=>p.job?.type==='rest').length===3,'one resident reserves bed; others rest on ground');
   check(until(c,()=>c.pawns.every(p=>p.rest>=90),20),'all residents recover rest');
-  a2=construction();c=a2.c;const thirsty=c.snapshot();fixtureStock(thirsty,'water',1);thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
+  a2=construction();c=a2.c;const thirsty=c.snapshot();fixtureStock(thirsty,'water',1);thirsty.pawns.forEach(p=>{p.thirst=20;fixtureProfile(p,'off');});
   check(c.restore(thirsty),'restore thirsty residents');run(c,1);
   check(c.state().drinksReserved===1&&c.stock.water===1,'reserve last drink exactly once');
   const drinking=c.snapshot(),drinkCopy=construction().c;check(drinkCopy.restore(drinking)&&drinkCopy.state().drinksReserved===1,'drink reservation reconstituted on reload');
@@ -233,7 +237,7 @@ function runTests(html, log){
   let wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
   function readyWall(f){
     const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:0,progress:10};fixtureMint(v,'wood',4,'plot','wall-1');
-    v.pawns.forEach((p,i)=>{p.priority=i===1?'build':'off';});
+    v.pawns.forEach((p,i)=>{fixtureProfile(p,i===1?'build':'off');});
     if(!f.g.restore(v))throw Error('wall fixture restore failed');
   }
   readyWall(wallFixture);
@@ -303,7 +307,7 @@ function runTests(html, log){
   rejectColony('reject extra stock resource',v=>v.stock.unknown=1);
   rejectColony('reject NaN need without mutation',v=>v.pawns[0].food=NaN);
   rejectColony('reject out-of-range thirst',v=>v.pawns[0].thirst=101);
-  rejectColony('reject invalid priority',v=>v.pawns[0].priority='magic');
+  rejectColony('reject invalid priority',v=>v.pawns[0].priorities.build='magic');
   rejectColony('reject invalid animation direction',v=>v.pawns[0].dir=8);
   rejectColony('reject invalid job retry',v=>v.pawns[0].retry=-1);
   rejectColony('reject nonexistent plot ID',v=>v.plots[0].id='bad-wall');
@@ -447,6 +451,99 @@ function runTests(html, log){
   const builtLedger=smallLots.c.snapshot(),builtText=JSON.stringify(builtLedger);
   const badConsumed=cloneSave(builtLedger);badConsumed.inventory.created.wood++;badConsumed.inventory.consumed.wood++;
   check(!smallLots.c.restore(badConsumed)&&JSON.stringify(smallLots.c.snapshot())===builtText,'reject fabricated construction consumption even when ledger sums balance');
+  // SYS-211: numeric work profiles, stable tie-breaks and interruption rules.
+  const workLayout={camp:{x:8.5,y:8.5},starts:[{x:4.5,y:4.5},{x:5.5,y:4.5},{x:6.5,y:4.5}],
+    sites:[{id:'wood-1',kind:'wood',x:4.5,y:6.5},{id:'stone-1',kind:'stone',x:6.5,y:6.5},{id:'water-1',kind:'water',x:4.5,y:7.5}],
+    plots:[{id:'wall-1',kind:'wall',x:10.5,y:8.5}]};
+  function workFixture(withWood=true,withPile=true,blocked=[]){
+    const f=gridSim({...workLayout,blocks:blocked}),s=f.g.snapshot();
+    if(withWood)fixtureStock(s,'wood',4);
+    if(withPile)fixtureMint(s,'stone',4,'ground',null,{x:5.5,y:5.5});
+    if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
+    return f;
+  }
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water','work matrix defines one stable column order');
+  setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
+  check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
+  const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
+  const qtyBefore=JSON.stringify(wg.state().inventory.quantityReservations);
+  check(wg.setWorkPriority(id1,'build',1)&&wg.setWorkPriority(id1,'haul',4)&&worker.job.jobId===haulJob&&JSON.stringify(wg.state().inventory.quantityReservations)===qtyBefore,'numeric edits including a newly superior task preserve current job and reservation');
+  check(wg.setWorkPriority(id1,'wood',0)&&worker.job.jobId===haulJob,'turning an unrelated category OFF does not interrupt current work');
+  check(wg.setWorkPriority(id1,'haul',0)&&!worker.job&&!wg.state().inventory.quantityReservations.length&&wg.groundStacks().some(s=>s.id===haulStack&&s.amount===4),'OFF of active category releases uncollected quantity immediately');
+  wg.update(1/60);
+  check(worker.job?.type==='buildFetch'&&worker.job.jobId!==haulJob,'next selection uses updated priorities and new job ID');
+
+  wf=workFixture();wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:2,haul:2,wood:2});wg.update(1/60);
+  check(worker.job?.type==='buildFetch','equal numeric priorities choose construction before hauling and gathering');
+  const buildJob=worker.job.jobId;
+  check(wg.setWorkPriority(id1,'build',4)&&worker.job.jobId===buildJob,'lowering active construction priority does not discard it');
+  check(until(wg,()=>worker.job?.type==='buildDeliver',20),'construction carries material while lower-ranked');
+  const savedBuildCargo=worker.cargo,buildDrop={x:Math.floor(worker.x)+.5,y:Math.floor(worker.y)+.5};
+  check(wg.setWorkPriority(id1,'build',0)&&!worker.cargo&&wg.groundStacks().some(s=>s.id===savedBuildCargo.stackId&&s.amount===savedBuildCargo.amount&&s.x===buildDrop.x&&s.y===buildDrop.y)&&!wg.state().reservations.some(r=>r.siteId==='wall-1')&&ledgerOK(wg),'turning construction OFF drops carried material and frees its exclusive site');
+  check(wg.plots[0].status==='planned'&&wg.plots[0].materials===0,'turning work OFF does not cancel the blueprint');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:1,haul:2,stone:3});wg.update(1/60);
+  check(worker.job?.type==='haulPickup','unavailable highest-priority construction falls through to executable hauling');
+  wf=workFixture(false,false);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{build:1,haul:2,wood:4,stone:3});wg.update(1/60);
+  check(worker.job?.type==='gather'&&worker.job.siteId==='stone-1','priority 3 stone gathering outranks priority 4 wood gathering');
+  wf=workFixture(false,false);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{wood:2,stone:2});wg.update(1/60);
+  check(worker.job?.siteId==='wood-1','equal gathering priorities follow left-to-right column order');
+  const noChange=JSON.stringify(wg.snapshot());
+  check(!wg.setWorkPriority(id1,'wood',5)&&!wg.setWorkPriority(id1,'wood',-1)&&!wg.setWorkPriority(id1,'wood',1.2)&&!wg.setWorkPriority(id1,'unknown',1)&&!wg.setWorkPriority('unknown','wood',1)&&!wg.setWorkEnabled('false')&&JSON.stringify(wg.snapshot())===noChange,'invalid work commands never change live state');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{haul:2});
+  check(until(wg,()=>worker.job?.type==='deliver',20),'hauling fixture reaches carrying stage');
+  const carryWork=worker.cargo,activeProfile=JSON.stringify(worker.priorities),oldJobId=worker.job.jobId;
+  check(wg.setWorkEnabled(false)&&!worker.cargo&&wg.groundStacks().some(s=>s.id===carryWork.stackId)&&!wg.workState().enabled&&JSON.stringify(worker.priorities)===activeProfile&&ledgerOK(wg),'global work OFF immediately drops cargo but preserves per-resident profile');
+  run(wg,5);
+  check(!wg.pawns.some(p=>p.job&&['gather','haulPickup','deliver','buildFetch','buildDeliver','construct'].includes(p.job.type))&&wg.stock.stone===0,'global OFF prevents all normal work without time pause');
+  const offSave=wg.snapshot(),offCopy=workFixture(false,true);
+  check(offCopy.g.restore(offSave)&&JSON.stringify(offCopy.g.snapshot())===JSON.stringify(offSave)&&!offCopy.g.workState().enabled,'save restores global OFF and numeric settings exactly');
+  check(wg.setWorkEnabled(true)&&until(wg,()=>worker.job?.type==='haulPickup',10)&&worker.job.jobId!==oldJobId,'global ON selects a new job rather than restoring canceled transport');
+  check(until(wg,()=>wg.stock.stone===4,20)&&ledgerOK(wg),'resumed logistics recovers the same dropped resources');
+  const workCopy=wg.workState();workCopy.residents[0].priorities.haul=99;workCopy.columns[0].id='bad';
+  check(wg.workState().residents[0].priorities.haul===2&&wg.workState().columns[0].id==='build','work API returns detached settings and column copies');
+
+  wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
+  ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1};p.retry=0;});
+  check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
+  wg.update(1/60);
+  check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
+  const needJobs=wg.pawns.map(p=>p.job.jobId);
+  wg.setWorkEnabled(true);wg.setWorkEnabled(false);
+  check(wg.pawns.every((p,i)=>p.job.jobId===needJobs[i]),'global toggle does not interrupt life-maintenance actions');
+  check(until(wg,()=>wg.pawns[0].food>35&&wg.pawns[1].thirst>35&&wg.pawns[2].rest>=90,30)&&ledgerOK(wg),'life maintenance completes while normal work remains disabled');
+  wf=workFixture(false,false);wg=wf.g;ws=wg.snapshot();fixtureStock(ws,'water',0);
+  ws.pawns[0].thirst=20;ws.pawns[0].retry=0;check(wg.restore(ws),'prepare depleted water and unassigned residents');
+  run(wg,2);check(!wg.pawns[0].job&&wg.sites.find(s=>s.kind==='water').amount===24,'water gathering OFF is respected even when water stock is empty');
+  wg.setWorkPriority(id1,'water',1);wg.update(1/60);
+  check(wg.pawns[0].job?.type==='gather'&&wg.pawns[0].job.siteId==='water-1','water gathering becomes available when assigned');
+  const workManual=wg.moveResidents(id1,3.5,3.5,42);check(workManual[0].accepted,'manual order replaces automatic work');
+  const manualId=wg.pawns[0].job.jobId;wg.setWorkEnabled(false);wg.setWorkPriority(id1,'water',0);
+  check(wg.pawns[0].job?.type==='move'&&wg.pawns[0].job.jobId===manualId,'normal work settings do not cancel a manual move');
+  check(walkUntil(wf,()=>!wg.pawns[0].job,15),'manual move completes even with normal work disabled');
+
+  wf=workFixture(false,true);wg=wf.g;worker=wg.pawns[0];setProfile(wg,id1,{haul:1});wg.update(1/60);
+  const cancelled=worker.job.jobId;
+  check(wg.cancelResidentAction(id1)&&!worker.job&&worker.retry===3&&!wg.state().inventory.quantityReservations.length,'explicit work cancellation releases claims and starts three-second retry grace');
+  run(wg,2);check(!worker.job,'explicit cancellation grace prevents immediate re-selection');
+  run(wg,1.1);check(worker.job?.type==='haulPickup'&&worker.job.jobId!==cancelled,'new automatic job can be selected after grace expires');
+  const activeSave=wg.snapshot(),activeRaw=JSON.stringify(activeSave);
+  function rejectWork(label,change){const invalid=cloneSave(activeSave);change(invalid);check(!wg.restore(invalid)&&JSON.stringify(wg.snapshot())===activeRaw,label);}
+  rejectWork('reject unknown work category in saved profile',v=>v.pawns[0].priorities.magic=1);
+  rejectWork('reject missing work category',v=>delete v.pawns[0].priorities.water);
+  rejectWork('reject saved priority outside 0–4',v=>v.pawns[0].priorities.haul=5);
+  rejectWork('reject fractional saved priority',v=>v.pawns[0].priorities.haul=1.5);
+  rejectWork('reject disabled category with an active normal job',v=>v.pawns[0].priorities.haul=0);
+  rejectWork('reject globally disabled state containing an active normal job',v=>v.workEnabled=false);
+  rejectWork('reject non-boolean global work flag',v=>v.workEnabled=1);
+  const workRestored=workFixture(false,true);
+  check(workRestored.g.restore(activeSave)&&JSON.stringify(workRestored.g.snapshot())===activeRaw,'active work profile and quantity reservation restore exactly');
+  for(let i=0;i<600;i++){wg.update(1/60);workRestored.g.update(1/60);}
+  check(JSON.stringify(wg.snapshot())===JSON.stringify(workRestored.g.snapshot()),'saved work selection continues deterministically with stable ordering');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -470,12 +567,14 @@ function runTests(html, log){
   const key=k=>a.events.keydown({key:k,repeat:false,preventDefault(){}});
   key('c');check(g.getState().colonyOpen,'C opens settlement management');g.step(1);
   a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:800,clientY:270,shiftKey:false});
-  check(g.colonyState().pawns[0].priority==='stone','work priority UI click');
+  check(g.getState().workTab,'resident work settings button opens priority matrix');g.step(0);
+  a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:735,clientY:325,shiftKey:false});
+  check(g.workState().residents[0].priorities.stone===1,'work priority UI click enables stone gathering');
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
-  const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.colonyState().pawns[0].priority==='stone','reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v3'));legacy.version=2;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v2',legacyText);store.delete('grit-land-pixel-save-v3');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v2')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v4'));legacy.version=3;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v3',legacyText);store.delete('grit-land-pixel-save-v4');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v3')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -586,10 +685,10 @@ function runTests(html, log){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v3';
-  check(safe.getState().saveStatus.version===3&&safe.getState().saveStatus.colonyVersion===5&&safe.save(),'new root v3 and colony v5 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v4';
+  check(safe.getState().saveStatus.version===4&&safe.getState().saveStatus.colonyVersion===6&&safe.save(),'new root v4 and colony v6 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===3&&good.colony.version===5&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===4&&good.colony.version===6&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -657,7 +756,7 @@ function runTests(html, log){
   // Integrated game UI: location breakdown uses the same ledger as simulation.
   store.clear();const logisticsUI=boot(),lg=logisticsUI.game,lc=logisticsUI.doc.getElementById('game');
   lg.setSpeed(0);lg.input('c');lg.step(0);
-  lc.handlers.pointerdown({button:0,clientX:635,clientY:565,shiftKey:false});
+  lc.handlers.pointerdown({button:0,clientX:565,clientY:565,shiftKey:false});
   check(lg.getState().stockTab&&lg.getState().colonyOpen&&!lg.getState().buildTab,'inventory summary is reachable from colony menu');
   lg.step(0);lc.handlers.pointerdown({button:0,clientX:450,clientY:565,shiftKey:false});
   check(!lg.getState().stockTab&&lg.getState().colonyOpen,'inventory view returns to resident management');
@@ -669,6 +768,25 @@ function runTests(html, log){
   check(lg.save(),'live logistics state passes full game save validation');
   const logisticsRaw=store.get(saveKey),logisticsReload=boot().game;
   check(logisticsReload.save()&&store.get(saveKey)===logisticsRaw,'live logistics save resumes exact stack IDs, owners and reservations');
+  // Actual game input, work matrix and pause-independent settings.
+  store.clear();const workUI=boot(),wu=workUI.game,wcanvas=workUI.doc.getElementById('game');
+  const clickWork=(x,y)=>wcanvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  wu.setSpeed(0);wu.input('c');wu.step(0);clickWork(705,565);wu.step(0);
+  check(wu.getState().workTab&&wu.getState().colonyOpen&&!wu.getState().stockTab&&!wu.getState().buildTab,'work matrix accessible from colony menu');
+  const workTicks=wu.getState().simTick,firstSetting=wu.workState().residents[0].priorities.build;
+  for(let i=1;i<=5;i++){
+    clickWork(438,327);wu.step(0);
+    if(wu.workState().residents[0].priorities.build!==(firstSetting+i)%5)throw Error('UI cycle order');
+  }
+  check(wu.workState().residents[0].priorities.build===firstSetting&&wu.getState().simTick===workTicks,'matrix cell cycles OFF/1/2/3/4 while paused without advancing time');
+  clickWork(905,183);wu.step(0);
+  check(!wu.workState().enabled&&wu.getState().simSpeed===0,'global work toggle is independent of game pause');
+  const workRawProfiles=JSON.stringify(wu.workState().residents.map(p=>p.priorities));
+  check(wu.save(),'save disabled work matrix state');
+  const workLoad=boot().game;
+  check(!workLoad.workState().enabled&&JSON.stringify(workLoad.workState().residents.map(p=>p.priorities))===workRawProfiles,'full-game reload preserves work settings and global switch');
+  clickWork(905,183);wu.step(0);clickWork(360,565);
+  check(wu.workState().enabled&&!wu.getState().workTab&&wu.getState().colonyOpen,'matrix re-enable and resident menu navigation work');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
