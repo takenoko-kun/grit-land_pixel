@@ -1351,7 +1351,7 @@ function drawBuildOverlay(){
   drawPixelButton(740,550,155,37,'集落を閉じる',C.gold1);
 }
 
-function goTo(x,y){if(![x,y].every(Number.isFinite)){notify('無効な移動先です');return false;}if(Math.floor(x)===Math.floor(player.x)&&Math.floor(y)===Math.floor(player.y)){player.path=[];cam.follow=true;return true;}const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
+function goTo(x,y){if(![x,y].every(Number.isFinite)){notify('無効な移動先です');return false;}if(Math.floor(x)===Math.floor(player.x)&&Math.floor(y)===Math.floor(player.y)){player.path=[];player.walking=false;cam.follow=true;return true;}const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
 function reveal(){const cx=Math.floor(player.x),cy=Math.floor(player.y),r=10;let changed=false;for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=idx(x,y);if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r&&!explored[i]){explored[i]=1;exploredCount++;changed=true;}}if(changed)mapDirty=true;
   for(const l of landmarks){if(!discovered.has(l.id)&&dist(player.x,player.y,l.x,l.y)<l.radius){discovered.add(l.id);notify(`発見：${l.name}`);playChime(660,0.14);}}
   for(const p of pickups){if(!p.taken&&dist(player.x,player.y,p.x,p.y)<.8){p.taken=true;const def=itemDefs[p.type];collection[def.id]++;notify(`${def.name}を手に入れた`);playChime(880+80*p.type,.22);}}
@@ -1606,7 +1606,7 @@ function drawUI(){
   drawPixelButton(371,657,125,36,timeMode==='auto'?'時間 自動':'時間 '+timeLabel(),C.gold0,false);
   drawPixelButton(502,657,115,36,'天候 '+weather,C.water2,false);
   drawPixelButton(623,657,90,36,'音 '+(muted?'OFF':'ON'),C.gold0,false);
-  drawPixelButton(719,657,78,36,'保存',C.gold0,false);
+  drawPixelButton(719,657,78,36,autoSaveSuspended?'保存 !':'保存',C.gold0,false);hitTargets[hitTargets.length-1].action='保存';
   drawPixelButton(803,657,93,36,'視点 [F]',C.gold0,cam.follow);
   drawPixelButton(902,657,87,36,'格子 [G]',C.gold0,showGrid);
   pixelText('右クリック：移動 / WASD：視点',1004,658,12,'#d0dacc','left',245);
@@ -1685,7 +1685,7 @@ function prepareGameSave(d,exploredBytes=null){
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
-    selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;cancelMouseSelection();
+    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
   }};
 }
