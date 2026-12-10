@@ -68,7 +68,7 @@ function runTests(html, log){
   const builtSave=c.snapshot(),builtCopy=construction();check(builtCopy.c.restore(builtSave)&&builtCopy.walls.has('4,2')&&builtCopy.c.plots[0].status==='built','wall collision restored on load');
   const malformed=c.snapshot();malformed.stock.wood=-1;const old=JSON.stringify(c.snapshot());check(!c.restore(malformed)&&JSON.stringify(c.snapshot())===old,'invalid stock save rejected without changing colony');
   a2=construction(6);c=a2.c;c.planBuild('bed-1');check(until(c,()=>c.plots[1].status==='built')&&totalWood(c)===6,'bed requires six wood, including split deliveries');
-  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];});check(c.restore(sleepy),'restore tired residents');
+  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
   run(c,.2);check(c.pawns.filter(p=>p.job?.siteId==='bed-1').length===1&&c.pawns.filter(p=>p.job?.type==='rest').length===3,'one resident reserves bed; others rest on ground');
   check(until(c,()=>c.pawns.every(p=>p.rest>=90),20),'all residents recover rest');
   a2=construction();c=a2.c;const thirsty=c.snapshot();thirsty.stock.water=1;thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
@@ -99,7 +99,7 @@ function runTests(html, log){
     }
     const layout={camp:options.camp||{x:8.5,y:8.5},starts:options.starts||[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}],sites:options.sites||[],plots:options.plots||[]};
     const routed=options.continuous?(sx,sy,tx,ty)=>geometry.shortenPath(sx,sy,route(sx,sy,tx,ty),valid):route;
-    const g=core(layout,routed,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y)),...(options.continuous?{segmentClear:(sx,sy,ex,ey)=>geometry.segmentClear(sx,sy,ex,ey,valid)}:{}),...(options.otherMovers?{otherMovers:options.otherMovers}:{}),...(options.moveFailed?{moveFailed:options.moveFailed}:{})});
+    const g=core(layout,routed,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y)),...(options.continuous?{segmentClear:(sx,sy,ex,ey)=>geometry.segmentClear(sx,sy,ex,ey,valid),segmentCheck:geometry.segmentClear}:{}),...(options.otherMovers?{otherMovers:options.otherMovers}:{}),...(options.moveFailed?{moveFailed:options.moveFailed}:{})});
     g.pawns.forEach(p=>g.setPriority(p.id,'off'));
     return {g,solid,valid,layout};
   }
@@ -185,7 +185,7 @@ function runTests(html, log){
   check(z.g.state().mealsReserved===3&&stopInvariant(z.g,z.valid)&&new Set(z.g.pawns.map(p=>cellKey(p.job.target))).size===3,'three simultaneous camp jobs reserve separate legal work stops');
   check(walkUntil(z,()=>z.g.stock.food===0,15)&&z.g.pawns.every(p=>p.food>35),'three legal food jobs consume three meals exactly once');
   const legacyStops=z.g.snapshot();legacyStops.version=2;legacyStops.pawns.forEach(p=>{p.job=null;p.path=[];p.x=8.5;p.y=8.5;delete p.occupiedStop;delete p.reservedStop;delete p.waitingStop;});
-  const legacyGrid=gridSim();check(legacyGrid.g.restore(legacyStops)&&legacyGrid.g.state().stopOccupancy.length===3&&stopInvariant(legacyGrid.g,legacyGrid.valid),'legacy overlapping idle residents are assigned distinct legal stops during restore');
+  const legacyGrid=gridSim();const unchangedLegacy=JSON.stringify(legacyGrid.g.snapshot());check(!legacyGrid.g.restore(legacyStops)&&JSON.stringify(legacyGrid.g.snapshot())===unchangedLegacy,'legacy snapshot is rejected without changing current colony');
   z=gridSim();z.g.moveResidents(id1,8.5,8.5);z.g.update(1/60);const canceledOld=cellKey(z.g.pawns[0].reservedStop);
   check(z.g.moveResidents(id1,12.5,12.5)[0].accepted&&!z.g.state().stopReservations.some(v=>cellKey(v)===canceledOld),'destination change releases obsolete reservation atomically');
 
@@ -261,10 +261,73 @@ function runTests(html, log){
   for(let y=0;y<5;y++)delayedFixture.solid.add('4,'+y);
   delayedFixture.g.update(1/60);
   check(delayed.state().length===1&&delayed.state()[0].orderId===10&&delayed.state()[0].failures[0].id===id1&&delayed.state()[0].failures[0].reason==='UNREACHABLE'&&!delayedFixture.g.pawns[0].job,'in-transit failure retains original order ID and does not restart command');
+  // SYS-112: candidate validation never modifies the live colony, even if a
+  // late failure occurs after examining the hypothetical building state.
+  const cloneSave=x=>JSON.parse(JSON.stringify(x));
+  const transactionFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
+  const atomicColony=transactionFixture.g;
+  const beforeWall=atomicColony.snapshot();
+  readyWall(transactionFixture);atomicColony.update(1/60);
+  check(atomicColony.plots[0].status==='built'&&transactionFixture.solid.has('7,7'),'strict save fixture contains a completed wall');
+  const atomicBase=atomicColony.snapshot(),atomicText=JSON.stringify(atomicBase),wallText=JSON.stringify([...transactionFixture.solid]);
+  function rejectColony(label,mutate,source=atomicBase){
+    const bad=cloneSave(source);mutate(bad);
+    check(!atomicColony.restore(bad)&&JSON.stringify(atomicColony.snapshot())===atomicText&&JSON.stringify([...transactionFixture.solid])===wallText,label);
+  }
+  rejectColony('reject old colony version without changing wall or inventory',v=>v.version=3);
+  rejectColony('reject duplicate resident IDs',v=>v.pawns[1].id=v.pawns[0].id);
+  rejectColony('reject unknown resident ID',v=>v.pawns[1].id='missing');
+  rejectColony('reject missing resident',v=>v.pawns.pop());
+  rejectColony('reject negative stock',v=>v.stock.wood=-1);
+  rejectColony('reject unbounded stock',v=>v.stock.wood=Number.MAX_SAFE_INTEGER);
+  rejectColony('reject extra stock resource',v=>v.stock.unknown=1);
+  rejectColony('reject NaN need without mutation',v=>v.pawns[0].food=NaN);
+  rejectColony('reject out-of-range thirst',v=>v.pawns[0].thirst=101);
+  rejectColony('reject invalid priority',v=>v.pawns[0].priority='magic');
+  rejectColony('reject invalid animation direction',v=>v.pawns[0].dir=8);
+  rejectColony('reject invalid job retry',v=>v.pawns[0].retry=-1);
+  rejectColony('reject nonexistent plot ID',v=>v.plots[0].id='bad-wall');
+  rejectColony('reject completed wall with outstanding material',v=>v.plots[0].materials=1);
+  rejectColony('reject impossible incomplete construction progress',v=>{v.plots[0].status='planned';v.plots[0].materials=1;v.plots[0].progress=5;});
+  rejectColony('reject residents stopped on same tile',v=>{v.pawns[1].x=v.pawns[0].x;v.pawns[1].y=v.pawns[0].y;v.pawns[1].occupiedStop={...v.pawns[0].occupiedStop};});
+  rejectColony('reject resident occupying a completed wall',v=>{v.pawns[0].x=7.5;v.pawns[0].y=7.5;v.pawns[0].occupiedStop={x:7.5,y:7.5};});
+  rejectColony('reject off-map resident even when a prior wall would be removed',v=>{v.plots[0].status='empty';v.plots[0].progress=0;v.pawns[0].x=-1;},atomicBase);
+  rejectColony('reject unowned reserved destination',v=>v.pawns[0].reservedStop={x:10.5,y:10.5});
+  rejectColony('reject idle resident with no stop and no recovery state',v=>v.pawns[0].occupiedStop=null);
+  rejectColony('reject oversized carried food stack',v=>v.pawns[0].cargo={kind:'food',amount:4});
+  rejectColony('reject orphaned construction cargo',v=>v.pawns[0].cargo={kind:'wood',amount:1,buildId:'wall-1'});
+  const validCandidate=atomicColony.prepareRestore(beforeWall);
+  check(!!validCandidate&&JSON.stringify(atomicColony.snapshot())===atomicText&&transactionFixture.solid.has('7,7')&&validCandidate.canWalk(7.5,7.5),'prepare valid older world without changing current wall collision');
+  check(validCandidate.apply()&&!transactionFixture.solid.has('7,7')&&JSON.stringify(atomicColony.snapshot())===JSON.stringify(beforeWall),'commit candidate replaces wall collision and colony together exactly once');
+  check(!validCandidate.apply(),'prepared state cannot be applied twice');
+  const strictMover=gridSim({continuous:true,blocks:['6,5'],starts:[{x:1.5,y:5.5},{x:1.5,y:6.5},{x:1.5,y:7.5}]});
+  strictMover.g.moveResidents(id1,12.5,5.5,77);strictMover.g.update(1/60);
+  const moveSnapshot=strictMover.g.snapshot(),moveText=JSON.stringify(moveSnapshot),strictCopy=gridSim({continuous:true,blocks:['6,5'],starts:strictMover.layout.starts});
+  check(strictCopy.g.restore(moveSnapshot)&&JSON.stringify(strictCopy.g.snapshot())===moveText,'restore movement path, progress, order ID and occupancy without replanning');
+  function rejectMove(label,mutate){const v=cloneSave(moveSnapshot);mutate(v);check(!strictCopy.g.restore(v)&&JSON.stringify(strictCopy.g.snapshot())===moveText,label);}
+  rejectMove('reject saved path crossing blocked cell',v=>v.pawns[0].path=[{x:12,y:5}]);
+  rejectMove('reject path endpoint differing from reservation',v=>v.pawns[0].path=[{x:10,y:4}]);
+  rejectMove('reject moving job missing path',v=>v.pawns[0].path=[]);
+  rejectMove('reject stop owned by a second resident',v=>{v.pawns[1].reservedStop={...v.pawns[0].reservedStop};});
+  rejectMove('reject unknown job type',v=>v.pawns[0].job.type='unsupported');
+  rejectMove('reject invalid move order ID',v=>v.pawns[0].job.orderId=-1);
+  rejectMove('reject unexpected site reference on move',v=>v.pawns[0].job.siteId='missing-site');
+  for(let i=0;i<300;i++){strictMover.g.update(1/60);strictCopy.g.update(1/60);}
+  check(JSON.stringify(strictCopy.g.snapshot())===JSON.stringify(strictMover.g.snapshot()),'restored colony produces identical logical state after 300 more ticks');
+  const reserveFixture=gridSim();const reserveSeed=reserveFixture.g.snapshot();
+  reserveSeed.stock.food=3;reserveSeed.pawns.forEach(p=>{p.food=20;p.retry=0;});check(reserveFixture.g.restore(reserveSeed),'prepare food reservation fixture');
+  reserveFixture.g.update(1/60);const reserveSave=reserveFixture.g.snapshot(),reserveText=JSON.stringify(reserveSave);
+  check(reserveFixture.g.state().mealsReserved===3,'three food claims exist for save validator');
+  const tooFew=cloneSave(reserveSave);tooFew.stock.food=2;
+  check(!reserveFixture.g.restore(tooFew)&&JSON.stringify(reserveFixture.g.snapshot())===reserveText,'reject food reservations exceeding stock without canceling valid live jobs');
+  const woodReserve=construction(4,3);woodReserve.c.planBuild('wall-1');run(woodReserve.c,.4);
+  const wr=woodReserve.c.snapshot(),wrText=JSON.stringify(wr);wr.stock.wood=3;
+  check(!woodReserve.c.restore(wr)&&JSON.stringify(woodReserve.c.snapshot())===wrText,'reject reserved wood exceeding saved stock');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
   const store=new Map();
+  let failWriteKey=null,failRead=false;
   function boot(){
     const events={},nodes={};
     function canvas(){
@@ -273,7 +336,7 @@ function runTests(html, log){
       return {width:1280,height:720,style:{},handlers,getContext(){return ctx;},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720};},addEventListener(k,f){handlers[k]=f;}};
     }
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},{now:()=>0},btoa,atob);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
   const a=boot(),g=a.game;check(g.getState().colony.pawns.length===3,'full game starts with three residents');
@@ -287,8 +350,8 @@ function runTests(html, log){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.colonyState().pawns[0].priority==='stone','reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save'));delete legacy.colony;store.set('grit-land-pixel-save',JSON.stringify(legacy));
-  check(boot().game.colonyState().stock.food===8,'legacy save receives initial colony');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v2'));legacy.version=1;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save',legacyText);store.delete('grit-land-pixel-save-v2');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -397,6 +460,76 @@ function runTests(html, log){
   check(JSON.stringify(nr.colony)===JSON.stringify(noticeBefore.colony),'notification interaction changes no simulation state');
   rg.step(299);check(rg.getState().moveNotices.length===2,'notices still visible just before five real seconds while paused');
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
+
+  // Real generated map, storage transaction, and save/reload continuation.
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v2';
+  check(safe.getState().saveStatus.version===2&&safe.getState().saveStatus.colonyVersion===4&&safe.save(),'new root v2 and colony v4 save writes successfully');
+  let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
+  check(good.version===2&&good.colony.version===4&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
+  const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
+  // A later live state must stay unchanged when any part of a candidate fails.
+  safe.setSpeed(6);safe.step(120);safe.setSpeed(0);safe.save();
+  let currentRaw=store.get(saveKey);
+  const logicalState=game=>JSON.stringify({colony:game.colonyState(),player:game.getState().player,simTick:game.getState().simTick,simSpeed:game.getState().simSpeed,dayClock:game.getState().dayClock,timeMode:game.getState().timeMode,weather:game.getState().weather,collection:game.getState().collection,discovered:game.getState().discovered,explored:Array.from(game.map.explored)});
+  const stable=logicalState(safe);
+  function badRoot(label,mutate){
+    const bad=cloneSave(good);mutate(bad);const raw=JSON.stringify(bad);store.set(saveKey,raw);
+    check(!safe.load()&&logicalState(safe)===stable&&store.get(saveKey)===raw&&safe.getState().saveStatus.autoSaveSuspended,label);
+  }
+  badRoot('reject wrong root version without touching active session',v=>v.version=1);
+  badRoot('reject wrong map seed',v=>v.seed++);
+  badRoot('reject missing colony instead of resetting it silently',v=>delete v.colony);
+  badRoot('reject invalid clock after validating otherwise legal colony',v=>v.simTick=-1);
+  badRoot('reject invalid speed',v=>v.simSpeed=3);
+  badRoot('reject inconsistent previous speed',v=>v.lastSpeed=6);
+  badRoot('reject invalid time mode',v=>v.timeMode='future');
+  badRoot('reject invalid weather',v=>v.weather='snow');
+  badRoot('reject invalid weather RNG state',v=>v.weatherRandomState=0x100000000);
+  badRoot('reject invalid weather timer',v=>v.weatherTimer=116);
+  badRoot('reject invalid player position',v=>v.player.x=-1);
+  badRoot('reject invalid player path waypoint',v=>v.player.path=[{x:999,y:999}]);
+  badRoot('reject unknown discovered landmark',v=>v.discovered.push('unknown-landmark'));
+  badRoot('reject duplicate discovered landmark',v=>{const id=safe.map.landmarks[0].id;v.discovered=[id,id];});
+  badRoot('reject unknown collected pickup ID',v=>v.taken.push('unknown-pickup'));
+  badRoot('reject collection counts not matching unique picked items',v=>v.collection.coin++);
+  badRoot('reject truncated exploration base64',v=>v.explored=v.explored.slice(0,-4));
+  badRoot('reject non-base64 exploration text',v=>v.explored='!'+v.explored.slice(1));
+  badRoot('reject exploration bytes other than zero or one',v=>{const raw=atob(v.explored);v.explored=btoa(String.fromCharCode(2)+raw.slice(1));});
+  badRoot('reject unexplored position of the traveller',v=>v.explored=btoa('\0'.repeat(safe.map.width*safe.map.height)));
+  store.set(saveKey,'{"broken":');check(!safe.load()&&logicalState(safe)===stable&&store.get(saveKey)==='{"broken":','malformed JSON is rejected with current session intact');
+  safe.step(60*19);
+  check(store.get(saveKey)==='{"broken":'&&safe.getState().saveStatus.autoSaveSuspended,'autosave does not overwrite rejected slot during pause');
+  failWriteKey=saveKey+'-rejected';
+  check(!safe.save()&&store.get(saveKey)==='{"broken":','if rejected-save backup cannot be written, manual save preserves primary');
+  failWriteKey=null;
+  check(safe.save()&&store.get(saveKey+'-rejected')==='{"broken":'&&!safe.getState().saveStatus.autoSaveSuspended,'deliberate manual save archives rejected text and resumes autosave');
+  currentRaw=store.get(saveKey);failWriteKey=saveKey;
+  check(!safe.save()&&store.get(saveKey)===currentRaw&&safe.getState().saveStatus.lastError==='WRITE_FAILED','storage quota/write error preserves last complete primary save');
+  failWriteKey=null;failRead=true;
+  const readBefore=logicalState(safe);check(!safe.load()&&logicalState(safe)===readBefore&&safe.getState().saveStatus.autoSaveSuspended,'storage read failure leaves live session unchanged');
+  failRead=false;check(safe.load()&&!safe.getState().saveStatus.autoSaveSuspended,'valid reload re-enables autosave');
+  // Round-trip a nontrivial live game and compare its continuation byte for byte.
+  store.clear();const runningUI=boot(),running=runningUI.game;
+  running.setSpeed(6);running.step(900);
+  const liveStart=running.getState().player;
+  const moveTarget=[[liveStart.x+4,liveStart.y+2],[liveStart.x-4,liveStart.y+2],[liveStart.x+3,liveStart.y+1]].find(([x,y])=>running.segmentClear(liveStart.x,liveStart.y,x,y));
+  check(!!moveTarget&&running.goTo(...moveTarget).accepted,'live replay has a traveller movement order');
+  running.step(1);running.setSpeed(0);
+  check(running.save(),'live movement and job save passes full validation');
+  const replayRaw=store.get(saveKey),replay=JSON.parse(replayRaw);
+  check(replay.player.path.length>0&&replay.player.walking,'traveller route and current walk phase are stored');
+  const loadedReplay=boot().game;assertSameSave('mid-move full save reloads byte-for-byte',loadedReplay,replayRaw);
+  running.setSpeed(6);running.step(420);check(running.save(),'save after replay continuation and weather threshold');
+  const expectedReplay=store.get(saveKey);store.set(saveKey,replayRaw);const secondReplay=boot().game;
+  secondReplay.setSpeed(6);secondReplay.step(420);
+  assertSameSave('same continuation preserves residents, player, clock, collection and weather RNG exactly',secondReplay,expectedReplay);
+  // Stress the live automatic job loop. All current-state saves must validate.
+  store.clear();const stress=boot().game;stress.planBuild('wall-1');stress.planBuild('bed-1');stress.setSpeed(6);
+  let savesOK=true,roundTripsOK=true;
+  for(let i=0;i<12;i++){stress.step(120);if(!stress.save()){savesOK=false;break;}const raw=store.get(saveKey);if(!stress.load()||!stress.save()||store.get(saveKey)!==raw){roundTripsOK=false;break;}}
+  check(savesOK,'all 12 live construction and need-cycle snapshots pass strict save validation');
+  check(roundTripsOK,'repeated live save/load during building, hauling, gathering and needs is exact');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
