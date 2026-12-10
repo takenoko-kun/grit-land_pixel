@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.5</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.6</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -1415,8 +1415,8 @@ function drawWorld(now){
   for(const p of pickups){if(!p.taken&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),25))drawables.push({depth:p.x+p.y,kind:'pickup',p});}
   for(const s of [{...colony.camp,kind:'camp'},...colony.sites])if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),35))drawables.push({depth:s.x+s.y,kind:'colonySite',s});
   for(const p of colony.plots)if(p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
-  for(const p of colony.pawns)if(onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'settler',p});
-  if(onScreen(screenPos(player.x,player.y),48))drawables.push({depth:player.x+player.y,kind:'player'});
+  for(const p of colony.pawns)if(onScreen(screenPos(p.x,p.y),56))drawables.push({depth:p.x+p.y,kind:'settler',p});
+  if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
   drawables.sort((a,b)=>a.depth-b.depth);
   for(const d of drawables){
     if(d.kind==='player')drawPlayer(now);
@@ -1567,7 +1567,9 @@ function pickScene(x,y){
   const hits=[];
   for(const a of [player,...colony.pawns]){
     const q=screenPos(a.x,a.y);
-    if(x>=q.x-14&&x<=q.x+14&&y>=q.y-48&&y<=q.y+5)hits.push({id:a===player?'player':a.id,depth:a.x+a.y,actor:true});
+    const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),art=look&&window.__devCharacterArt;
+    const left=art?art.anchor.x:14,right=art?art.width-art.anchor.x:14,top=art?art.anchor.y:48;
+    if(x>=q.x-left&&x<=q.x+right&&y>=q.y-top&&y<=q.y+5)hits.push({id,depth:a.x+a.y,actor:true});
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
     if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);
