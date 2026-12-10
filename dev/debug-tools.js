@@ -169,11 +169,12 @@ function pixelCluster(p,face,pose){
 function meshScout(p,face,pose){
  const {s,carry,kind}=pose;
  const yaw=face==='back'?Math.PI:(face==='right'||face==='left'?-Math.PI/2:-Math.PI/8),cs=Math.cos(yaw),sn=Math.sin(yaw);
- const zbuf=new Float64Array(FW*FH);zbuf.fill(-Infinity);
+ const zbuf=new Float64Array(FW*FH),triangles=[];zbuf.fill(-Infinity);
  const metal=['#3a474d','#62777c','#8ea19e','#bec6b5'],cloth=['#303a3a','#495654','#69776d','#93a08c'],leather=['#3c302d','#634b3b','#9a7351','#c5a076'],red=['#603637','#914b44','#bd6d53','#dca17b'],flesh=['#8f6857','#b9896e','#ddb28b','#efcfa1'],hair=['#61564a','#91806a','#c2ae8c','#e5cba2'];
  function project(v){const x=v[0]*cs-v[1]*sn,y=v[0]*sn+v[1]*cs,z=v[2];return [x,y*.48-z,y*.88+z*.48];}
- function triangle(a,b,c,ramp){
-  const A=project(a),B=project(b),C=project(c);
+ function triangle(a,b,c,ramp){triangles.push([project(a),project(b),project(c),ramp]);}
+ function raster(A,B,C,ramp,baseline){
+  A=[A[0],A[1]-baseline,A[2]];B=[B[0],B[1]-baseline,B[2]];C=[C[0],C[1]-baseline,C[2]];
   const ab=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],ac=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
   const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],len=Math.hypot(...n)||1;
   const det=ab[0]*ac[1]-ab[1]*ac[0];if(Math.abs(det)<.001)return;
@@ -212,17 +213,25 @@ function meshScout(p,face,pose){
   solid([x*1.25,handY,17.5,1.8,2],[x*1.25,handY,20,2,2.2],flesh);
  }
  solid([0,0,33,2.6,2.4],[0,0,37,2.7,2.4],flesh);
- solid([0,.5,35,3.8,3.8],[0,0,41,5.3,4.6],flesh);
- solid([0,0,41,5.3,4.6],[0,0,46,4.3,4],hair);
- solid([0,0,46,4.3,4],[.5,-.4,49,2.5,2.8],hair);
+ solid([0,.6,35,3.4,3.5],[0,.4,39,5.0,4.7],flesh);
+ solid([0,.4,39,5.0,4.7],[0,0,44,5.1,4.4],flesh);
+ solid([0,-.65,43,5.4,4.7],[0,-.6,47,4.2,4],hair);
+ solid([0,-.6,47,4.2,4],[.6,-.7,49,2.8,2.6],hair);
+ // Back hair and angular, asymmetrical fringe are separate surfaces.
+ solid([0,-2.7,38,4.6,2.3],[0,-2.7,44,4.8,2.4],hair);
+ quad([-4.6,3.8,44],[-.8,4.6,44],[-2.6,4.9,41],[-4.7,3.9,42],hair);
+ quad([-.8,4.6,44],[4.2,3.7,44],[3.8,4.3,42.3],[1.2,4.7,43],hair);
+ solid([.1,4.4,38.8,1.0,1],[.1,4.55,40.5,.7,.65],flesh);
  // Face marks are actual front-plane geometry, hidden on the back by depth.
- quad([-2.7,4.5,41],[-.7,4.7,41],[-.7,4.7,40],[-2.7,4.5,40],['#303438']);
- quad([.8,4.7,41],[2.8,4.5,41],[2.8,4.5,40],[.8,4.7,40],['#303438']);
- quad([-.8,4.4,37],[1.2,4.4,37],[1.2,4.4,36.4],[-.8,4.4,36.4],['#986a57']);
+ quad([-3.3,4.75,41],[-1.0,5.1,41],[-1.0,5.1,39.6],[-3.3,4.75,39.6],['#303438']);
+ quad([1,5.1,41],[3.3,4.75,41],[3.3,4.75,39.6],[1,5.1,39.6],['#303438']);
+ quad([-.8,4.7,37.6],[1.5,4.7,37.6],[1.5,4.7,36.6],[-.8,4.7,36.6],['#986a57']);
  if(carry){
   solid([0,7,16,7,4],[0,7,26,7,4],leather);
   solid([0,7,25,6,3.5],[0,7,28,6,3.5],kind==='stone'?metal:kind==='food'?cloth:kind==='water'?['#426773','#6598a8','#a5c9ca']:leather);
  }
+ const baseline=Math.max(0,Math.ceil(Math.max(...triangles.flatMap(t=>t.slice(0,3).map(v=>v[1])))));
+ for(const [a,b,c,ramp] of triangles)raster(a,b,c,ramp,baseline);
  p.outline('mesh');
 }
 function paintedHerbalist(p,face,pose){
@@ -272,6 +281,12 @@ function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
  const tones=toneOf(light),params=getPose(pose,cargo),key=[id,face,pose,tones.join(','),params.carry?params.kind:''].join('|');
  if(cache.has(key))return cache.get(key);
  const pen=makePixels(face);painters[id](pen,face,params);
+ // Profile compression is applied only to the hand-authored designs; the 3D design rotates its mesh instead.
+ if(id!=='C'&&(face==='left'||face==='right')){
+  const old=pen.pixels.slice();pen.pixels.fill(null);for(let y=0;y<FH;y++)for(let x=0;x<FW;x++){
+   const src=Math.round(ANCHOR_X+(x-ANCHOR_X)/.84);if(src>=0&&src<FW)pen.pixels[y*FW+x]=old[y*FW+src];
+  }
+ }
  const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
  const colors=new Map();
  for(let y=0;y<FH;y++)for(let x=0;x<FW;){
