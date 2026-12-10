@@ -10,15 +10,35 @@ function runTests(html, log){
   const noticeFactory=new Function(source.slice(source.indexOf('function createMoveNotices('),source.indexOf('const moveNotices=createMoveNotices()'))+'\nreturn createMoveNotices;')();
   const fixture={camp:{x:.5,y:.5},starts:Array.from({length:3},()=>({x:.5,y:.5})),sites:[{id:'wood-1',kind:'wood',x:1.5,y:.5},{id:'stone-1',kind:'stone',x:2.5,y:.5},{id:'food-1',kind:'food',x:3.5,y:.5}]};
   const route=(x,y,tx,ty)=>[{x:Math.floor(tx),y:Math.floor(ty)}], sim=()=>core(fixture,route,()=>true);
+  // Fixture-only editing helpers: update the physical ledger and its checked
+  // projections together. Runtime has no arbitrary stock injection command.
+  function fixtureStock(s,kind,n){
+    const rows=s.inventory.stacks.filter(v=>v.place==='stock'&&v.kind===kind);
+    s.inventory.created[kind]+=n-s.stock[kind];s.stock[kind]=n;
+    s.inventory.stacks=s.inventory.stacks.filter(v=>!rows.includes(v));
+    if(n)s.inventory.stacks.push({id:rows[0]?.id||'stack-'+s.inventory.nextStackId++,kind,amount:n,place:'stock',owner:'camp',x:null,y:null});
+    s.inventory.stacks.sort((a,b)=>Number(a.id.slice(6))-Number(b.id.slice(6)));
+  }
+  function fixtureMint(s,kind,amount,place,owner,point=null){
+    const id='stack-'+s.inventory.nextStackId++;
+    s.inventory.stacks.push({id,kind,amount,place,owner,x:point?.x??null,y:point?.y??null});
+    s.inventory.created[kind]+=amount;
+    if(place==='plot')s.plots.find(p=>p.id===owner).materials+=amount;
+    if(place==='stock')s.stock[kind]+=amount;
+    return id;
+  }
   const run=(s,seconds)=>{for(let i=0;i<seconds*60;i++)s.update(1/60);};
   let s=sim();run(s,12);check(s.stock.wood>0&&s.stock.stone>0&&s.stock.food>8,'gather / carry / deliver');
   s=sim();s.setPriority('settler-2','wood');s.setPriority('settler-3','off');run(s,1);
   check(s.state().reservations.filter(r=>r.siteId==='wood-1').length===1&&s.pawns.filter(p=>p.job?.type==='gather').length===1,'exclusive reservation');
   s.setPriority(s.state().reservations[0].pawnId,'off');check(s.state().reservations.length===0,'cancellation releases reservation');
-  s=sim();run(s,4);const before=s.snapshot();check(before.pawns[0].cargo?.kind==='wood','cargo exists before delivery');
-  const restored=sim();check(restored.restore(before),'restore snapshot');restored.pawns.forEach(p=>restored.setPriority(p.id,'off'));run(restored,8);
-  const expected=before.stock.wood+before.pawns[0].cargo.amount;check(restored.stock.wood===expected,'saved cargo delivered once');run(restored,8);check(restored.stock.wood===expected,'no duplicate delivery');
-  s=sim();const hungry=s.snapshot();hungry.stock.food=1;hungry.pawns.forEach(p=>{p.food=25;p.priority='off';});s.restore(hungry);run(s,1);
+  s=sim();s.setPriority('settler-2','off');s.setPriority('settler-3','off');
+  check(until(s,()=>s.pawns[0].job?.type==='deliver'&&s.pawns[0].cargo?.kind==='wood',20),'cargo exists before delivery');
+  const before=s.snapshot(),restored=sim();check(restored.restore(before),'restore snapshot');
+  const expected=before.stock.wood+before.pawns[0].cargo.amount;
+  check(until(restored,()=>restored.stock.wood===expected,20),'saved cargo delivered once');
+  restored.pawns.forEach(p=>restored.setPriority(p.id,'off'));run(restored,8);check(restored.stock.wood===expected,'no duplicate delivery');
+  s=sim();const hungry=s.snapshot();fixtureStock(hungry,'food',1);hungry.pawns.forEach(p=>{p.food=25;p.priority='off';});s.restore(hungry);run(s,1);
   check(s.state().mealsReserved===1&&s.stock.food===1,'reserve last meal without consuming');run(s,3);check(s.stock.food===0&&s.pawns.filter(p=>p.food>35).length===1,'consume last meal once');
   s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;p.priority='off';});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
   s=core({...fixture,starts:[{x:-5.5,y:.5},{x:-5.5,y:1.5},{x:-5.5,y:2.5}]},()=>[],()=>true);run(s,2);check(s.state().reservations.length===0&&s.stock.wood===0,'unreachable job reserves nothing, including adjacent work tiles');
@@ -29,12 +49,12 @@ function runTests(html, log){
     let allow=true;
     const c=core(fixture2,route,(x,y)=>!walls.has(key(x,y)),()=>{},
       {setWall:(p,on)=>on?walls.add(key(p.x,p.y)):walls.delete(key(p.x,p.y)),canBlock:()=>allow});
-    const snap=c.snapshot();snap.stock.wood=wood;snap.pawns.forEach((p,i)=>p.priority=i<workers?'build':'off');
+    const snap=c.snapshot();fixtureStock(snap,'wood',wood);snap.pawns.forEach((p,i)=>p.priority=i<workers?'build':'off');
     if(!c.restore(snap))throw Error('fixture restore failed');
     return {c,walls,allow:v=>{allow=v;}};
   }
   function until(c,pred,seconds=90){for(let i=0;i<seconds*60;i++){if(pred())return true;c.update(1/60);}return !!pred();}
-  const totalWood=c=>c.stock.wood+c.pawns.reduce((n,p)=>n+(p.cargo?.kind==='wood'?p.cargo.amount:0),0)+c.plots.reduce((n,p)=>n+p.materials+(p.status==='built'?c.defs[p.kind].wood:0),0);
+  const totalWood=c=>c.snapshot().inventory.stacks.reduce((n,s)=>n+(s.kind==='wood'?s.amount:0),0)+c.snapshot().inventory.consumed.wood;
   let a2=construction(),c=a2.c;
   check(c.planBuild('wall-1')&&!c.planBuild('wall-1')&&!c.planBuild('missing'),'construction orders are idempotent / invalid ids rejected');
   run(c,5);check(c.plots[0].status==='planned'&&c.plots[0].materials===0&&c.state().woodReserved===0,'no construction without materials');
@@ -49,8 +69,8 @@ function runTests(html, log){
   const carrySave=c.snapshot(),copy=construction().c;
   check(copy.restore(carrySave)&&copy.pawns[0].cargo.amount===4&&copy.state().reservations.some(r=>r.siteId==='wall-1'),'restore in-transit construction cargo and reservation');
   check(until(copy,()=>copy.plots[0].status==='built')&&totalWood(copy)===4&&copy.stock.wood===0,'loaded cargo builds wall without duplication');
-  check(c.cancelBuild('wall-1')&&c.pawns[0].cargo.amount===4&&!c.pawns[0].cargo.buildId,'cancel in-transit job retains physical cargo');
-  check(until(c,()=>!c.pawns[0].cargo)&&c.stock.wood===4&&totalWood(c)===4,'cancelled cargo returns to stock once');
+  const carriedId=c.pawns[0].cargo.stackId;check(c.cancelBuild('wall-1')&&!c.pawns[0].cargo&&c.state().inventory.ground.some(v=>v.id===carriedId&&v.amount===4)&&totalWood(c)===4,'cancel in-transit job drops physical cargo at current tile');
+  check(until(c,()=>c.stock.wood===4)&&totalWood(c)===4,'cancelled cargo is physically hauled back to stock once');
   a2=construction(4);c=a2.c;c.planBuild('wall-1');
   check(until(c,()=>c.plots[0].progress>2),'construction begins only after delivery');
   const mid=c.snapshot(),progress=c.plots[0].progress;
@@ -59,7 +79,7 @@ function runTests(html, log){
   check(c.plots[0].progress===progress&&c.state().reservations.length===0,'priority OFF releases job but retains delivered materials and progress');
   const resumed=construction().c;check(resumed.restore(mid)&&Math.abs(resumed.plots[0].progress-progress)<1e-8,'restore construction progress');
   check(until(resumed,()=>resumed.plots[0].status==='built')&&totalWood(resumed)===4,'construction completes after mid-work restore');
-  c.cancelBuild('wall-1');check(c.stock.wood===4&&c.plots[0].materials===0&&totalWood(c)===4,'cancel after delivery refunds site materials once');
+  c.cancelBuild('wall-1');check(c.stock.wood===0&&c.plots[0].materials===0&&totalWood(c)===4&&c.state().inventory.ground.some(s=>s.amount===4&&s.x===c.plots[0].x&&s.y===c.plots[0].y),'cancel after delivery returns materials to the actual ground once');
   a2=construction(4);c=a2.c;c.planBuild('wall-1');a2.allow(false);
   check(until(c,()=>c.plots[0].progress===10)&&c.plots[0].status==='planned'&&a2.walls.size===0,'wall waits when completion would be unsafe');
   a2.allow(true);run(c,1);
@@ -71,7 +91,7 @@ function runTests(html, log){
   const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
   run(c,.2);check(c.pawns.filter(p=>p.job?.siteId==='bed-1').length===1&&c.pawns.filter(p=>p.job?.type==='rest').length===3,'one resident reserves bed; others rest on ground');
   check(until(c,()=>c.pawns.every(p=>p.rest>=90),20),'all residents recover rest');
-  a2=construction();c=a2.c;const thirsty=c.snapshot();thirsty.stock.water=1;thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
+  a2=construction();c=a2.c;const thirsty=c.snapshot();fixtureStock(thirsty,'water',1);thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
   check(c.restore(thirsty),'restore thirsty residents');run(c,1);
   check(c.state().drinksReserved===1&&c.stock.water===1,'reserve last drink exactly once');
   const drinking=c.snapshot(),drinkCopy=construction().c;check(drinkCopy.restore(drinking)&&drinkCopy.state().drinksReserved===1,'drink reservation reconstituted on reload');
@@ -177,10 +197,10 @@ function runTests(html, log){
   check(!r1.job&&cellKey(r1.occupiedStop)==='1,1','failed manual order is not restarted when route opens');
   check(!z.g.moveResidents(id1,-1,2)[0].accepted&&!z.g.moveResidents('unknown',2,2)[0].accepted,'invalid coordinate and unknown resident commands rejected');
   z=gridSim({camp:{x:8.5,y:8.5},blocks:['7,7','8,7','9,7','7,8','9,8','7,9','8,9','9,9'],starts:[{x:2.5,y:3.5},{x:8.5,y:8.5},{x:2.5,y:5.5}]});
-  let hungryGrid=z.g.snapshot();hungryGrid.stock.food=1;hungryGrid.pawns[0].food=20;
+  let hungryGrid=z.g.snapshot();fixtureStock(hungryGrid,'food',1);hungryGrid.pawns[0].food=20;
   check(z.g.restore(hungryGrid),'load work-position restriction fixture');run(z.g,3);
   check(z.g.state().mealsReserved===0&&z.g.stock.food===1&&!z.g.pawns[0].job,'no meal consumed from outside legal camp work area');
-  z=gridSim();hungryGrid=z.g.snapshot();hungryGrid.stock.food=3;hungryGrid.pawns.forEach(p=>p.food=20);
+  z=gridSim();hungryGrid=z.g.snapshot();fixtureStock(hungryGrid,'food',3);hungryGrid.pawns.forEach(p=>p.food=20);
   check(z.g.restore(hungryGrid),'load simultaneous meal fixture');z.g.update(1/60);
   check(z.g.state().mealsReserved===3&&stopInvariant(z.g,z.valid)&&new Set(z.g.pawns.map(p=>cellKey(p.job.target))).size===3,'three simultaneous camp jobs reserve separate legal work stops');
   check(walkUntil(z,()=>z.g.stock.food===0,15)&&z.g.pawns.every(p=>p.food>35),'three legal food jobs consume three meals exactly once');
@@ -212,7 +232,7 @@ function runTests(html, log){
   check(geometry.pathLength(1.5,5.5,smooth)<=geometry.pathLength(1.5,5.5,detour)+1e-8,'smoothed detour never lengthens the input corridor');
   let wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
   function readyWall(f){
-    const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:4,progress:10};
+    const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:0,progress:10};fixtureMint(v,'wood',4,'plot','wall-1');
     v.pawns.forEach((p,i)=>{p.priority=i===1?'build':'off';});
     if(!f.g.restore(v))throw Error('wall fixture restore failed');
   }
@@ -315,13 +335,13 @@ function runTests(html, log){
   for(let i=0;i<300;i++){strictMover.g.update(1/60);strictCopy.g.update(1/60);}
   check(JSON.stringify(strictCopy.g.snapshot())===JSON.stringify(strictMover.g.snapshot()),'restored colony produces identical logical state after 300 more ticks');
   const reserveFixture=gridSim();const reserveSeed=reserveFixture.g.snapshot();
-  reserveSeed.stock.food=3;reserveSeed.pawns.forEach(p=>{p.food=20;p.retry=0;});check(reserveFixture.g.restore(reserveSeed),'prepare food reservation fixture');
+  fixtureStock(reserveSeed,'food',3);reserveSeed.pawns.forEach(p=>{p.food=20;p.retry=0;});check(reserveFixture.g.restore(reserveSeed),'prepare food reservation fixture');
   reserveFixture.g.update(1/60);const reserveSave=reserveFixture.g.snapshot(),reserveText=JSON.stringify(reserveSave);
   check(reserveFixture.g.state().mealsReserved===3,'three food claims exist for save validator');
-  const tooFew=cloneSave(reserveSave);tooFew.stock.food=2;
+  const tooFew=cloneSave(reserveSave);fixtureStock(tooFew,'food',2);
   check(!reserveFixture.g.restore(tooFew)&&JSON.stringify(reserveFixture.g.snapshot())===reserveText,'reject food reservations exceeding stock without canceling valid live jobs');
   const woodReserve=construction(4,3);woodReserve.c.planBuild('wall-1');run(woodReserve.c,.4);
-  const wr=woodReserve.c.snapshot(),wrText=JSON.stringify(wr);wr.stock.wood=3;
+  const wr=woodReserve.c.snapshot(),wrText=JSON.stringify(wr);fixtureStock(wr,'wood',3);
   check(!woodReserve.c.restore(wr)&&JSON.stringify(woodReserve.c.snapshot())===wrText,'reject reserved wood exceeding saved stock');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
@@ -350,8 +370,8 @@ function runTests(html, log){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.colonyState().pawns[0].priority==='stone','reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v2'));legacy.version=1;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save',legacyText);store.delete('grit-land-pixel-save-v2');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v3'));legacy.version=2;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v2',legacyText);store.delete('grit-land-pixel-save-v3');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v2')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -462,10 +482,10 @@ function runTests(html, log){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v2';
-  check(safe.getState().saveStatus.version===2&&safe.getState().saveStatus.colonyVersion===4&&safe.save(),'new root v2 and colony v4 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v3';
+  check(safe.getState().saveStatus.version===3&&safe.getState().saveStatus.colonyVersion===5&&safe.save(),'new root v3 and colony v5 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===2&&good.colony.version===4&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===3&&good.colony.version===5&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
