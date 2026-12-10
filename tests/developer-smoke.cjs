@@ -5,8 +5,8 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const check=(condition,label)=>{if(!condition)throw Error('FAIL '+label);passed++;log('PASS: '+label);};
   function compileModule(source){const m={exports:{}};new Function('module','require',source)(m,()=>{throw Error('unexpected require');});return m.exports;}
   const runtime=compileModule(artSource),dev=compileModule(devSource),release=compileModule(releaseSource);
-  function boot(source,withTools=true,query=''){
-    const events={},nodes={},storage=new Map(),intervals=[],worldDraws=[];let scheduled=null,now=0;
+  function boot(source,withTools=true,query='',initialStorage=null){
+    const events={},nodes={},storage=new Map(initialStorage||[]),intervals=[],worldDraws=[],actorDraws=[];let scheduled=null,now=0;
     function element(tag='div',attrs={}){
       const el={tagName:tag.toUpperCase(),attrs:{...attrs},events:{},children:[],parsed:[],style:{setProperty(k,v){this[k]=v;}},dataset:{},hidden:'hidden' in attrs,checked:'checked' in attrs,width:Number(attrs.width)||1280,height:Number(attrs.height)||720,id:attrs.id||'',textContent:'',value:attrs.value||'',tabIndex:0,
         getContext(){return this.ctx??=(new Proxy({globalAlpha:1,fillStyle:'',measureText(t){return {width:String(t).length*8};},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};}},{get(t,k){if(k in t)return t[k];return (...args)=>{if(k==='fillRect'||k==='drawImage'){el.ops??=[];if(el.id==='game'&&k==='drawImage')worldDraws.push(args[0]);if(el.ops.length<10000)el.ops.push({k,args,color:t.fillStyle});}};},set(t,k,v){t[k]=v;return true;}}));},
@@ -28,13 +28,17 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     }
     const doc={head:element('head'),body:element('body'),createElement:tag=>element(tag),getElementById(id){if(id==='developer-tools')return nodes[id]||null;return nodes[id]??=element('canvas',{id});}};
     const win={document:doc,location:{search:query},addEventListener(k,f){events['win-'+k]=f;},setInterval(f){intervals.push(f);}};
-    if(source.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
+    if(source.includes('src="art/character-art.js"')){
+      new Function('window','module',artSource)(win,undefined);
+      const factory=win.GritCharacterArt.createCharacterArt;
+      win.GritCharacterArt.createCharacterArt=(...args)=>{const art=factory(...args),draw=art.draw;art.draw=function(...a){actorDraws.push(a.slice(1));return draw.apply(this,a);};return art;};
+    }
     const sourceJS=source.split('<script>')[1].split('</script>')[0];
     new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},s=>s,s=>s);
     if(withTools){const params=class{constructor(s){this.s=s;}has(k){return this.s.replace(/^\?/,'').split('&').some(p=>p.split('=')[0]===k);}};
       new Function('window','URLSearchParams','module',devSource)(win,params,undefined);
     }
-    return {game:win.__game,win,doc,nodes,events,storage,intervals,worldDraws,advance(ms){now+=ms;const fn=scheduled;scheduled=null;fn(now);}};
+    return {game:win.__game,win,doc,nodes,events,storage,intervals,worldDraws,actorDraws,advance(ms){now+=ms;const fn=scheduled;scheduled=null;fn(now);}};
   }
   const a=boot(html),g=a.game,root=a.doc.getElementById('developer-tools'),panel=root.querySelector('#dev-panel'),ws=a.win.__devWorkspace;
   check(!!root&&!!ws,'developer UI is mounted outside the game stage');
@@ -47,8 +51,10 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const click=(el)=>root.events.click({target:el});
   click(root.querySelector('#dev-tab-characters'));
   check(ws.active==='characters'&&!panel.hidden&&a.nodes.stage.style.display==='none','character tab replaces game viewport without reload');
-  check(panel.querySelectorAll('canvas[data-sprite]').length===20&&dev.FACE_DESIGNS.length===10,'ten face cards with enlarged face and native full-body preview');
-  check(panel.querySelectorAll('canvas[data-head]').length===10&&new Set(dev.FACE_DESIGNS.map(d=>d.id)).size===10,'ten individually labelled head previews');
+  check(panel.querySelectorAll('canvas[data-sprite]').length===20&&runtime.FACE_DESIGNS.length===10,'ten face cards with enlarged face and native full-body preview');
+  check(panel.querySelectorAll('canvas[data-head]').length===10&&new Set(runtime.FACE_DESIGNS.map(d=>d.id)).size===10,'ten individually labelled head previews');
+  check(panel.querySelectorAll('canvas[data-person]').length===4,'four actual character identity cards');
+  check(panel.querySelectorAll('canvas[data-direction]').length===8&&panel.querySelectorAll('canvas[data-walk-frame]').length===8,'eight view and eight frame preview cells');
   check(panel.querySelector('[data-character-live]').innerHTML.includes('リナ'),'actual resident data displayed immediately');
   a.advance(100);check(g.getState().simTick===t0,'inspection pauses simulation without changing speed');
   check(g.getState().simSpeed===1,'original speed retained');
@@ -69,9 +75,9 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   }
   const signature=id=>JSON.stringify(pixelMap(art.frame(id,'front','idle')));
   check(art.anchor.x===24&&art.anchor.y===54,'shared native foot anchor at 24,54');
-  check(new Set(dev.FACE_DESIGNS.map(d=>signature(d.id))).size===10,'ten distinct front-view face designs');
+  check(new Set(runtime.FACE_DESIGNS.map(d=>signature(d.id))).size===10,'ten distinct front-view face designs');
   let trials=0;
-  for(const d of dev.FACE_DESIGNS)for(const body of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
+  for(const d of runtime.FACE_DESIGNS)for(const body of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
     const sprite=art.frame(d.id,face,pose,'#f4efd7','stone',body),base=art.frame('F01',face,pose,'#f4efd7','stone',body);
     const pixels=pixelMap(sprite),original=pixelMap(base),headEnd=({A:38,B:45,C:33,D:36})[body];
     if(!pixels.slice(53*48,54*48).some(Boolean)||pixels.slice(54*48).some(Boolean))throw Error('face trial lost foot anchor '+d.id+'/'+body+'/'+face+'/'+pose);
@@ -79,7 +85,32 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     trials++;
   }
   check(trials===960,'all 960 face/body/direction/pose trials retain clothing, limbs and foot anchors below the head');
-  check(runtime.createCharacterArt(a.doc).has('A')&&!runtime.createCharacterArt(a.doc).has('F01'),'trial faces excluded from standard runtime registry');
+  check(runtime.FACE_DESIGNS.every(d=>art.has(d.id)),'all ten approved faces available in normal runtime');
+  const profiles=['player','settler-1','settler-2','settler-3'].map(id=>({id,...g.characterAppearance(id)}));
+  check(new Set(profiles.map(p=>p.faceId)).size===4,'all four initial characters have distinct approved faces');
+  check(new Set(profiles.map(p=>p.heightPx)).size===3&&new Set(profiles.map(p=>p.bodyWidth)).size===3,'initial characters span three heights and three body builds');
+  check(new Set(profiles.map(p=>p.hair)).size===4,'four distinct initial hair colours');
+  check(profiles.every(p=>JSON.stringify(g.characterAppearance(p.id))===JSON.stringify(runtime.appearanceFor(p.id))),'runtime and gallery use the same individual profiles');
+  check(runtime.directionFor(0)==='back-left'&&runtime.directionFor(1)==='back'&&runtime.directionFor(2)==='back-right'&&runtime.directionFor(3)==='right'&&runtime.directionFor(4)==='front-right'&&runtime.directionFor(5)==='front'&&runtime.directionFor(6)==='front-left'&&runtime.directionFor(7)==='left','eight isometric world directions map to correct screen views');
+  check(new Set(Array.from({length:8},(_,i)=>runtime.animationPose(true,(i+.5)*Math.PI/4))).size===8&&new Set(Array.from({length:8},(_,i)=>runtime.animationPose(true,(i+.5)*Math.PI/4,true))).size===8,'all eight walking and hauling animation phases selectable');
+  let checks=0;
+  for(const p of profiles){
+    const front=pixelMap(art.frame(p.faceId,'front','idle','#f4efd7',null,p.bodyId,p));
+    check(54-Math.floor(front.findIndex(Boolean)/48)===p.heightPx,'actual native standing height '+p.id);
+    check(new Set(runtime.DIRECTIONS.map(dir=>JSON.stringify(pixelMap(art.frame(p.faceId,dir,'idle','#f4efd7',null,p.bodyId,p))))).size===8,'eight distinct idle directions '+p.id);
+    for(const direction of runtime.DIRECTIONS){
+      const walked=new Set(),carried=new Set();
+      for(const pose of ['idle','carry',...Array.from({length:8},(_,i)=>'walk-'+i),...Array.from({length:8},(_,i)=>'carry-'+i)]){
+        const sprite=art.frame(p.faceId,direction,pose,'#f4efd7','stone',p.bodyId,p),pixels=pixelMap(sprite);
+        if(!pixels.slice(53*48,54*48).some(Boolean)||pixels.slice(54*48).some(Boolean)||sprite.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56)))throw Error('individual frame bounds '+p.id+'/'+direction+'/'+pose);
+        if(pose.startsWith('walk-'))walked.add(JSON.stringify(pixels));if(pose.startsWith('carry-'))carried.add(JSON.stringify(pixels));checks++;
+      }
+      if(walked.size!==8||carried.size!==8)throw Error('duplicate individual frames '+p.id+'/'+direction+' '+walked.size+'/'+carried.size);
+    }
+  }
+  check(checks===576,'576 actual individual frames: eight directions, eight distinct walk/haul frames and planted feet');
+  const bodyWidths=Object.keys(runtime.BUILDS).map(build=>{const p={...runtime.appearanceFor('player'),build};const pix=pixelMap(art.frame('F01','front','idle','#f4efd7',null,'A',p));return pix.slice(40*48,41*48).filter(Boolean).length;});
+  check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
   const frontHeights=[];
   for(const id of ['A','B','C','D']){
     const front=art.frame(id,'front','idle'),pix=pixelMap(front),occupied=pix.map((c,i)=>c?i:-1).filter(i=>i>=0),ys=occupied.map(i=>Math.floor(i/48));
@@ -113,6 +144,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(JSON.stringify(g.colonyState())===stateBefore,'try-on changes no colony simulation data');
   a.worldDraws.length=0;g.step(0);
   check(a.worldDraws.some(c=>c.width===48&&c.height===56),'same candidate sprite renderer actually drawn in world');
+  check(a.actorDraws.some(d=>d[0]==='F07'&&d[7]==='C'&&d[8]?.build==='slim'&&d[8]?.height==='tall'),'face trial preserves selected individual body and proportions in world renderer');
   check(g.getState().simTick===t1,'tab switching does not advance logical clock');
   a.advance(100);check(g.getState().simTick>t1,'return to game resumes simulation');
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
@@ -126,6 +158,9 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   a.events.keydown({key:'w',repeat:false,preventDefault(){}});a.advance(100);
   check(g.getState().simTick===paused&&JSON.stringify(g.getState().camera)===camera,'game hotkeys are inactive on debug tabs');
   check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save-v4')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save-v4')).developerLooks,'experimental appearance not stored in save');
+  const reloaded=boot(html,true,'',a.storage);
+  check(profiles.every(({id,...p})=>JSON.stringify(reloaded.game.characterAppearance(id))===JSON.stringify(p)),'persistent actor IDs recover identical profiles after fresh boot and saved game load');
+  check(Object.keys(reloaded.game.developerInfo().appearance).length===0,'temporary face trials do not persist across reload');
   click(root.querySelector('#dev-tab-characters'));
   click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='reset-all'));
   check(Object.keys(g.developerInfo().appearance).length===0,'reset all restores original character graphics');
@@ -136,12 +171,14 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
-  check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&!built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art, not face trial definitions');
+  check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
   prod.nodes.start.events.click();prod.advance(100);
   check(prod.game.getState().simTick>0&&prod.nodes.stage.style.top==='50%','release game remains playable without dev tools');
   check(prod.worldDraws.some(c=>c.width===48&&c.height===56),'standalone release renders adopted stick limbs');
+  check(profiles.every(({id,...p})=>JSON.stringify(prod.game.characterAppearance(id))===JSON.stringify(p)),'standalone release retains identical individual profiles');
+  check(prod.win.GritCharacterArt.FACE_DESIGNS.length===10&&prod.win.GritCharacterArt.DIRECTIONS.length===8,'release contains approved faces and eight directions');
   log(passed+' developer workspace checks passed (DOM/Canvas mocked; actual browser review separate).');
   return passed;
 }
