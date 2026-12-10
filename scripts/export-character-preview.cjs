@@ -41,7 +41,7 @@ function exportPreview(artModule){
 }
 module.exports={exportPreview};
 if(require.main===module){
- const fs=require('node:fs'),path=require('node:path'),art=require('../dev/debug-tools.js');
+ const fs=require('node:fs'),path=require('node:path'),art=require('../art/character-art.js');
  const output=path.resolve(process.argv[2]||path.join(__dirname,'..','docs','images','character-renderers.svg'));
  fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,exportPreview(art),'utf8');console.log(output);
 }
