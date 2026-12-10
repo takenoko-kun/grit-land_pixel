@@ -744,7 +744,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // Normal orders: distance to the original destination, then walked length, then x/y.
   // A component check is computed lazily if the pathfinder fails, to avoid repeated
   // full-map searches for destinations in a disconnected region.
-  function normalStop(p,anchor,preferred=null){
+  function normalStop(p,anchor,preferred=null,detail=null){
+    if(detail)detail.reason='NO_STOP';
     if(!pointOK(anchor))return null;
     if(preferred){const c=candidate(p,preferred);if(c)return c;}
     const origin=cell(anchor),choices=[];
@@ -760,6 +761,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(!c){if(!checked){checked=true;reachable=hooks.reachableFrom?.(p)||null;}continue;}
       if(!best||c.distance<best.distance-1e-8||(Math.abs(c.distance-best.distance)<=1e-8&&(c.target.x<best.target.x||c.target.x===best.target.x&&c.target.y<best.target.y))){best=c;bestD=d2;}
     }
+    if(!best&&detail&&choices.length)detail.reason='UNREACHABLE';
     return best;
   }
   const campJob=t=>['deliver','eat','drink','buildFetch'].includes(t);
@@ -850,10 +852,10 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(j?.type==='move'&&same(j.anchor,anchor)&&freeStop(p,j.target)){
         results.push({id:p.id,accepted:true,target:{...j.target}});continue;
       }
-      const a=normalStop(p,anchor);
+      const detail={};const a=normalStop(p,anchor,null,detail);
       if(!a){
         if(j?.type==='move')release(p);
-        results.push({id:p.id,accepted:false,reason:'NO_STOP'});continue;
+        results.push({id:p.id,accepted:false,reason:detail.reason||'NO_STOP'});continue;
       }
       clearJob(p);setMotion(p,{type:'move',siteId:null,anchor,remaining:0,orderId},a);
       if(!a.path.length){clearJob(p);recoverStop(p);p.retry=.8;}
@@ -926,11 +928,12 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const anchor=j.anchor||workAnchor(j.type,site,j.target);
     let a=null;
     if(workPosition(j.type,site,cell(j.target)))a=candidate(p,j.target);
-    if(!a){p.reservedStop=null;a=jobStop(p,j.type,site,anchor);}
+    const detail={};
+    if(!a){p.reservedStop=null;a=j.type==='move'?normalStop(p,anchor,null,detail):jobStop(p,j.type,site,anchor);}
     if(a){setMotion(p,{...j,anchor},a);return true;}
     const manual=j.type==='move';
     release(p);p.retry=.8;
-    if(manual){if(j.orderId&&hooks.moveFailed)hooks.moveFailed(j.orderId,p.id,'NO_STOP');else announce(p.name+'：停止できる場所がありません',5);}
+    if(manual){if(j.orderId&&hooks.moveFailed)hooks.moveFailed(j.orderId,p.id,detail.reason||'NO_STOP');else announce(p.name+'：停止できる場所がありません',5);}
     return false;
   }
   function advance(p,dt){
@@ -1542,8 +1545,9 @@ function drawUI(){
 function drawMoveNotices(){
   // Fit the left column without covering the colony roster. Additional active
   // notices remain in the ledger until their own deadline.
-  const rows=moveNotices.state().slice(0,9);
+  const active=moveNotices.state(),rows=active.slice(0,9);
   rows.forEach((v,i)=>{const y=84+i*45;hud(16,y,330,41,C.gold0);pixelText('移動できません',27,y+3,13,'#eccb9a');pixelText(v.text,27,y+20,12,'#f2e5d0','left',302);hitTargets.push({x:16,y,w:330,h:41,action:'move-notice:'+v.id});});
+  if(active.length>rows.length){hud(16,489,330,22,C.gold0);pixelText('ほか '+(active.length-rows.length)+' 件',27,492,12,'#f2e5d0');}
 }
 function notify(message,seconds=3.2){notification=message;notificationTimer=seconds;}
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
