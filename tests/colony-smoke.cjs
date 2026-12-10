@@ -1,7 +1,7 @@
 // Grit-Land colony smoke and regression tests. Run: node tests/colony-smoke.cjs
 // No third-party packages required. Canvas and DOM are mocked; this does not replace a real browser test.
 'use strict';
-function runTests(html, log){
+function runTests(html,log,artSource=''){
   const source=html.split('<script>')[1].split('</script>')[0];
   let count=0;
   function check(ok,label){if(!ok)throw Error('FAIL: '+label);count++;log('PASS: '+label);}
@@ -557,6 +557,8 @@ function runTests(html, log){
       return {width:1280,height:720,style:{},handlers,getContext(){return ctx;},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720};},addEventListener(k,f){handlers[k]=f;}};
     }
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
+    win.document=doc;
+    if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
     new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
@@ -792,4 +794,4 @@ function runTests(html, log){
 }
 const fs = require('node:fs');
 const path = require('node:path');
-runTests(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),console.log);
+runTests(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),console.log,fs.readFileSync(path.join(__dirname,'..','art','character-art.js'),'utf8'));
