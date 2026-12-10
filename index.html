@@ -1287,6 +1287,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           if(j.phase==='moving'){
             if(!rs||!same(rs,j.target)||!v.path.length||!pathOK(v,v.path,rs)||oc&&v.walking)reject();
           }else if(rs||v.path.length||!oc||!same(oc,j.target)||v.walking)reject();
+          if(c&&!['deliver','buildDeliver'].includes(j.type))reject();
           if(j.type==='gather'&&(!site||!newSites.includes(site)||site.amount<1||c||v.priority!==site.kind&&site.kind!=='water'))reject();
           if(j.type==='deliver'&&(site||!c||Object.hasOwn(c,'buildId')||v.priority==='off'))reject();
           if(j.type==='eat'){if(site||c)reject();reservedFood++;}
