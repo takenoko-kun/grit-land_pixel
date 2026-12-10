@@ -12,6 +12,10 @@ function runTests(html, log){
   const route=(x,y,tx,ty)=>[{x:Math.floor(tx),y:Math.floor(ty)}], sim=()=>core(fixture,route,()=>true);
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
+  function fixtureProfile(p,role){
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0};
+    if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
+  }
   function fixtureStock(s,kind,n){
     const rows=s.inventory.stacks.filter(v=>v.place==='stock'&&v.kind===kind);
     s.inventory.created[kind]+=n-s.stock[kind];s.stock[kind]=n;
@@ -38,9 +42,9 @@ function runTests(html, log){
   const expected=before.stock.wood+before.pawns[0].cargo.amount;
   check(until(restored,()=>restored.stock.wood===expected,20),'saved cargo delivered once');
   restored.pawns.forEach(p=>restored.setPriority(p.id,'off'));run(restored,8);check(restored.stock.wood===expected,'no duplicate delivery');
-  s=sim();const hungry=s.snapshot();fixtureStock(hungry,'food',1);hungry.pawns.forEach(p=>{p.food=25;p.priority='off';});s.restore(hungry);run(s,1);
+  s=sim();const hungry=s.snapshot();fixtureStock(hungry,'food',1);hungry.pawns.forEach(p=>{p.food=25;fixtureProfile(p,'off');});s.restore(hungry);run(s,1);
   check(s.state().mealsReserved===1&&s.stock.food===1,'reserve last meal without consuming');run(s,3);check(s.stock.food===0&&s.pawns.filter(p=>p.food>35).length===1,'consume last meal once');
-  s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;p.priority='off';});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
+  s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;fixtureProfile(p,'off');});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
   s=core({...fixture,starts:[{x:-5.5,y:.5},{x:-5.5,y:1.5},{x:-5.5,y:2.5}]},()=>[],()=>true);run(s,2);check(s.state().reservations.length===0&&s.stock.wood===0,'unreachable job reserves nothing, including adjacent work tiles');
   // Clock, drinking and material conservation (M2 subset).
   const fixture2={...fixture,plots:[{id:'wall-1',kind:'wall',x:4.5,y:2.5},{id:'bed-1',kind:'bed',x:6.5,y:2.5}]};
@@ -49,7 +53,7 @@ function runTests(html, log){
     let allow=true;
     const c=core(fixture2,route,(x,y)=>!walls.has(key(x,y)),()=>{},
       {setWall:(p,on)=>on?walls.add(key(p.x,p.y)):walls.delete(key(p.x,p.y)),canBlock:()=>allow});
-    const snap=c.snapshot();fixtureStock(snap,'wood',wood);snap.pawns.forEach((p,i)=>p.priority=i<workers?'build':'off');
+    const snap=c.snapshot();fixtureStock(snap,'wood',wood);snap.pawns.forEach((p,i)=>fixtureProfile(p,i<workers?'build':'off'));
     if(!c.restore(snap))throw Error('fixture restore failed');
     return {c,walls,allow:v=>{allow=v;}};
   }
@@ -88,10 +92,10 @@ function runTests(html, log){
   const builtSave=c.snapshot(),builtCopy=construction();check(builtCopy.c.restore(builtSave)&&builtCopy.walls.has('4,2')&&builtCopy.c.plots[0].status==='built','wall collision restored on load');
   const malformed=c.snapshot();malformed.stock.wood=-1;const old=JSON.stringify(c.snapshot());check(!c.restore(malformed)&&JSON.stringify(c.snapshot())===old,'invalid stock save rejected without changing colony');
   a2=construction(6);c=a2.c;c.planBuild('bed-1');check(until(c,()=>c.plots[1].status==='built')&&totalWood(c)===6,'bed requires six wood, including split deliveries');
-  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
+  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;fixtureProfile(p,'off');p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
   run(c,.2);check(c.pawns.filter(p=>p.job?.siteId==='bed-1').length===1&&c.pawns.filter(p=>p.job?.type==='rest').length===3,'one resident reserves bed; others rest on ground');
   check(until(c,()=>c.pawns.every(p=>p.rest>=90),20),'all residents recover rest');
-  a2=construction();c=a2.c;const thirsty=c.snapshot();fixtureStock(thirsty,'water',1);thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
+  a2=construction();c=a2.c;const thirsty=c.snapshot();fixtureStock(thirsty,'water',1);thirsty.pawns.forEach(p=>{p.thirst=20;fixtureProfile(p,'off');});
   check(c.restore(thirsty),'restore thirsty residents');run(c,1);
   check(c.state().drinksReserved===1&&c.stock.water===1,'reserve last drink exactly once');
   const drinking=c.snapshot(),drinkCopy=construction().c;check(drinkCopy.restore(drinking)&&drinkCopy.state().drinksReserved===1,'drink reservation reconstituted on reload');
@@ -233,7 +237,7 @@ function runTests(html, log){
   let wallFixture=gridSim({continuous:true,starts:[{x:2.5,y:7.5},{x:7.5,y:8.5},{x:2.5,y:9.5}],plots:[{id:'wall-1',kind:'wall',x:7.5,y:7.5}]});
   function readyWall(f){
     const v=f.g.snapshot();v.plots[0]={id:'wall-1',status:'planned',materials:0,progress:10};fixtureMint(v,'wood',4,'plot','wall-1');
-    v.pawns.forEach((p,i)=>{p.priority=i===1?'build':'off';});
+    v.pawns.forEach((p,i)=>{fixtureProfile(p,i===1?'build':'off');});
     if(!f.g.restore(v))throw Error('wall fixture restore failed');
   }
   readyWall(wallFixture);
@@ -303,7 +307,7 @@ function runTests(html, log){
   rejectColony('reject extra stock resource',v=>v.stock.unknown=1);
   rejectColony('reject NaN need without mutation',v=>v.pawns[0].food=NaN);
   rejectColony('reject out-of-range thirst',v=>v.pawns[0].thirst=101);
-  rejectColony('reject invalid priority',v=>v.pawns[0].priority='magic');
+  rejectColony('reject invalid priority',v=>v.pawns[0].priorities.build='magic');
   rejectColony('reject invalid animation direction',v=>v.pawns[0].dir=8);
   rejectColony('reject invalid job retry',v=>v.pawns[0].retry=-1);
   rejectColony('reject nonexistent plot ID',v=>v.plots[0].id='bad-wall');
@@ -470,12 +474,14 @@ function runTests(html, log){
   const key=k=>a.events.keydown({key:k,repeat:false,preventDefault(){}});
   key('c');check(g.getState().colonyOpen,'C opens settlement management');g.step(1);
   a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:800,clientY:270,shiftKey:false});
-  check(g.colonyState().pawns[0].priority==='stone','work priority UI click');
+  check(g.getState().workTab,'resident work settings button opens priority matrix');g.step(0);
+  a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:735,clientY:325,shiftKey:false});
+  check(g.workState().residents[0].priorities.stone===1,'work priority UI click enables stone gathering');
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
-  const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.colonyState().pawns[0].priority==='stone','reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v3'));legacy.version=2;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v2',legacyText);store.delete('grit-land-pixel-save-v3');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v2')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v4'));legacy.version=3;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v3',legacyText);store.delete('grit-land-pixel-save-v4');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v3')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -586,10 +592,10 @@ function runTests(html, log){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v3';
-  check(safe.getState().saveStatus.version===3&&safe.getState().saveStatus.colonyVersion===5&&safe.save(),'new root v3 and colony v5 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v4';
+  check(safe.getState().saveStatus.version===4&&safe.getState().saveStatus.colonyVersion===6&&safe.save(),'new root v4 and colony v6 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===3&&good.colony.version===5&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===4&&good.colony.version===6&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -657,7 +663,7 @@ function runTests(html, log){
   // Integrated game UI: location breakdown uses the same ledger as simulation.
   store.clear();const logisticsUI=boot(),lg=logisticsUI.game,lc=logisticsUI.doc.getElementById('game');
   lg.setSpeed(0);lg.input('c');lg.step(0);
-  lc.handlers.pointerdown({button:0,clientX:635,clientY:565,shiftKey:false});
+  lc.handlers.pointerdown({button:0,clientX:565,clientY:565,shiftKey:false});
   check(lg.getState().stockTab&&lg.getState().colonyOpen&&!lg.getState().buildTab,'inventory summary is reachable from colony menu');
   lg.step(0);lc.handlers.pointerdown({button:0,clientX:450,clientY:565,shiftKey:false});
   check(!lg.getState().stockTab&&lg.getState().colonyOpen,'inventory view returns to resident management');
