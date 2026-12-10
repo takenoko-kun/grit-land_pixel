@@ -55,10 +55,31 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   const stateBefore=JSON.stringify(g.colonyState());
   for(const id of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
     const sprite=a.win.__devCharacterArt.frame(id,face,pose,'#f4efd7','stone');
-    if(!sprite||sprite.width!==32||sprite.height!==48||!sprite.ops?.some(op=>op.k==='fillRect')||sprite.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>32||op.args[1]+op.args[3]>48)))throw Error('invalid sprite '+[id,face,pose].join('/'));
+    if(!sprite||sprite.width!==48||sprite.height!==56||!sprite.ops?.some(op=>op.k==='fillRect')||sprite.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56)))throw Error('invalid sprite '+[id,face,pose].join('/'));
   }
-  check(true,'96 design/direction/pose combinations render within 32×48 sprite cells');
-  const signature=id=>JSON.stringify(a.win.__devCharacterArt.frame(id,'front','idle').ops);
+  check(true,'96 design/direction/pose combinations render within 48×56 sprite cells');
+  const art=a.win.__devCharacterArt;
+  function pixelMap(sprite){
+    const out=new Array(sprite.width*sprite.height).fill(null);
+    for(const op of sprite.ops)if(op.k==='fillRect'){const [x,y,w,h]=op.args;for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++)out[yy*sprite.width+xx]=op.color;}
+    return out;
+  }
+  const signature=id=>JSON.stringify(pixelMap(art.frame(id,'front','idle')));
+  check(art.anchor.x===24&&art.anchor.y===54,'shared native foot anchor at 24,54');
+  const frontHeights=[];
+  for(const id of ['A','B','C','D']){
+    const front=art.frame(id,'front','idle'),pix=pixelMap(front),occupied=pix.map((c,i)=>c?i:-1).filter(i=>i>=0),ys=occupied.map(i=>Math.floor(i/48));
+    frontHeights.push(Math.max(...ys)-Math.min(...ys)+1);
+    check(Math.min(...ys)>0&&Math.max(...ys)>=52&&Math.max(...ys)<=55,'art '+id+' fits native canvas and reaches foot baseline');
+    const frames=['idle','walk-a','walk-b','carry','carry-a','carry-b'].map(p=>JSON.stringify(pixelMap(art.frame(id,'front',p))));
+    check(new Set(frames).size===6,'art '+id+' has six distinct action frames');
+    check(new Set(['front','right','back','left'].map(f=>JSON.stringify(pixelMap(art.frame(id,f,'idle'))))).size===4,'art '+id+' has four distinct directional views');
+    check(JSON.stringify(pixelMap(art.frame(id,'front','idle','#98a8bf')))!==JSON.stringify(pix),'art '+id+' reacts to light palette');
+    check(art.frame(id,'front','idle')===front,'art '+id+' cached frame reused');
+    check(JSON.stringify(pixelMap(art.frame(id,'front','carry','#f4efd7','stone')))!==JSON.stringify(pixelMap(art.frame(id,'front','carry','#f4efd7','food'))),'art '+id+' displays resource-specific cargo');
+  }
+  check(new Set(frontHeights).size>=3,'silhouettes have distinct native heights, not only costume swaps');
+  check(art.frame('invalid','front','idle')===null,'invalid art id rejected');
   check(new Set(['A','B','C','D'].map(signature)).size===4,'four genuinely different pixel graphics');
   check(!g.setDeveloperAppearance('missing','A')&&!g.setDeveloperAppearance('player','Z'),'unknown appearance or actor rejected');
   const selected=panel.querySelector('[data-actor]');selected.value='settler-1';root.events.change({target:selected});
@@ -67,7 +88,7 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   check(ws.active==='game'&&panel.hidden&&g.developerInfo().appearance['settler-1']==='B','try-on applies only chosen actor and returns to game');
   check(JSON.stringify(g.colonyState())===stateBefore,'try-on changes no colony simulation data');
   a.worldDraws.length=0;g.step(0);
-  check(a.worldDraws.some(c=>c.width===32&&c.height===48),'same candidate sprite renderer actually drawn in world');
+  check(a.worldDraws.some(c=>c.width===48&&c.height===56),'same candidate sprite renderer actually drawn in world');
   check(g.getState().simTick===t1,'tab switching does not advance logical clock');
   a.advance(100);check(g.getState().simTick>t1,'return to game resumes simulation');
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
