@@ -343,6 +343,110 @@ function runTests(html, log){
   const woodReserve=construction(4,3);woodReserve.c.planBuild('wall-1');run(woodReserve.c,.4);
   const wr=woodReserve.c.snapshot(),wrText=JSON.stringify(wr);fixtureStock(wr,'wood',3);
   check(!woodReserve.c.restore(wr)&&JSON.stringify(woodReserve.c.snapshot())===wrText,'reject reserved wood exceeding saved stock');
+  // SYS-210: physical stacks, transfer identity, quantity claims and conservation.
+  function ledgerOK(g){
+    const v=g.state(),inv=v.inventory,ids=new Set(inv.stacks.map(s=>s.id));
+    if(ids.size!==inv.stacks.length||new Set(v.pawns.filter(p=>p.job).map(p=>p.job.jobId)).size!==v.pawns.filter(p=>p.job).length)return false;
+    for(const row of inv.summary){
+      if(row.total!==row.stock+row.ground+row.cargo+row.plot||row.total+row.consumed!==inv.created[row.kind]||v.stock[row.kind]!==row.stock)return false;
+    }
+    for(const s of inv.stacks){
+      const held=inv.quantityReservations.filter(r=>r.stackId===s.id).reduce((n,r)=>n+r.amount,0);
+      if(!Number.isSafeInteger(s.amount)||s.amount<1||held>s.amount||held>0&&!['stock','ground'].includes(s.place))return false;
+    }
+    return inv.quantityReservations.every(r=>ids.has(r.stackId))&&v.pawns.every(p=>{
+      const rows=inv.stacks.filter(s=>s.place==='cargo'&&s.owner===p.id);
+      return rows.length<=1&&(!rows.length?!p.cargo:p.cargo?.stackId===rows[0].id&&p.cargo.amount===rows[0].amount);
+    });
+  }
+  const sourceLayout={camp:{x:8.5,y:8.5},starts:[{x:3.5,y:4.5},{x:3.5,y:5.5},{x:4.5,y:5.5}],sites:[{id:'wood-1',kind:'wood',x:4.5,y:4.5}]};
+  const extracted=gridSim(sourceLayout);extracted.g.setPriority(id1,'wood');
+  const initialSource=extracted.g.sites[0].amount;
+  check(until(extracted.g,()=>extracted.g.groundStacks().length>0,20),'gather creates actual ground stack');
+  const mined=extracted.g.groundStacks()[0];
+  check(mined.kind==='wood'&&mined.amount===4&&mined.x===4.5&&mined.y===4.5&&extracted.g.stock.wood===0&&extracted.g.sites[0].amount===initialSource-4&&ledgerOK(extracted.g),'harvest debits source once and does not credit storage');
+  const groundSave=extracted.g.snapshot(),groundReload=gridSim(sourceLayout);
+  check(groundReload.g.restore(groundSave)&&JSON.stringify(groundReload.g.snapshot())===JSON.stringify(groundSave),'save and reload an uncollected resource stack exactly');
+  check(until(extracted.g,()=>extracted.g.pawns[0].job?.type==='haulPickup',10)&&extracted.g.state().inventory.quantityReservations.some(v=>v.stackId===mined.id),'haul pickup reserves a specific ground stack');
+  const pickupSave=extracted.g.snapshot(),pickupReload=gridSim(sourceLayout);
+  check(pickupReload.g.restore(pickupSave)&&JSON.stringify(pickupReload.g.snapshot())===JSON.stringify(pickupSave),'save and reload reservation before pickup exactly');
+  check(until(extracted.g,()=>extracted.g.pawns[0].job?.type==='deliver',20)&&extracted.g.pawns[0].cargo.stackId===mined.id&&extracted.g.groundStacks().length===0&&extracted.g.stock.wood===0,'full pickup moves original stack ID to sole cargo owner');
+  const cargoSave=extracted.g.snapshot(),cargoReload=gridSim(sourceLayout);
+  check(cargoReload.g.restore(cargoSave)&&JSON.stringify(cargoReload.g.snapshot())===JSON.stringify(cargoSave),'save and reload carrying phase preserves physical owner');
+  check(until(extracted.g,()=>extracted.g.stock.wood===4,20)&&extracted.g.state().inventory.stacks.some(s=>s.id===mined.id&&s.place==='stock'&&s.owner==='camp')&&ledgerOK(extracted.g),'arrival transfers same stack into storage exactly once');
+  extracted.g.setPriority(id1,'off');
+  const initialDone=extracted.g.snapshot();
+  run(extracted.g,4);check(extracted.g.stock.wood===4&&extracted.g.sites[0].amount===initialSource-4&&extracted.g.state().inventory.created.wood===4,'no repeated credit after completed transport');
+
+  const sharedLayout={camp:{x:9.5,y:9.5},starts:[{x:4.5,y:3.5},{x:5.5,y:3.5},{x:6.5,y:3.5}]};
+  const shared=gridSim(sharedLayout),sharedSeed=shared.g.snapshot();
+  const sharedId=fixtureMint(sharedSeed,'wood',10,'ground',null,{x:5.5,y:4.5});
+  check(shared.g.restore(sharedSeed),'seed shared ten-unit ground stack');
+  shared.g.pawns.forEach(p=>shared.g.setPriority(p.id,'build'));shared.g.update(1/60);
+  let claims=shared.g.state().inventory.quantityReservations;
+  check(claims.length===3&&claims.every(r=>r.stackId===sharedId)&&claims.reduce((n,r)=>n+r.amount,0)===10&&new Set(claims.map(r=>r.jobId)).size===3&&shared.g.groundStacks()[0].amount===10,'three jobs reserve disjoint quantities of one stack without moving it');
+  const revoked=claims.find(r=>r.pawnId===id2).amount;
+  shared.g.setPriority(id2,'off');
+  check(shared.g.state().inventory.quantityReservations.reduce((n,r)=>n+r.amount,0)===10-revoked&&shared.g.groundStacks()[0].amount===10,'OFF before pickup releases only its quantity reservation');
+  shared.g.setPriority(id2,'build');shared.g.update(1/60);
+  check(shared.g.state().inventory.quantityReservations.reduce((n,r)=>n+r.amount,0)===10,'released quantity can be reserved by a later job');
+  const multiSave=shared.g.snapshot(),multiText=JSON.stringify(multiSave),multiCopy=gridSim(sharedLayout);
+  check(multiCopy.g.restore(multiSave)&&JSON.stringify(multiCopy.g.snapshot())===multiText,'multiple claims on one stack survive exact save and reload');
+  const multiResult=()=>shared.g.stock.wood===10;
+  for(let i=0;i<1800&&!multiResult();i++){shared.g.update(1/60);if(!ledgerOK(shared.g))throw Error('ledger invariant failed during split transfer');}
+  check(multiResult()&&shared.g.state().inventory.ground.length===0&&shared.g.state().inventory.quantityReservations.length===0&&ledgerOK(shared.g),'partial pickups split unique stacks and all ten units arrive without duplication');
+  check(shared.g.state().inventory.stacks.filter(v=>v.kind==='wood'&&v.place==='stock').length===3&&shared.g.state().inventory.stacks.some(v=>v.id===sharedId&&v.place==='stock'),'split assigns new IDs only to partial lots and retains original remaining ID');
+
+  const dropped=gridSim(sharedLayout),dropSeed=dropped.g.snapshot();
+  const dropId=fixtureMint(dropSeed,'stone',4,'ground',null,{x:5.5,y:4.5});
+  check(dropped.g.restore(dropSeed),'seed interruption fixture');dropped.g.setPriority(id1,'build');
+  check(until(dropped.g,()=>dropped.g.pawns[0].cargo?.stackId===dropId,15),'resident has actual carried ground stack');
+  run(dropped.g,.2);const dropPoint={x:Math.floor(dropped.g.pawns[0].x)+.5,y:Math.floor(dropped.g.pawns[0].y)+.5};
+  check(dropped.g.moveResidents(id1,2.5,2.5,99)[0].accepted&&!dropped.g.pawns[0].cargo&&dropped.g.groundStacks().some(s=>s.id===dropId&&s.x===dropPoint.x&&s.y===dropPoint.y&&s.amount===4)&&dropped.g.stock.stone===0&&ledgerOK(dropped.g),'manual move interrupts haul and drops exact cargo at current tile');
+  dropped.g.setPriority(id1,'off');dropped.g.cancelMove(id1);run(dropped.g,2);
+  check(dropped.g.groundStacks().some(s=>s.id===dropId)&&dropped.g.stock.stone===0,'OFF residents do not secretly teleport dropped cargo to storage');
+  dropped.g.setPriority(id1,'build');
+  check(until(dropped.g,()=>dropped.g.stock.stone===4,20)&&ledgerOK(dropped.g),'dropped pile can be collected later by enabled resident');
+
+  const groundMeals=gridSim(sharedLayout),mealSeed=groundMeals.g.snapshot();
+  fixtureStock(mealSeed,'food',0);const mealId=fixtureMint(mealSeed,'food',2,'ground',null,{x:5.5,y:4.5});
+  mealSeed.pawns.forEach(p=>{p.food=20;p.retry=0;});check(groundMeals.g.restore(mealSeed),'seed food available only on ground');
+  groundMeals.g.update(1/60);
+  check(groundMeals.g.state().mealsReserved===2&&groundMeals.g.state().inventory.quantityReservations.every(r=>r.stackId===mealId)&&groundMeals.g.stock.food===0,'two OFF residents reserve available ground food without requiring storage');
+  check(until(groundMeals.g,()=>groundMeals.g.state().inventory.consumed.food===2,15)&&groundMeals.g.pawns.filter(p=>p.food>35).length===2&&ledgerOK(groundMeals.g),'ground food is consumed once per claim and third resident cannot overdraw');
+
+  const smallLots=construction(),lotSeed=smallLots.c.snapshot();
+  const lots=[fixtureMint(lotSeed,'wood',1,'stock','camp'),fixtureMint(lotSeed,'wood',1,'stock','camp'),fixtureMint(lotSeed,'wood',2,'stock','camp')];
+  check(smallLots.c.restore(lotSeed)&&smallLots.c.planBuild('wall-1'),'three small material stacks can supply one blueprint');
+  check(until(smallLots.c,()=>smallLots.c.plots[0].status==='built',90)&&smallLots.c.state().inventory.consumed.wood===4&&smallLots.c.state().inventory.totals.wood===0&&lots.every(id=>!smallLots.c.state().inventory.stacks.some(s=>s.id===id))&&ledgerOK(smallLots.c),'construction consumes exactly four units from several small stacks on completion');
+  const stockReadonly=smallLots.c.stock;try{stockReadonly.wood=99;}catch(e){}
+  check(smallLots.c.stock.wood===0,'stock projection cannot create items by assignment');
+
+  const validationCopy=gridSim(sharedLayout);check(validationCopy.g.restore(multiSave),'prepare multi-claim validation fixture');
+  function rejectInventory(label,mutate,source=multiSave,fixture=validationCopy){
+    const v=cloneSave(source),before=JSON.stringify(fixture.g.snapshot());mutate(v);
+    check(!fixture.g.restore(v)&&JSON.stringify(fixture.g.snapshot())===before,label);
+  }
+  rejectInventory('reject duplicated physical stack ID',v=>v.inventory.stacks.push({...v.inventory.stacks[0]}));
+  rejectInventory('reject ID counter that could reuse active stack ID',v=>v.inventory.nextStackId=1);
+  rejectInventory('reject duplicated job ID',v=>v.pawns[1].job.jobId=v.pawns[0].job.jobId);
+  rejectInventory('reject job ID counter that could reuse a live job ID',v=>v.inventory.nextJobId=1);
+  rejectInventory('reject nonpositive physical stack quantity',v=>v.inventory.stacks.find(s=>s.id===sharedId).amount=0);
+  rejectInventory('reject unknown stack owner/location kind',v=>v.inventory.stacks.find(s=>s.id===sharedId).place='other');
+  rejectInventory('reject ground stack carrying a false warehouse owner',v=>v.inventory.stacks.find(s=>s.id===sharedId).owner='camp');
+  rejectInventory('reject ground pile outside map',v=>v.inventory.stacks.find(s=>s.id===sharedId).x=-1.5);
+  rejectInventory('reject fake stock projection even with valid ledger',v=>v.stock.wood=10);
+  rejectInventory('reject resource conservation mismatch',v=>v.inventory.created.wood++);
+  rejectInventory('reject over-reservation despite consistent ledger totals',v=>{v.inventory.stacks.find(s=>s.id===sharedId).amount=9;v.inventory.created.wood=9;});
+  rejectInventory('reject missing claimed stack reference',v=>v.pawns[0].job.stackId='stack-999');
+  rejectInventory('reject job anchor detached from claimed source',v=>v.pawns[0].job.anchor.x+=1);
+  rejectInventory('reject claim on non-ground stack for haul pickup',v=>{const r=v.inventory.stacks.find(s=>s.id===sharedId);Object.assign(r,{place:'stock',owner:'camp',x:null,y:null});v.stock.wood=10;});
+  rejectInventory('reject missing cargo identity despite correct quantities',v=>v.pawns[0].cargo.stackId='stack-999',cargoSave,cargoReload);
+  rejectInventory('reject cargo assigned to unknown resident',v=>v.inventory.stacks.find(s=>s.id===mined.id).owner='unknown',cargoSave,cargoReload);
+  rejectInventory('reject two physical cargo stacks on one resident',v=>{fixtureMint(v,'wood',1,'cargo',id1);},cargoSave,cargoReload);
+  const builtLedger=smallLots.c.snapshot(),builtText=JSON.stringify(builtLedger);
+  const badConsumed=cloneSave(builtLedger);badConsumed.inventory.created.wood++;badConsumed.inventory.consumed.wood++;
+  check(!smallLots.c.restore(badConsumed)&&JSON.stringify(smallLots.c.snapshot())===builtText,'reject fabricated construction consumption even when ledger sums balance');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -550,6 +654,21 @@ function runTests(html, log){
   for(let i=0;i<12;i++){stress.step(120);if(!stress.save()){savesOK=false;break;}const raw=store.get(saveKey);if(!stress.load()||!stress.save()||store.get(saveKey)!==raw){roundTripsOK=false;break;}}
   check(savesOK,'all 12 live construction and need-cycle snapshots pass strict save validation');
   check(roundTripsOK,'repeated live save/load during building, hauling, gathering and needs is exact');
+  // Integrated game UI: location breakdown uses the same ledger as simulation.
+  store.clear();const logisticsUI=boot(),lg=logisticsUI.game,lc=logisticsUI.doc.getElementById('game');
+  lg.setSpeed(0);lg.input('c');lg.step(0);
+  lc.handlers.pointerdown({button:0,clientX:635,clientY:565,shiftKey:false});
+  check(lg.getState().stockTab&&lg.getState().colonyOpen&&!lg.getState().buildTab,'inventory summary is reachable from colony menu');
+  lg.step(0);lc.handlers.pointerdown({button:0,clientX:450,clientY:565,shiftKey:false});
+  check(!lg.getState().stockTab&&lg.getState().colonyOpen,'inventory view returns to resident management');
+  const isolatedView=lg.inventoryState();isolatedView.stacks[0].amount=9999;
+  check(lg.inventoryState().stacks[0].amount!==9999,'debug inventory view is a detached copy, not mutable state');
+  lg.input('c');lg.setSpeed(6);lg.step(1200);
+  const worldInv=lg.inventoryState(),worldColony=lg.colonyState();
+  check(worldInv.summary.every(r=>r.total+r.consumed===worldInv.created[r.kind]&&r.total===r.stock+r.ground+r.cargo+r.plot&&r.stock===worldColony.stock[r.kind]),'live world preserves material balance across locations');
+  check(lg.save(),'live logistics state passes full game save validation');
+  const logisticsRaw=store.get(saveKey),logisticsReload=boot().game;
+  check(logisticsReload.save()&&store.get(saveKey)===logisticsRaw,'live logistics save resumes exact stack IDs, owners and reservations');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
