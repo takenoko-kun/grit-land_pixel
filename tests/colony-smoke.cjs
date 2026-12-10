@@ -19,7 +19,7 @@ function runTests(html, log){
   s=sim();const hungry=s.snapshot();hungry.stock.food=1;hungry.pawns.forEach(p=>{p.food=25;p.priority='off';});s.restore(hungry);run(s,1);
   check(s.state().mealsReserved===1&&s.stock.food===1,'reserve last meal without consuming');run(s,3);check(s.stock.food===0&&s.pawns.filter(p=>p.food>35).length===1,'consume last meal once');
   s=sim();const tired=s.snapshot();tired.pawns.forEach(p=>{p.rest=15;p.priority='off';});s.restore(tired);run(s,8);check(s.pawns.every(p=>p.rest>=90),'rest recovery');
-  s=core(fixture,()=>[],()=>true);run(s,2);check(s.state().reservations.length===0&&s.stock.wood===0,'unreachable job reserves nothing');
+  s=core({...fixture,starts:[{x:-5.5,y:.5},{x:-5.5,y:1.5},{x:-5.5,y:2.5}]},()=>[],()=>true);run(s,2);check(s.state().reservations.length===0&&s.stock.wood===0,'unreachable job reserves nothing, including adjacent work tiles');
   // Clock, drinking and material conservation (M2 subset).
   const fixture2={...fixture,plots:[{id:'wall-1',kind:'wall',x:4.5,y:2.5},{id:'bed-1',kind:'bed',x:6.5,y:2.5}]};
   function construction(wood=0,workers=1){
@@ -74,6 +74,117 @@ function runTests(html, log){
   check(c.state().drinksReserved===1&&c.stock.water===1,'reserve last drink exactly once');
   const drinking=c.snapshot(),drinkCopy=construction().c;check(drinkCopy.restore(drinking)&&drinkCopy.state().drinksReserved===1,'drink reservation reconstituted on reload');
   run(drinkCopy,4);check(drinkCopy.stock.water===0&&drinkCopy.pawns.filter(p=>p.thirst>35).length===1,'last drink consumed once after reload');
+  // SYS-110: stop reservations are exclusive; transit is not.
+  function gridSim(options={}){
+    const w=options.width||16,h=options.height||16,solid=new Set(options.blocks||[]);
+    const key=(x,y)=>Math.floor(x)+','+Math.floor(y);
+    const bounds=(x,y)=>x>=0&&x<w&&y>=0&&y<h;
+    const valid=(x,y)=>bounds(x,y)&&!solid.has(key(x,y));
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    function route(sx,sy,tx,ty){
+      const a={x:Math.floor(sx),y:Math.floor(sy)},b={x:Math.floor(tx),y:Math.floor(ty)};
+      if(!valid(a.x,a.y)||!valid(b.x,b.y))return [];
+      const q=[a],seen=new Map([[key(a.x,a.y),null]]),end=key(b.x,b.y);
+      for(let i=0;i<q.length;i++){
+        const p=q[i],k=key(p.x,p.y);if(k===end){let v=p,path=[];while(seen.get(key(v.x,v.y))){path.push(v);v=seen.get(key(v.x,v.y));}return path.reverse();}
+        for(const [dx,dy] of dirs){
+          const x=p.x+dx,y=p.y+dy,k=key(x,y);
+          if(!valid(x,y)||seen.has(k)||(dx&&dy&&(!valid(x,p.y)||!valid(p.x,y))))continue;
+          seen.set(k,p);q.push({x,y});
+        }
+      }
+      return [];
+    }
+    const layout={camp:options.camp||{x:8.5,y:8.5},starts:options.starts||[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}],sites:options.sites||[],plots:options.plots||[]};
+    const g=core(layout,route,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y))});
+    g.pawns.forEach(p=>g.setPriority(p.id,'off'));
+    return {g,solid,valid,layout};
+  }
+  const cellKey=p=>Math.floor(p.x)+','+Math.floor(p.y);
+  function stopInvariant(g,valid){
+    const s=g.state(),claims=new Map(),ps=new Map(s.pawns.map(p=>[p.id,p]));
+    for(const t of [...s.stopReservations,...s.stopOccupancy]){
+      const k=cellKey(t);if(claims.has(k)&&claims.get(k)!==t.pawnId)return false;
+      if(!valid(t.x,t.y)||!ps.has(t.pawnId))return false;claims.set(k,t.pawnId);
+    }
+    return s.pawns.every(p=>{
+      if(p.reservedStop&&(p.job?.phase!=='moving'||cellKey(p.reservedStop)!==cellKey(p.job.target)))return false;
+      if(p.occupiedStop&&cellKey(p)!==cellKey(p.occupiedStop))return false;
+      if(p.job?.phase==='moving'&&!p.reservedStop)return false;
+      if(p.job?.phase!=='moving'&&!p.waitingStop&&!p.occupiedStop)return false;
+      if(p.waitingStop&&(p.job||p.occupiedStop||p.reservedStop))return false;
+      return true;
+    });
+  }
+  function walkUntil(f,pred,seconds=25){
+    for(let i=0;i<seconds*60;i++){
+      if(!stopInvariant(f.g,f.valid))throw Error('stop invariant violated at tick '+i);
+      if(pred())return true;f.g.update(1/60);
+    }
+    return stopInvariant(f.g,f.valid)&&pred();
+  }
+  const id1='settler-1',id2='settler-2',id3='settler-3';
+  let z=gridSim(),r1=z.g.pawns[0],r2=z.g.pawns[1],r3=z.g.pawns[2];
+  check(z.g.state().stopOccupancy.length===3&&stopInvariant(z.g,z.valid),'initial resident stop cells are unique');
+  const origin=cellKey(r1),startX=r1.x,startY=r1.y;
+  check(z.g.moveResidents([id1],10.5,10.5)[0].accepted&&cellKey(r1.occupiedStop)===origin&&cellKey(r1.reservedStop)==='10,10','admitted order reserves destination while resident still occupies origin');
+  z.g.update(1/60);
+  check(!r1.occupiedStop&&cellKey(r1)===origin&&(r1.x!==startX||r1.y!==startY)&&cellKey(r1.reservedStop)==='10,10','first actual movement releases origin before crossing cell boundary');
+  check(z.g.moveResidents([id2],2.5,3.5)[0].accepted&&cellKey(r2.reservedStop)==='2,3','released departure cell can be reserved by another resident');
+  check(walkUntil(z,()=>!r1.job&&!r2.job)&&stopInvariant(z.g,z.valid)&&cellKey(r1.occupiedStop)==='10,10','arrival converts reservation into exclusive occupancy');
+  check(z.g.state().stopReservations.length===0,'completed movement leaves no stop reservation');
+  z=gridSim();z.g.pawns.reverse();const group=z.g.moveResidents([id3,id2,id1,id1],8.5,8.5);
+  check(group.length===3&&group[0].id===id1&&cellKey(group[0].target)==='8,8','batch contention resolved by fixed resident ID independent of request and storage order');
+  check(new Set(group.map(v=>cellKey(v.target))).size===3&&group.every(v=>v.accepted),'other residents get distinct reachable alternatives');
+  check(group.slice(1).every(v=>Math.hypot(v.target.x-8.5,v.target.y-8.5)===1),'normal alternatives use nearest original destination, not nearest to mover');
+  const beforeDeparture=z.g.snapshot(),restoreGroup=gridSim();
+  check(restoreGroup.g.restore(beforeDeparture)&&JSON.stringify(restoreGroup.g.state().stopReservations)===JSON.stringify(z.g.state().stopReservations)&&JSON.stringify(restoreGroup.g.state().stopOccupancy)===JSON.stringify(z.g.state().stopOccupancy),'predeparture save restores origin occupancy and destination reservations');
+  check(walkUntil(restoreGroup,()=>restoreGroup.g.pawns.every(p=>!p.job))&&restoreGroup.g.state().stopOccupancy.length===3,'restored group reaches distinct destinations');
+  z=gridSim();r1=z.g.pawns[0];r2=z.g.pawns[1];r3=z.g.pawns[2];
+  const first=z.g.moveResidents([id2],11.5,10.5)[0],alt=z.g.moveResidents([id1],11.5,10.5)[0];
+  check(first.accepted&&alt.accepted&&cellKey(first.target)!==cellKey(alt.target)&&cellKey(r2.reservedStop)==='11,10','later lower ID cannot steal an existing stop reservation');
+  z.g.update(1/60);
+  check(z.g.cancelMove(id2)&&!r2.reservedStop,'cancelling movement releases old destination immediately');
+  check(cellKey(r1.reservedStop)===cellKey(alt.target),'freeing original target does not reselect a valid alternative');
+  check(z.g.moveResidents([id1],11.5,10.5)[0].accepted&&cellKey(r1.reservedStop)===cellKey(alt.target),'repeating same order preserves valid alternate reservation');
+  check(walkUntil(z,()=>!r1.job)&&cellKey(r1.occupiedStop)===cellKey(alt.target),'alternative arrival completes manual order');
+  run(z.g,3);check(!r1.job&&cellKey(r1.occupiedStop)===cellKey(alt.target),'original target staying free does not restart completed order');
+  z=gridSim({starts:[{x:1.5,y:5.5},{x:4.5,y:5.5},{x:1.5,y:6.5}]});
+  r1=z.g.pawns[0];r2=z.g.pawns[1];
+  check(z.g.moveResidents(id1,10.5,5.5)[0].accepted,'manual path can cross another resident stop');
+  check(walkUntil(z,()=>cellKey(r1)===cellKey(r2),8)&&r1.job?.phase==='moving'&&r2.occupiedStop&&stopInvariant(z.g,z.valid),'resident can pass through occupied tile without blocking or double occupation');
+  const inTransit=z.g.snapshot(),copyTransit=gridSim({starts:z.layout.starts});
+  check(copyTransit.g.restore(inTransit)&&cellKey(copyTransit.g.pawns[0])===cellKey(copyTransit.g.pawns[1])&&!copyTransit.g.pawns[0].occupiedStop&&cellKey(copyTransit.g.pawns[0].reservedStop)==='10,5','mid-transit save restores pass-through body and reservation without creating duplicate occupation');
+  check(z.g.cancelMove(id1)&&!z.g.state().stopReservations.some(p=>cellKey(p)==='10,5')&&r1.job?.type==='settle'&&cellKey(r2.occupiedStop)==='4,5','cancellation while overlapping schedules safe relocation without evicting stopped resident');
+  check(walkUntil(z,()=>!r1.job)&&cellKey(r1.occupiedStop)!==cellKey(r2.occupiedStop)&&stopInvariant(z.g,z.valid),'interrupted mover stops on a different free tile');
+  check(walkUntil(copyTransit,()=>!copyTransit.g.pawns[0].job)&&cellKey(copyTransit.g.pawns[0].occupiedStop)==='10,5','loaded passing resident finishes original route');
+  z=gridSim();r1=z.g.pawns[0];z.g.moveResidents(id1,12.5,10.5);z.g.update(1/60);z.solid.add('12,10');z.g.update(1/60);
+  check(r1.reservedStop&&cellKey(r1.reservedStop)!=='12,10'&&!z.g.state().stopReservations.some(v=>cellKey(v)==='12,10'),'invalidated destination releases obsolete stop and reserves reachable alternative');
+  check(walkUntil(z,()=>!r1.job)&&stopInvariant(z.g,z.valid),'replanned mover arrives safely after terrain change');
+  z=gridSim();r1=z.g.pawns[0];z.g.moveResidents(id1,12.5,10.5);z.g.update(1/60);
+  const targetKey=cellKey(r1.reservedStop),nextKey=cellKey(r1.path[0]);
+  if(nextKey===cellKey(r1))throw Error('fixture path not usable');
+  z.solid.add(nextKey);z.g.update(1/60);
+  check(r1.job?.type==='move'&&cellKey(r1.reservedStop)===targetKey&&!r1.path.some(v=>cellKey(v)===nextKey),'obstructed route recomputes path while preserving reachable destination');
+  check(walkUntil(z,()=>!r1.job),'route change still reaches preserved destination');
+  z=gridSim({width:24,height:5,camp:{x:2.5,y:2.5},starts:[{x:1.5,y:1.5},{x:1.5,y:2.5},{x:1.5,y:3.5}],blocks:Array.from({length:5},(_,y)=>'3,'+y)});
+  r1=z.g.pawns[0];const failure=z.g.moveResidents(id1,22.5,2.5)[0];
+  check(!failure.accepted&&failure.reason==='NO_STOP'&&!r1.job&&cellKey(r1.occupiedStop)==='1,1','unreachable expanded search fails without releasing departure occupancy');
+  z.solid.clear();run(z.g,3);
+  check(!r1.job&&cellKey(r1.occupiedStop)==='1,1','failed manual order is not restarted when route opens');
+  check(!z.g.moveResidents(id1,-1,2)[0].accepted&&!z.g.moveResidents('unknown',2,2)[0].accepted,'invalid coordinate and unknown resident commands rejected');
+  z=gridSim({camp:{x:8.5,y:8.5},blocks:['7,7','8,7','9,7','7,8','9,8','7,9','8,9','9,9'],starts:[{x:2.5,y:3.5},{x:8.5,y:8.5},{x:2.5,y:5.5}]});
+  let hungryGrid=z.g.snapshot();hungryGrid.stock.food=1;hungryGrid.pawns[0].food=20;
+  check(z.g.restore(hungryGrid),'load work-position restriction fixture');run(z.g,3);
+  check(z.g.state().mealsReserved===0&&z.g.stock.food===1&&!z.g.pawns[0].job,'no meal consumed from outside legal camp work area');
+  z=gridSim();hungryGrid=z.g.snapshot();hungryGrid.stock.food=3;hungryGrid.pawns.forEach(p=>p.food=20);
+  check(z.g.restore(hungryGrid),'load simultaneous meal fixture');z.g.update(1/60);
+  check(z.g.state().mealsReserved===3&&stopInvariant(z.g,z.valid)&&new Set(z.g.pawns.map(p=>cellKey(p.job.target))).size===3,'three simultaneous camp jobs reserve separate legal work stops');
+  check(walkUntil(z,()=>z.g.stock.food===0,15)&&z.g.pawns.every(p=>p.food>35),'three legal food jobs consume three meals exactly once');
+  const legacyStops=z.g.snapshot();legacyStops.version=2;legacyStops.pawns.forEach(p=>{p.job=null;p.path=[];p.x=8.5;p.y=8.5;delete p.occupiedStop;delete p.reservedStop;delete p.waitingStop;});
+  const legacyGrid=gridSim();check(legacyGrid.g.restore(legacyStops)&&legacyGrid.g.state().stopOccupancy.length===3&&stopInvariant(legacyGrid.g,legacyGrid.valid),'legacy overlapping idle residents are assigned distinct legal stops during restore');
+  z=gridSim();z.g.moveResidents(id1,8.5,8.5);z.g.update(1/60);const canceledOld=cellKey(z.g.pawns[0].reservedStop);
+  check(z.g.moveResidents(id1,12.5,12.5)[0].accepted&&!z.g.state().stopReservations.some(v=>cellKey(v)===canceledOld),'destination change releases obsolete reservation atomically');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -126,6 +237,21 @@ function runTests(html, log){
   m.setSpeed(0);check(m.save(),'save completed buildings and paused clock');
   const reload=boot().game;
   check(reload.getState().simSpeed===0&&reload.getState().simTick===m.getState().simTick&&reload.colonyState().plots.every(p=>p.status==='built')&&!reload.isWalkable(plot.x,plot.y),'reload clock, buildings and map collision');
+  store.clear();const integrated=boot(),sg=integrated.game;
+  const s0=sg.getState();check(s0.colony.stopOccupancy.length===3,'generated world starts with exclusive resident occupancy');
+  const allIds=s0.colony.pawns.map(p=>p.id);allIds.forEach(id=>sg.setColonyPriority(id,'off'));
+  sg.setSpeed(0);
+  const dest=s0.colony.pawns[0];const assigned=sg.moveResidents(allIds,dest.x+3,dest.y+3);
+  check(assigned.every(v=>v.accepted)&&new Set(assigned.map(v=>cellKey(v.target))).size===3,'generated world group order reserves three separate tiles');
+  check(sg.step(60).colony.stopOccupancy.length===3,'paused movement retains departure occupancy until actual departure');
+  sg.setSpeed(1);sg.step(1);
+  check(sg.colonyState().stopReservations.length>0,'generated world moves with stop reservations');
+  sg.save();const sgCopy=boot().game;
+  check(JSON.stringify(sgCopy.colonyState().stopReservations)===JSON.stringify(sg.colonyState().stopReservations),'generated world saves and reloads moving stop reservations');
+  sgCopy.setSpeed(6);
+  for(let i=0;i<10&&sgCopy.colonyState().pawns.some(p=>p.job?.type==='move');i++)sgCopy.step(60);
+  check(sgCopy.colonyState().pawns.every(p=>p.job?.type!=='move')&&sgCopy.colonyState().stopOccupancy.length===3,'generated world residents reach distinct stops after reload');
+  const liveStops=sgCopy.colonyState();check(new Set(liveStops.stopOccupancy.map(cellKey)).size===3&&liveStops.stopReservations.length===0,'no duplicate or leaked destination slots in integrated world');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
