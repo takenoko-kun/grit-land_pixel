@@ -583,7 +583,53 @@ const builtWalls=new Set();
 let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false;
 function walkable(x,y){x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!blocked[i]&&!builtWalls.has(i);}
 function nearestWalkable(x,y){let bx=clamp(Math.floor(x),0,MW-1),by=clamp(Math.floor(y),0,MH-1);if(walkable(bx,by))return {x:bx,y:by};for(let r=1;r<8;r++)for(let yy=by-r;yy<=by+r;yy++)for(let xx=bx-r;xx<=bx+r;xx++){if(Math.abs(xx-bx)!==r&&Math.abs(yy-by)!==r)continue;if(walkable(xx,yy))return {x:xx,y:yy};}return null;}
-function astar(sx,sy,tx,ty){const start=nearestWalkable(sx,sy),goal=nearestWalkable(tx,ty);if(!start||!goal)return [];
+// Traverse every cell touched by the center line. A corner crossing must have
+// both orthogonal neighbors clear, matching the underlying grid's no-cut rule.
+function segmentClear(sx,sy,ex,ey,valid){
+  if(![sx,sy,ex,ey].every(Number.isFinite)||!valid(sx,sy)||!valid(ex,ey))return false;
+  let x=Math.floor(sx),y=Math.floor(sy);const gx=Math.floor(ex),gy=Math.floor(ey);
+  const dx=ex-sx,dy=ey-sy,ix=Math.sign(dx),iy=Math.sign(dy);
+  const tx=ix?Math.abs(1/dx):Infinity,ty=iy?Math.abs(1/dy):Infinity;
+  let nx=ix>0?(x+1-sx)/dx:ix<0?(x-sx)/dx:Infinity;
+  let ny=iy>0?(y+1-sy)/dy:iy<0?(y-sy)/dy:Infinity;
+  let limit=Math.abs(gx-x)+Math.abs(gy-y)+2;
+  while((x!==gx||y!==gy)&&limit-->0){
+    // Once an axis reaches its end cell, it cannot cross another boundary.
+    const ax=x===gx?Infinity:nx,ay=y===gy?Infinity:ny;
+    if(Math.abs(ax-ay)<1e-10){
+      if(!valid(x+ix,y)||!valid(x,y+iy))return false;
+      x+=ix;y+=iy;nx+=tx;ny+=ty;
+    }else if(ax<ay){x+=ix;nx+=tx;}else{y+=iy;ny+=ty;}
+    if(!valid(x,y))return false;
+  }
+  return x===gx&&y===gy;
+}
+function pathLength(x,y,path){
+  let n=0;
+  for(const t of path){const nx=t.x+.5,ny=t.y+.5;n+=Math.hypot(nx-x,ny-y);x=nx;y=ny;}
+  return n;
+}
+// A* supplies a safe discrete corridor; line-of-sight string pulling removes
+// unnecessary intermediate centers. This is any-angle routing, not an exact
+// global Euclidean shortest path around arbitrary polygonal obstacles.
+function shortenPath(sx,sy,path,valid){
+  if(!path.length)return [];
+  const points=[{x:Math.floor(sx),y:Math.floor(sy)},...path];
+  const result=[];let i=0,x=sx,y=sy;
+  while(i<points.length-1){
+    let j=points.length-1;
+    while(j>i&&!segmentClear(x,y,points[j].x+.5,points[j].y+.5,valid))j--;
+    if(j===i){
+      if(i!==0||!segmentClear(x,y,points[0].x+.5,points[0].y+.5,valid))return [];
+      if(Math.hypot(x-points[0].x-.5,y-points[0].y-.5)<1e-8)return [];
+      result.push(points[0]);x=points[0].x+.5;y=points[0].y+.5;
+      continue;
+    }
+    result.push(points[j]);x=points[j].x+.5;y=points[j].y+.5;i=j;
+  }
+  return result;
+}
+function gridAstar(sx,sy,tx,ty){const start=nearestWalkable(sx,sy),goal=nearestWalkable(tx,ty);if(!start||!goal)return [];
   const s=idx(start.x,start.y),g=idx(goal.x,goal.y);if(s===g)return [];
   const scores=new Float32Array(N);scores.fill(Infinity);const came=new Int32Array(N);came.fill(-1);const closed=new Uint8Array(N);scores[s]=0;
   const heap=[];function h(i){const x=i%MW,y=(i/MW)|0,dx=Math.abs(goal.x-x),dy=Math.abs(goal.y-y);return Math.max(dx,dy)+.41421356*Math.min(dx,dy);}
@@ -592,10 +638,18 @@ function astar(sx,sy,tx,ty){const start=nearestWalkable(sx,sy),goal=nearestWalka
   push(s,h(s));let guard=0;
   const dirs=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
   while(heap.length&&guard++<N*2){const cur=pop().node;if(closed[cur])continue;if(cur===g)break;closed[cur]=1;const x=cur%MW,y=(cur/MW)|0;
-    for(const [dx,dy,cost] of dirs){const nx=x+dx,ny=y+dy;if(!walkable(nx,ny))continue;if(dx&&dy&&(!walkable(x+dx,y)||!walkable(x,y+dy)))continue;const ni=idx(nx,ny);if(closed[ni])continue;const ng=scores[cur]+cost+(terrain[ni]===TERR.path?-.04:0);if(ng<scores[ni]){scores[ni]=ng;came[ni]=cur;push(ni,ng+h(ni));}}
+    for(const [dx,dy,cost] of dirs){const nx=x+dx,ny=y+dy;if(!walkable(nx,ny))continue;if(dx&&dy&&(!walkable(x+dx,y)||!walkable(x,y+dy)))continue;const ni=idx(nx,ny);if(closed[ni])continue;const ng=scores[cur]+cost;if(ng<scores[ni]){scores[ni]=ng;came[ni]=cur;push(ni,ng+h(ni));}}
   }
   if(came[g]===-1)return [];
   const rev=[];let at=g;while(at!==s&&at!==-1){rev.push({x:at%MW,y:(at/MW)|0});at=came[at];}rev.reverse();return rev;
+}
+
+function astar(sx,sy,tx,ty){
+  if(![sx,sy,tx,ty].every(Number.isFinite)||!walkable(sx,sy))return [];
+  const goal=nearestWalkable(tx,ty);if(!goal)return [];
+  if(Math.floor(sx)===goal.x&&Math.floor(sy)===goal.y)return [];
+  if(segmentClear(sx,sy,goal.x+.5,goal.y+.5,walkable))return [goal];
+  return shortenPath(sx,sy,gridAstar(sx,sy,goal.x,goal.y),walkable);
 }
 
 function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
@@ -816,6 +870,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     gather(p,p.priority);
   }
   function stepAllowed(p,t){
+    if(hooks.segmentClear)return hooks.segmentClear(p.x,p.y,t.x+.5,t.y+.5);
     const x=Math.floor(p.x),y=Math.floor(p.y),nx=Math.floor(t.x),ny=Math.floor(t.y);
     return valid(nx,ny)&&(!(nx!==x&&ny!==y)||(valid(nx,y)&&valid(x,ny)));
   }
@@ -854,11 +909,45 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(d>.001){p.walking=true;p.step+=dt*10;p.dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;}
   }
   function threatensCell(p,plot){
-    if(same(p,plot)||p.reservedStop&&same(p.reservedStop,plot)||p.occupiedStop&&same(p.occupiedStop,plot))return true;
-    const t=p.path[0];if(!t)return false;
-    if(same(t,plot))return true;
-    const x=Math.floor(p.x),y=Math.floor(p.y);
-    return t.x!==x&&t.y!==y&&(same({x:t.x,y},plot)||same({x,y:t.y},plot));
+    return same(p,plot)||p.reservedStop&&same(p.reservedStop,plot)||p.occupiedStop&&same(p.occupiedStop,plot);
+  }
+  function legalPath(p,path){
+    let from=p;
+    for(const t of path){
+      if(!stepAllowed(from,t))return false;
+      from={x:t.x+.5,y:t.y+.5};
+    }
+    return true;
+  }
+  // Test a hypothetical obstacle synchronously. Keep every accepted stop and
+  // every live work reservation; only publish new paths after all checks pass.
+  function completeWall(plan){
+    const actors=[...ordered(),...(hooks.otherMovers?.()||[])];
+    if(actors.some(q=>threatensCell(q,plan))||hooks.canBlock?.(plan)===false)return false;
+    if(!hooks.setWall)return true;
+    const replacements=[];let committed=false;
+    hooks.setWall(plan,true);
+    try{
+      for(const q of actors){
+        if(!valid(q.x,q.y))return false;
+        if(q.job){
+          const site=sites.find(s=>s.id===q.job.siteId)||getPlot(q.job.siteId)||null;
+          if(!workPosition(q.job.type,site,q.job.target))return false;
+        }
+        if(!q.path?.length)continue;
+        const target=q.reservedStop||{x:q.path[q.path.length-1].x+.5,y:q.path[q.path.length-1].y+.5};
+        if(!valid(target.x,target.y))return false;
+        if(legalPath(q,q.path))continue;
+        const path=pathTo(q,target);
+        if(!path||!path.length||!legalPath(q,path))return false;
+        replacements.push([q,path]);
+      }
+      for(const [q,path] of replacements)q.path=path;
+      committed=true;
+      return true;
+    }finally{
+      if(!committed)hooks.setWall(plan,false);
+    }
   }
   function work(p,dt){
     const j=p.job;
@@ -873,8 +962,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(!plan||plan.status!=='planned'||plan.materials!==defs[plan.kind].wood){release(p);return;}
       plan.progress=Math.min(defs[plan.kind].seconds,plan.progress+dt);
       if(plan.progress<defs[plan.kind].seconds)return;
-      if(plan.kind==='wall'&&(pawns.some(q=>threatensCell(q,plan))||hooks.canBlock?.(plan)===false))return;
-      if(plan.kind==='wall')hooks.setWall?.(plan,true);
+      if(plan.kind==='wall'){
+        j.wallRetry=Math.max(0,(j.wallRetry||0)-dt);
+        if(j.wallRetry>0)return;
+        if(!completeWall(plan)){j.wallRetry=.5;return;}
+      }
       plan.status='built';plan.materials=0;
       announce(plan.kind==='wall'?'木壁が完成しました':'寝床が完成しました');
       release(p);p.retry=0;return;
@@ -1022,13 +1114,10 @@ const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
     return (x,y)=>x>=0&&y>=0&&x<MW&&y<MH&&!!seen[idx(Math.floor(x),Math.floor(y))];
   },
   setWall(plot,on){const i=idx(Math.floor(plot.x),Math.floor(plot.y));if(on)builtWalls.add(i);else builtWalls.delete(i);},
-  canBlock(plot){
-    const x=Math.floor(plot.x),y=Math.floor(plot.y),px=Math.floor(player.x),py=Math.floor(player.y),t=player.path[0];
-    if(px===x&&py===y)return false;
-    if(t&&((t.x===x&&t.y===y)||(t.x!==px&&t.y!==py&&((t.x===x&&py===y)||(px===x&&t.y===y)))))return false;
-    return true;
-  }
+  segmentClear(sx,sy,ex,ey){return segmentClear(sx,sy,ex,ey,walkable);},
+  otherMovers(){return [player];}
 });
+
 function drawColonySite(site,now){
   const q=screenPos(site.x,site.y),x=q.x,y=q.y;
   drawShadow(x,y+2,14);
@@ -1134,7 +1223,7 @@ function drawBuildOverlay(){
   drawPixelButton(740,550,155,37,'集落を閉じる',C.gold1);
 }
 
-function goTo(x,y){if(Math.floor(x)===Math.floor(player.x)&&Math.floor(y)===Math.floor(player.y)){player.path=[];cam.follow=true;return true;}const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
+function goTo(x,y){if(![x,y].every(Number.isFinite)){notify('無効な移動先です');return false;}if(Math.floor(x)===Math.floor(player.x)&&Math.floor(y)===Math.floor(player.y)){player.path=[];cam.follow=true;return true;}const path=astar(player.x,player.y,x,y);if(!path.length){notify('そこへ続く道が見つかりません');return false;}player.path=path;cam.follow=true;return true;}
 function reveal(){const cx=Math.floor(player.x),cy=Math.floor(player.y),r=10;let changed=false;for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(x<0||y<0||x>=MW||y>=MH)continue;const i=idx(x,y);if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r&&!explored[i]){explored[i]=1;exploredCount++;changed=true;}}if(changed)mapDirty=true;
   for(const l of landmarks){if(!discovered.has(l.id)&&dist(player.x,player.y,l.x,l.y)<l.radius){discovered.add(l.id);notify(`発見：${l.name}`);playChime(660,0.14);}}
   for(const p of pickups){if(!p.taken&&dist(player.x,player.y,p.x,p.y)<.8){p.taken=true;const def=itemDefs[p.type];collection[def.id]++;notify(`${def.name}を手に入れた`);playChime(880+80*p.type,.22);}}
@@ -1147,7 +1236,7 @@ function validateLandmarks(){const seen=new Uint8Array(N),q=new Int32Array(N);le
 const reachability=validateLandmarks();
 
 function updateCloth(dt,wind){const c=player.clothL,d=player.clothR;for(const [p,side] of [[c,-1],[d,1]]){const vx=(p.x-p.px)*.92,vy=(p.y-p.py)*.92;p.px=p.x;p.py=p.y;p.x+=vx+wind*.08;p.y+=vy+.22+(player.walking?Math.sin(player.step+side)*.16:0);const ax=side*7,ay=-39;const dx=p.x-ax,dy=p.y-ay,len=Math.hypot(dx,dy)||1,max=29;if(len>max){p.x=ax+dx/len*max;p.y=ay+dy/len*max;}}}
-function updatePlayer(dt){player.walking=false;if(player.path.length){const next=player.path[0],x=Math.floor(player.x),y=Math.floor(player.y);if(!walkable(next.x,next.y)||(next.x!==x&&next.y!==y&&(!walkable(next.x,y)||!walkable(x,next.y)))){const goal=player.path[player.path.length-1];player.path=astar(player.x,player.y,goal.x,goal.y);}}
+function updatePlayer(dt){player.walking=false;if(player.path.length){const next=player.path[0];if(!segmentClear(player.x,player.y,next.x+.5,next.y+.5,walkable)){const goal=player.path[player.path.length-1];player.path=astar(player.x,player.y,goal.x,goal.y);}}
   if(player.path.length){const target=player.path[0],tx=target.x+.5,ty=target.y+.5,dx=tx-player.x,dy=ty-player.y,d=Math.hypot(dx,dy);if(d<.035){player.x=tx;player.y=ty;player.path.shift();}else{const speed=(runToggle||player.running)?4.6:2.8,step=speed*dt;player.x+=dx/d*Math.min(step,d);player.y+=dy/d*Math.min(step,d);player.walking=true;player.step+=dt*(runToggle||player.running?17:10);const angle=Math.atan2(dy,dx);player.dir=(Math.round((angle+Math.PI)/(Math.PI/4))+8)%8;}}
   if(cam.follow){cam.x+=(player.x-cam.x)*Math.min(1,dt*7);cam.y+=(player.y-cam.y)*Math.min(1,dt*7);}
   if(player.walking){player.footstepTimer-=dt;if(player.footstepTimer<=0){playFootstep();player.footstepTimer=runToggle?.29:.48;}}else player.footstepTimer=Math.min(player.footstepTimer,.12);updateCloth(dt,Math.sin(elapsed*.8)*1.3+(weather==='雨'?1.8:0));reveal();
@@ -1254,7 +1343,12 @@ function drawWorld(now){
   }
   // Path and target are under sprites; undiscovered destinations still do not reveal landmarks.
   if(player.path.length){
-    for(let i=0;i<player.path.length;i+=2){const t=player.path[i],p=tilePoint(t.x,t.y);if(onScreen(p,12)){rect(p.x-1,p.y-1,3,3,'#e1d19c');}}
+    let ax=player.x,ay=player.y;
+    for(const t of player.path){
+      const bx=t.x+.5,by=t.y+.5,d=Math.hypot(bx-ax,by-ay),n=Math.min(100,Math.ceil(d*2));
+      for(let i=1;i<=n;i++){const p=screenPos(ax+(bx-ax)*i/n,ay+(by-ay)*i/n);if(onScreen(p,12))rect(p.x-1,p.y-1,3,3,'#e1d19c');}
+      ax=bx;ay=by;
+    }
     const end=player.path[player.path.length-1],p=tilePoint(end.x,end.y);
     if(onScreen(p,24)){diamond(p.x,p.y,null,'#f5dc94');poly([[p.x,p.y-11],[p.x+5,p.y-6],[p.x,p.y-2],[p.x-5,p.y-6]],'#ebcc7e','#4c543d');}
   }
@@ -1641,6 +1735,7 @@ window.__game={
   save(){return saveGame();},load(){return loadGame();},toggleMap(){mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value))weather=value;return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,
+  tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
   getState(){return {simTick,simSpeed,colony:colony.state(),colonyOpen,buildTab,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
