@@ -1,0 +1,194 @@
+"""Real Chromium review for Grit-Land Pixel. Run from any directory.
+
+Setup: python -m pip install playwright
+       python -m playwright install chromium
+Run:   python tests/browser-review.py --output artifacts/design-review
+Use --url to test a deployed Pages URL instead of the local checkout.
+
+Screenshots are evidence, not automated aesthetic approval. The browser uses
+fresh isolated contexts; it does not modify a player's existing browser save.
+"""
+import argparse
+import json
+import threading
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@contextmanager
+def local_site():
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(ROOT))
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def review(browser, url, out):
+    errors = []
+    report = {"url": url, "checks": [], "screenshots": [], "browser": browser.version}
+
+    def check(condition, name):
+        if not condition:
+            raise AssertionError(name)
+        report["checks"].append(name)
+        print("PASS:", name)
+
+    def start(width, height, mobile=False):
+        context = browser.new_context(
+            viewport={"width": width, "height": height},
+            device_scale_factor=1,
+            has_touch=mobile,
+            is_mobile=mobile,
+        )
+        page = context.new_page()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        response = page.goto(url, wait_until="load")
+        check(response is not None and response.ok, f"HTTP success: {width}x{height}")
+        page.wait_for_function("!!window.__game")
+        page.locator("#start").click()
+        page.evaluate("""() => {
+            const g=window.__game;
+            g.setSpeed(0);
+            g.setTime('day');
+            g.setWeather('晴れ');
+            g.setZoom(1);
+            g.step(0);
+        }""")
+        page.wait_for_function("getComputedStyle(document.getElementById('boot')).display==='none'")
+        return context, page
+
+    def screenshot(page, name):
+        path = out / (name + ".png")
+        page.screenshot(path=str(path))
+        report["screenshots"].append(path.name)
+
+    def game_point(page, x, y):
+        box = page.locator("#game").bounding_box()
+        return box["x"] + x * box["width"] / 1280, box["y"] + y * box["height"] / 720
+
+    context, page = start(1280, 720)
+    try:
+        check(page.locator("#interface").get_attribute("width") == "2560", "2x HUD canvas exists")
+        check(page.locator("#game").get_attribute("width") == "1280", "native world canvas exists")
+        screenshot(page, "01-colony-day-1280")
+        page.keyboard.press("=")
+        check(page.evaluate("window.__game.getState().camera.zoom") == 1.25, "keyboard zoom")
+        page.keyboard.press("0")
+        px, py = game_point(page, 800, 400)
+        page.mouse.move(px, py)
+        before = page.evaluate("window.__game.screenToWorld(800,400)")
+        page.mouse.wheel(0, -100)
+        page.wait_for_function("window.__game.getState().camera.zoom>1")
+        after = page.evaluate("window.__game.screenToWorld(800,400)")
+        check(abs(before["x"] - after["x"]) < .08 and abs(before["y"] - after["y"]) < .08,
+              "real wheel pointer anchor")
+        page.evaluate("window.__game.setZoom(1);window.__game.input('f');window.__game.step(180);window.__game.input([])")
+        player = page.evaluate("window.__game.getState().player")
+        pt = page.evaluate("p=>window.__game.worldToScreen(p.x,p.y)", player)
+        page.mouse.click(*game_point(page, pt["x"], pt["y"]-24))
+        check(page.evaluate("window.__game.getState().selected[0]") == "player", "actual canvas actor hit test")
+        page.keyboard.press("c")
+        page.wait_for_function("window.__game.getState().colonyOpen")
+        screenshot(page, "02-colony-management")
+        page.keyboard.press("Escape")
+        page.keyboard.press("m")
+        page.wait_for_function("window.__game.getState().mapOpen")
+        screenshot(page, "03-map")
+        page.keyboard.press("Escape")
+        for mode, name in [("morning", "04-dawn"), ("dusk", "05-dusk"), ("night", "06-night")]:
+            page.evaluate("m=>{window.__game.setTime(m);window.__game.step(0)}", mode)
+            screenshot(page, name)
+        page.evaluate("window.__game.setTime('day');window.__game.setWeather('雨');window.__game.step(0)")
+        screenshot(page, "07-rain-palette")
+        page.evaluate("window.__game.setWeather('霧');window.__game.step(0)")
+        screenshot(page, "08-mist")
+        page.evaluate("""() => {
+            const g=window.__game,l=g.map.landmarks.find(x=>x.id==='temple');
+            g.setTime('day');g.setWeather('晴れ');g.setSpeed(6);
+            if(!g.goTo(l.x,l.y+4).accepted)throw Error('temple route unavailable');
+            g.step(600);g.setSpeed(0);g.setZoom(1.5);g.step(180);
+        }""")
+        check(page.evaluate("window.__game.getState().discovered.includes('temple')"), "temple remains discoverable")
+        screenshot(page, "09-temple-150pct")
+        # CPU/renderer dependent: measure, do not assert a universal threshold.
+        page.evaluate("window.__game.setZoom(1);window.__game.step(0)")
+        report["frame_timing"] = page.evaluate("""() => new Promise(resolve=>{
+            const times=[];let prev=performance.now(),start=prev;
+            function sample(t){times.push(t-prev);prev=t;
+                if(t-start<1500){requestAnimationFrame(sample);return;}
+                const sorted=times.slice().sort((a,b)=>a-b);
+                resolve({samples:times.length,meanMs:times.reduce((a,b)=>a+b,0)/times.length,
+                         p95Ms:sorted[Math.floor((sorted.length-1)*.95)]});
+            }requestAnimationFrame(sample);
+        })""")
+        check(page.evaluate("window.__game.save()"), "real browser localStorage save")
+        page.reload(wait_until="load")
+        page.wait_for_function("!!window.__game")
+        check(page.evaluate("window.__game.getState().discovered.includes('temple')"), "real browser save reload")
+    finally:
+        context.close()
+
+    for width, height in [(1920, 1080), (960, 540)]:
+        context, page = start(width, height)
+        try:
+            box = page.locator("#game").bounding_box()
+            check(box["width"] <= width + 1 and box["height"] <= height + 1, f"stage fits {width}x{height}")
+            screenshot(page, f"10-colony-{width}x{height}")
+        finally:
+            context.close()
+
+    context, page = start(844, 390, mobile=True)
+    try:
+        screenshot(page, "11-touch-landscape")
+        page.touchscreen.tap(*game_point(page, 1180, 300))
+        page.wait_for_function("window.__game.getState().camera.touchMoveMode")
+        check(True, "real touchscreen tap toggles movement mode")
+        page.touchscreen.tap(*game_point(page, 1180, 300))
+        page.wait_for_function("!window.__game.getState().camera.touchMoveMode")
+        check(True, "real touchscreen tap restores selection mode")
+    finally:
+        context.close()
+    check(not errors, "no uncaught browser errors")
+    report["page_errors"] = errors
+    report["limitations"] = [
+        "Screenshot quality requires human review.",
+        "Touch drag and pinch are covered by mocked pointer tests, not this real-browser script.",
+        "Audio quality and actual user-device FPS are not established by headless Chromium."
+    ]
+    (out / "review.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default=str(ROOT / "artifacts" / "design-review"))
+    parser.add_argument("--url", help="Optional deployed page URL")
+    args = parser.parse_args()
+    out = Path(args.output).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            if args.url:
+                review(browser, args.url, out)
+            else:
+                with local_site() as url:
+                    review(browser, url, out)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()
