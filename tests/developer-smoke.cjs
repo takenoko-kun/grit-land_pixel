@@ -70,6 +70,11 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
   for(const id of ['A','B','C','D']){
     const front=art.frame(id,'front','idle'),pix=pixelMap(front),occupied=pix.map((c,i)=>c?i:-1).filter(i=>i>=0),ys=occupied.map(i=>Math.floor(i/48));
     frontHeights.push(Math.max(...ys)-Math.min(...ys)+1);
+    const lowerLeg=pix.slice(50*48,51*48).filter(Boolean),shoeTips=pix.slice(53*48,54*48).filter(Boolean);
+    check(lowerLeg.length===(id==='C'?4:2)&&lowerLeg.every(c=>['#303b32','#232d29'].includes(c)),'art '+id+' lower legs consist only of thin rods');
+    check(shoeTips.length===6,'art '+id+' has two tiny three-pixel shoe tips');
+    const rods=pix.filter(c=>['#303b32','#232d29'].includes(c));
+    check(rods.length>12,'art '+id+' has independently drawn line limbs');
     check(Math.min(...ys)>0&&Math.max(...ys)>=52&&Math.max(...ys)<=55,'art '+id+' fits native canvas and reaches foot baseline');
     const frames=['idle','walk-a','walk-b','carry','carry-a','carry-b'].map(p=>JSON.stringify(pixelMap(art.frame(id,'front',p))));
     check(new Set(frames).size===6,'art '+id+' has six distinct action frames');
@@ -79,6 +84,11 @@ function runDeveloperSmoke(html,devSource,releaseSource,log){
     check(JSON.stringify(pixelMap(art.frame(id,'front','carry','#f4efd7','stone')))!==JSON.stringify(pixelMap(art.frame(id,'front','carry','#f4efd7','food'))),'art '+id+' displays resource-specific cargo');
   }
   check(new Set(frontHeights).size>=3,'silhouettes have distinct native heights, not only costume swaps');
+  for(const id of ['A','B','C','D'])for(const face of ['front','right','left','back'])for(const pose of ['idle','walk-a','walk-b','carry','carry-a','carry-b']){
+    const sprite=art.frame(id,face,pose),pixels=pixelMap(sprite);
+    if(!pixels.slice(53*48,54*48).some(Boolean)||pixels.slice(54*48).some(Boolean))throw Error('foot anchor lost '+id+'/'+face+'/'+pose);
+  }
+  check(true,'all 96 stick-limb frames retain a planted shoe and transparent space beneath');
   check(art.frame('invalid','front','idle')===null,'invalid art id rejected');
   check(new Set(['A','B','C','D'].map(signature)).size===4,'four genuinely different pixel graphics');
   check(!g.setDeveloperAppearance('missing','A')&&!g.setDeveloperAppearance('player','Z'),'unknown appearance or actor rejected');
