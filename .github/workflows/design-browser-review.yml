@@ -9,6 +9,7 @@ on:
       - 'dev/**'
       - 'art/**'
       - 'scripts/build-release.cjs'
+      - 'scripts/export-world-preview.cjs'
       - 'tests/*-smoke.cjs'
       - 'tests/browser-review.py'
       - '.github/workflows/design-browser-review.yml'
@@ -30,6 +31,7 @@ jobs:
           node tests/colony-smoke.cjs
           node tests/visual-smoke.cjs
           node tests/developer-smoke.cjs
+          node scripts/export-world-preview.cjs --check
           node scripts/build-release.cjs
       - uses: actions/setup-python@v5
         with:
