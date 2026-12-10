@@ -2,168 +2,292 @@
    It is deliberately separate from the game's Canvas HUD and saved data. */
 (function(global){
 'use strict';
+// Four intentionally different rendering approaches. No external image assets.
+// Integer rasterization: pixel coordinates, transparent background, stable foot anchor.
 const DESIGNS=Object.freeze([
-  {id:'A',name:'森人',tone:'オリーブ・革茶',description:'深いフード、短い肩マント、斜め掛けの革鞄。',silhouette:'丸い頭部と裾広がりのマント',colors:['#3c5140','#657c50','#b5b38a','#8c6043']},
-  {id:'B',name:'職人',tone:'藍青・革茶',description:'結い髪、作業着、厚手の革前掛けと工具入れ。',silhouette:'肩幅のある安定した姿',colors:['#3c5260','#66879b','#835d46','#c1a17b']},
-  {id:'C',name:'斥候',tone:'暗灰・えんじ',description:'赤いスカーフ、肩当て、背負い袋と留め金。',silhouette:'細身の装備と長めのスカーフ',colors:['#45484a','#747c7a','#843f3e','#c5a66b']},
-  {id:'D',name:'薬師',tone:'生成り・セージ',description:'花飾り、緑の肩布、生成りの衣服と薬草袋。',silhouette:'柔らかな裾とまとめ髪',colors:['#536c5b','#8b9e77','#cfc5a2','#95604d']}
+ {id:'A',name:'クラシックRPG',tone:'オリーブ・革・亜麻',description:'約5頭身の旅人。布の面、革のベルト、細い顔を個別に描く。',silhouette:'面分割・選択的アウトライン / 約49px高',colors:['#334b3e','#66845b','#aab478','#aa764f']},
+ {id:'B',name:'ピクセルクラスター',tone:'藍・生成り・煉瓦',description:'大きな色面と短い輪郭で、縮小時の読みやすさを重視。',silhouette:'3〜4頭身 / 大きな色塊・少色数 / 約40px高',colors:['#304653','#587e8a','#d0bd91','#a9654d']},
+ {id:'C',name:'立体モデル・ドット化',tone:'炭灰・鋼・えんじ',description:'簡易3D形状を回転・投影し、深度判定と面の陰影で描画。',silhouette:'3Dメッシュの整数ラスタライズ / 約47px高',colors:['#343b3d','#697d80','#a7afab','#a64d48']},
+ {id:'D',name:'絵画調ピクセル',tone:'セージ・亜麻・金茶',description:'丸みのある頭髪と布の曲線を描き、細い色調で立体感を出す。',silhouette:'輪郭を抑えた色面・部分ディザ / 約46px高',colors:['#3b5751','#819c79','#d6c8a4','#ae8659']}
 ]);
 const designById=Object.fromEntries(DESIGNS.map(d=>[d.id,d]));
-const FW=32,FH=48,ANCHOR_X=16,ANCHOR_Y=46;
-const base={ink:'#20292b',skin:'#d4ae87',skinHi:'#e9c69b',skinShade:'#9b755c',hair:'#463b35',hairHi:'#6c5544',pants:'#41423a',pantsHi:'#5e5a4b',boot:'#38332d',bootHi:'#8b7051',leather:'#624535',leatherHi:'#ad8053',gold:'#d7bc77',cream:'#ddd3af',metal:'#8e9a98',metalHi:'#c5cec0'};
-const outfits={
- A:{dark:'#35493a',mid:'#526c48',hi:'#7c925f',body:'#b2b494',bodyDark:'#858b69',trim:'#d2c393'},
- B:{dark:'#354c5c',mid:'#4f7189',hi:'#83a0af',body:'#835c43',bodyDark:'#624735',trim:'#d1b18c'},
- C:{dark:'#303c3d',mid:'#4b5655',hi:'#717d7a',body:'#4c4d43',bodyDark:'#353b37',trim:'#a65851'},
- D:{dark:'#435e50',mid:'#66816a',hi:'#93a689',body:'#d2c8a7',bodyDark:'#9c967e',trim:'#a26551'}
-};
+const FW=48,FH=56,ANCHOR_X=24,ANCHOR_Y=54;
 const cache=new Map();
 const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+const tint=(c,t)=>'#'+hex(c).map((n,i)=>Math.round(Math.min(255,n*t[i])).toString(16).padStart(2,'0')).join('');
 function toneOf(light){
-  if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
-  return hex(light).map((n,i)=>Math.round(Math.max(.55,Math.min(1.05,n/[244,239,215][i]))*12)/12);
+ if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
+ return hex(light).map((n,i)=>Math.round(Math.max(.52,Math.min(1.05,n/[244,239,215][i]))*16)/16);
 }
+function makePixels(face){
+ const pixels=new Array(FW*FH).fill(null),mirror=face==='left';
+ function dot(x,y,c){x=Math.round(x)+ANCHOR_X;y=Math.round(y)+ANCHOR_Y;if(mirror)x=2*ANCHOR_X-x;if(x>=0&&x<FW&&y>=0&&y<FH)pixels[y*FW+x]=c;}
+ function polygon(points,c){
+  const l=Math.floor(Math.min(...points.map(p=>p[0]))),r=Math.ceil(Math.max(...points.map(p=>p[0]))),t=Math.floor(Math.min(...points.map(p=>p[1]))),b=Math.ceil(Math.max(...points.map(p=>p[1])));
+  for(let y=t;y<b;y++)for(let x=l;x<r;x++){
+   let inside=false;for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],z=points[j];if((a[1]>y+.5)!==(z[1]>y+.5)&&x+.5<(z[0]-a[0])*(y+.5-a[1])/(z[1]-a[1])+a[0])inside=!inside;
+   }if(inside)dot(x,y,c);
+  }
+ }
+ function rect(x,y,w,h,c){for(let j=0;j<h;j++)for(let i=0;i<w;i++)dot(x+i,y+j,c);}
+ function stroke(x0,y0,x1,y1,c,w=1){
+  x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;
+  for(;;){const lo=-Math.floor((w-1)/2),hi=Math.ceil((w-1)/2);for(let y=lo;y<=hi;y++)for(let x=lo;x<=hi;x++)dot(x0+x,y0+y,c);if(x0===x1&&y0===y1)break;const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
+ }
+ function ellipse(cx,cy,rx,ry,ramp){
+  for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++){
+   const nx=(x+.5-cx)/rx,ny=(y+.5-cy)/ry,q=nx*nx+ny*ny;if(q>1)continue;
+   const lum=.28*Math.sqrt(1-q)-.38*nx-.53*ny+.38;
+   const k=Math.max(0,Math.min(ramp.length-1,Math.floor(lum*ramp.length)));
+   dot(x,y,ramp[k]);
+  }
+ }
+ function outline(mode){
+  const old=pixels.slice();
+  for(let y=1;y<FH-1;y++)for(let x=1;x<FW-1;x++){
+   const i=y*FW+x;if(old[i])continue;const left=old[i-1],right=old[i+1],up=old[i-FW],down=old[i+FW];
+   if(!left&&!right&&!up&&!down)continue;
+   if(mode==='soft'){if(up||left&&right)pixels[i]='#293932';}
+   else if(mode==='cluster')pixels[i]='#222d30';
+   else if(mode==='mesh'){if(up||left||right&&down)pixels[i]='#293237';}
+   else pixels[i]=(up||left)?'#27332f':'#455044';
+  }
+ }
+ return {pixels,dot,polygon,rect,stroke,ellipse,outline};
+}
+const P=(pen,points,c)=>pen.polygon(points,c);
+function limb(p,a,b,w0,w1,ramp){
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+ const edge=(q,w)=>[q[0]+nx*w,q[1]+ny*w],a1=edge(a,w0),a2=edge(a,-w0),b1=edge(b,w1),b2=edge(b,-w1);
+ P(p,[a1,a2,b2,b1],ramp[1]);
+ P(p,[a1,edge(a,w0*.16),edge(b,w1*.16),b1],ramp[0]);
+ P(p,[a2,edge(a,-w0*.42),edge(b,-w1*.38),b2],ramp[2]);
+}
+function getPose(pose,cargo){
+ return {s:pose.endsWith('-a')?1:pose.endsWith('-b')?-1:0,carry:pose.startsWith('carry'),kind:['wood','stone','food','water'].includes(cargo)?cargo:'wood'};
+}
+const skin=['#936c56','#c28c69','#e1ae80','#f1cb9d'];
+const brown=['#46362f','#76503c','#aa7750'];
+const boot=['#302d29','#514139','#80634b'];
+function foot(p,x,y,profile,far=false){
+ const n=profile?4:1;
+ P(p,[[x-3,y-6],[x+2,y-6],[x+3,y-3],[x+3+n,y-2],[x+3+n,y],[x-4,y],[x-4,y-3]],far?boot[0]:boot[1]);
+ P(p,[[x-3,y-5],[x,y-5],[x+2,y-3],[x+2+n,y-2],[x-3,y-2]],far?boot[1]:boot[2]);
+ p.stroke(x-3,y-1,x+2+n,y-1,'#292d2b');
+}
+function loadCrate(p,x,y,kind,w=14){
+ const h=w/2;
+ P(p,[[x-h,y-6],[x+1,y-10],[x+h+2,y-6],[x+h+2,y+4],[x,y+7],[x-h,y+3]],'#513b31');
+ P(p,[[x-h,y-6],[x+1,y-10],[x+h+2,y-6],[x,y-2]],'#b08a59');
+ P(p,[[x-h,y-6],[x,y-2],[x,y+7],[x-h,y+3]],'#88633e');
+ P(p,[[x,y-2],[x+h+2,y-6],[x+h+2,y+4],[x,y+7]],'#624b35');
+ for(let i=0;i<3;i++)p.stroke(x-h+1,y-3+i*3,x-1,y+i*3,'#5c4736');
+ const col=kind==='stone'?'#9ca8a2':kind==='food'?'#9fba70':kind==='water'?'#6da6b8':'#d4b283';
+ for(let i=0;i<3;i++){p.rect(x-4+i*3,y-7-(i%2),3,2,col);}
+}
+function headFace(p,x,y,face,style='a'){
+ const back=face==='back',side=face==='right'||face==='left';
+ const hair=style==='d'?['#5d4139','#886249','#b78e62']:['#3c352f','#634a38','#94704b'];
+ if(style==='d'){
+  p.ellipse(x,y,7,7.5,hair);p.ellipse(x-4,y+4,3,6,hair);
+  if(!back)p.ellipse(x+1+(side?1:0),y+1,4.7,5.2,skin);
+ }else{
+  P(p,[[x-5,y-5],[x-2,y-7],[x+4,y-6],[x+6,y-3],[x+6,y+3],[x+3,y+6],[x-3,y+5],[x-6,y+1]],back?hair[1]:skin[1]);
+  if(!back)P(p,[[x-3,y-3],[x+3,y-4],[x+5,y-1],[x+4,y+3],[x+1,y+5],[x-3,y+3]],skin[2]);
+  P(p,[[x-7,y-2],[x-6,y-6],[x-4,y-5],[x-3,y-8],[x,y-7],[x+3,y-8],[x+5,y-6],[x+7,y-4],[x+5,y-1],[x+2,y-3],[x-1,y-1],[x-3,y+1],[x-4,y+4]],hair[1]);
+ }
+ if(back){P(p,[[x-5,y-4],[x+2,y-6],[x+5,y-2],[x+4,y+4],[x-1,y+5],[x-5,y+2]],hair[1]);p.stroke(x-4,y-3,x-1,y-5,hair[2]);}
+ else{
+  p.rect(x+(side?3:2),y,2,1,'#3c3530');if(!side)p.dot(x-2,y,'#463b34');
+  p.dot(x+3,y+2,skin[3]);p.rect(x+1,y+4,3,1,skin[0]);p.dot(x-4,y+1,skin[0]);
+ }
+ p.stroke(x-4,y-5,x-1,y-6,hair[2]);p.dot(x+1,y-5,hair[2]);
+}
+function classicRpg(p,face,pose){
+ const {s,carry,kind}=pose,side=face==='right'||face==='left',back=face==='back',u=side?2:0,y=s?-1:0;
+ const green=['#2f453c','#4f6a49','#7e9561'],cloth=['#686951','#a7a782','#d5cc9d'],trouser=['#3d4139','#55584a','#81816a'];
+ // Articulated legs, one planted foot; diagonal gait, not vertical rectangles.
+ const ax=side?-4-4*s:-5-2*s,bx=side?3+5*s:5+2*s,ay=s===1?-3:0,by=s===-1?-3:0;
+ limb(p,[-4,-19+y],[ax-1,-10+ay],3.6,3,trouser);limb(p,[ax-1,-10+ay],[ax,-3+ay],3,2.4,trouser);foot(p,ax,ay,side,true);
+ // Torn cape and rucksack, separate back layer.
+ P(p,[[-8,-36+y],[-13,-29+y],[-14-2*s,-17],[-17-2*s,-8],[-10,-10],[-8,-6],[-3,-12],[1,-29+y]],green[0]);
+ P(p,[[-9,-33+y],[-10,-25],[-12-2*s,-12],[-8,-13],[-6,-8],[-5,-19],[-2,-31+y]],green[1]);
+ P(p,[[-9,-28],[-10,-19],[-14-2*s,-10],[-10,-12],[-7,-20]],green[2]);
+ P(p,[[-12,-37+y],[-7,-40+y],[-2,-37+y],[-1,-28],[-11,-27],[-14,-31]],brown[0]);
+ P(p,[[-13,-36+y],[-8,-38+y],[-4,-35+y],[-5,-30],[-12,-30]],brown[1]);
+ p.stroke(-12,-35+y,-7,-37+y,brown[2]);p.rect(-12,-37+y,5,2,'#b6aa81');
+ limb(p,[4,-19+y],[bx+1,-10+by],4,3.2,trouser);limb(p,[bx+1,-10+by],[bx,-3+by],3.2,2.6,trouser);foot(p,bx,by,side);
+ // Bent far arm and tailored coat.
+ limb(p,[-8+u,-31+y],[-10+u-s*2,-23+y],3,2.4,green);
+ limb(p,[-10+u-s*2,-23+y],[-8+u-s*2,-18+y],2.4,2,brown);
+ P(p,[[-6+u,-35+y],[4+u,-36+y],[9+u,-31+y],[6+u,-23+y],[9+u,-16+y],[3+u,-14+y],[-2+u,-18+y],[-8+u,-15+y],[-7+u,-26+y]],green[0]);
+ P(p,[[-5+u,-33+y],[1+u,-34+y],[6+u,-29+y],[3+u,-24+y],[6+u,-17+y],[1+u,-17+y],[-2+u,-23+y],[-5+u,-17+y],[-7+u,-25+y]],back?green[1]:cloth[1]);
+ P(p,[[-4+u,-32+y],[-1+u,-32+y],[1+u,-26+y],[-2+u,-24+y],[-4+u,-25+y]],back?green[2]:cloth[2]);
+ P(p,[[4+u,-29+y],[7+u,-31+y],[6+u,-23+y],[8+u,-17+y],[4+u,-19+y],[2+u,-24+y]],green[1]);
+ p.stroke(-6+u,-24+y,6+u,-23+y,brown[0],2);p.rect(u,-25+y,3,3,'#c5a363');p.dot(u+1,-24+y,brown[0]);
+ if(!back){p.stroke(-4+u,-33+y,6+u,-23+y,brown[1],2);p.stroke(-4+u,-34+y,2+u,-27+y,brown[2]);}
+ P(p,[[5+u,-23+y],[10+u,-23+y],[12+u,-19+y],[9+u,-15+y],[4+u,-17+y]],brown[0]);P(p,[[5+u,-22+y],[10+u,-22+y],[10+u,-18+y],[5+u,-19+y]],brown[2]);p.dot(7+u,-20+y,'#d7b980');
+ if(!carry){const el=[10+u+s*2,-24+y],hand=[9+u+s*3,-18+y];limb(p,[6+u,-31+y],el,3.8,2.8,green);limb(p,el,hand,2.8,2.2,brown);p.ellipse(hand[0],hand[1],2.1,2.6,skin);}
+ P(p,[[u-2,-40+y],[u+3,-40+y],[u+4,-33+y],[u-3,-33+y]],skin[1]);
+ headFace(p,u+1,-42+y,face);
+ // Raised layered scarf with asymmetric cloth folds.
+ P(p,[[u-7,-35+y],[u-4,-37+y],[u+5,-37+y],[u+8,-34+y],[u+5,-30+y],[u-3,-29+y],[u-8,-32+y]],green[0]);
+ P(p,[[u-6,-35+y],[u-2,-36+y],[u+5,-35+y],[u+6,-33+y],[u+1,-32+y],[u-5,-32+y]],green[2]);
+ p.stroke(u-4,-31+y,u+2,-30+y,green[1]);p.dot(u+3,-33+y,'#cbb679');
+ if(carry){loadCrate(p,u+5,-24+y,kind);p.ellipse(u+12,-20+y,2.5,2.3,skin);p.ellipse(u-3,-21+y,2.1,2.4,skin);}
+ p.outline('classic');
+}
+function pixelCluster(p,face,pose){
+ const {s,carry,kind}=pose,side=face==='right'||face==='left',back=face==='back',u=side?2:0,y=s?-1:0;
+ const ink='#27343a',navy='#304b59',blue='#527b88',hi='#83a5a7',linen='#cbb68c',light='#ead8ac',red='#a8654f',darkRed='#70493f';
+ const ax=-5-s*(side?4:2),bx=5+s*(side?4:2),ay=s===1?-2:0,by=s===-1?-2:0;
+ // Broad, intentionally compact proportions and simplified cluster shading.
+ P(p,[[ax-4,-12+ay],[ax+3,-12+ay],[ax+3,-5+ay],[ax+5,-2+ay],[ax+5,ay],[ax-5,ay]],ink);
+ P(p,[[ax-3,-11+ay],[ax+2,-10+ay],[ax+2,-5+ay],[ax-3,-5+ay]],navy);
+ P(p,[[bx-3,-12+by],[bx+4,-12+by],[bx+3,-5+by],[bx+6,-2+by],[bx+6,by],[bx-4,by]],ink);
+ P(p,[[bx-2,-11+by],[bx+3,-11+by],[bx+2,-5+by],[bx-2,-5+by]],blue);p.stroke(bx-2,-3+by,bx+4,-3+by,'#a48a60',2);
+ P(p,[[-8+u,-26+y],[-12+u,-24+y],[-13+u,-16+y],[-9+u,-13+y],[-5+u,-18+y],[-4+u,-26+y]],navy);
+ P(p,[[-11+u,-23+y],[-7+u,-24+y],[-7+u,-18+y],[-10+u,-17+y]],hi);
+ P(p,[[-9+u,-27+y],[5+u,-27+y],[10+u,-23+y],[8+u,-15+y],[10+u,-9+y],[3+u,-8+y],[-1+u,-10+y],[-10+u,-9+y],[-9+u,-16+y]],blue);
+ P(p,[[-8+u,-24+y],[-2+u,-25+y],[4+u,-23+y],[2+u,-18+y],[-8+u,-18+y]],hi);
+ P(p,[[-6+u,-22+y],[5+u,-22+y],[7+u,-12+y],[4+u,-9+y],[-7+u,-10+y]],back?navy:darkRed);
+ if(!back){P(p,[[-5+u,-21+y],[3+u,-21+y],[5+u,-14+y],[-5+u,-13+y]],red);p.rect(-4+u,-17+y,6,3,linen);p.dot(u,-16+y,darkRed);}
+ if(!carry){P(p,[[7+u,-24+y],[11+u,-23+y],[12+u+s*2,-17+y],[9+u+s*2,-15+y],[6+u,-18+y]],blue);p.rect(8+u+s*2,-17+y,4,3,linen);}
+ // Rounded hood/head cluster with very few tonal values; no internal outlines.
+ P(p,[[u-7,-38+y],[u-4,-41+y],[u+4,-41+y],[u+8,-37+y],[u+9,-30+y],[u+5,-26+y],[u-5,-26+y],[u-9,-31+y]],navy);
+ P(p,[[u-6,-37+y],[u-3,-40+y],[u+4,-39+y],[u+7,-36+y],[u+7,-31+y],[u+4,-28+y],[u-6,-29+y]],blue);
+ P(p,[[u-5,-38+y],[u+1,-39+y],[u+4,-37+y],[u-3,-36+y]],hi);
+ if(!back){P(p,[[u-3,-35+y],[u+4,-35+y],[u+6,-32+y],[u+4,-28+y],[u-2,-29+y],[u-4,-31+y]],linen);P(p,[[u-2,-34+y],[u+4,-34+y],[u+5,-31+y],[u+1,-30+y],[u-2,-31+y]],light);p.dot(u+3,-32+y,ink);if(!side)p.dot(u-2,-32+y,ink);}
+ P(p,[[u-8,-29+y],[u+6,-29+y],[u+9,-26+y],[u+5,-23+y],[u-5,-24+y],[u-10,-26+y]],darkRed);
+ P(p,[[u-6,-29+y],[u+3,-28+y],[u+6,-26+y],[u-5,-26+y]],red);
+ if(carry){loadCrate(p,u+3,-17+y,kind,13);p.rect(u-4,-15+y,3,3,linen);p.rect(u+10,-16+y,3,3,linen);}
+ p.outline('cluster');
+}
+// Real orthographic mesh renderer: bevelled rings, per-triangle surface light and z buffer.
+function meshScout(p,face,pose){
+ const {s,carry,kind}=pose;
+ const yaw=face==='back'?Math.PI:(face==='right'||face==='left'?-Math.PI/2:-Math.PI/8),cs=Math.cos(yaw),sn=Math.sin(yaw);
+ const zbuf=new Float64Array(FW*FH);zbuf.fill(-Infinity);
+ const metal=['#3a474d','#62777c','#8ea19e','#bec6b5'],cloth=['#303a3a','#495654','#69776d','#93a08c'],leather=['#3c302d','#634b3b','#9a7351','#c5a076'],red=['#603637','#914b44','#bd6d53','#dca17b'],flesh=['#8f6857','#b9896e','#ddb28b','#efcfa1'],hair=['#61564a','#91806a','#c2ae8c','#e5cba2'];
+ function project(v){const x=v[0]*cs-v[1]*sn,y=v[0]*sn+v[1]*cs,z=v[2];return [x,y*.48-z,y*.88+z*.48];}
+ function triangle(a,b,c,ramp){
+  const A=project(a),B=project(b),C=project(c);
+  const ab=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],ac=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
+  const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],len=Math.hypot(...n)||1;
+  const det=ab[0]*ac[1]-ab[1]*ac[0];if(Math.abs(det)<.001)return;
+  // Orient projected normal toward the camera; depth buffer resolves occlusion.
+  const sign=n[2]<0?-1:1,shade=Math.max(0,Math.min(.999,.45+(-.46*n[0]-.63*n[1]+.23*n[2])*sign/len));
+  const col=ramp[Math.min(ramp.length-1,Math.floor(shade*ramp.length))];
+  for(let y=Math.floor(Math.min(A[1],B[1],C[1]));y<=Math.ceil(Math.max(A[1],B[1],C[1]));y++)for(let x=Math.floor(Math.min(A[0],B[0],C[0]));x<=Math.ceil(Math.max(A[0],B[0],C[0]));x++){
+   const dx=x+.5-A[0],dy=y+.5-A[1],u=(dx*ac[1]-dy*ac[0])/det,v=(ab[0]*dy-ab[1]*dx)/det;
+   if(u<-.001||v<-.001||u+v>1.001)continue;const ix=x+ANCHOR_X,iy=y+ANCHOR_Y;if(ix<0||ix>=FW||iy<0||iy>=FH)continue;
+   const depth=A[2]+u*ab[2]+v*ac[2],i=iy*FW+ix;if(depth>=zbuf[i]){zbuf[i]=depth;p.dot(x,y,col);}
+  }
+ }
+ function quad(a,b,c,d,ramp){triangle(a,b,c,ramp);triangle(a,c,d,ramp);}
+ function ring(x,y,z,rx,ry){return Array.from({length:8},(_,i)=>{const a=(i+.5)*Math.PI/4;return [x+Math.cos(a)*rx,y+Math.sin(a)*ry,z];});}
+ function solid(a,b,ramp){
+  const A=ring(...a),B=ring(...b);for(let i=0;i<8;i++){const j=(i+1)%8;quad(A[i],A[j],B[j],B[i],ramp);triangle([a[0],a[1],a[2]],A[j],A[i],ramp);triangle([b[0],b[1],b[2]],B[i],B[j],ramp);}
+ }
+ const hip=18,step=s*5;
+ for(const [x,dy,lift] of [[-3,-step,s===-1?2:0],[3,step,s===1?2:0]]){
+  solid([x,dy+1,2+lift,3,4],[x,dy,6+lift,2.8,3],leather);
+  solid([x,dy,6+lift,2.4,2.6],[x,dy*.5,12,3,2.7],cloth);
+  solid([x,dy*.5,12,3,2.7],[x,0,hip,3.4,3],cloth);
+ }
+ solid([0,0,15,6,3.6],[0,0,23,5.3,3.8],cloth);
+ solid([0,0,23,5.3,3.8],[0,0,32,8,4.4],cloth);
+ solid([0,0,21,5.8,4.2],[0,0,23,5.8,4.2],leather);
+ solid([0,0,31,4,3.5],[0,0,35,3.3,3],red);
+ // Asymmetric scarf tail, pack, shoulder and arm segments.
+ quad([-4,-4,34],[-8,-5,29],[-10,-6-s,17],[-3,-6,20],red);
+ solid([-2,-5,17,5,3],[ -2,-5,29,5,3],leather);
+ solid([-7,0,29,3,3],[-6,0,33,3.6,3.4],metal);
+ for(const [x,sign] of [[-7,-1],[7,1]]){
+  const handY=carry?5:sign*s*3;
+  solid([x*1.25,handY,19,2,2.2],[x*1.1,handY*.6,25,2.7,2.7],leather);
+  solid([x*1.1,handY*.6,25,2.7,2.7],[x,0,31,3,3],cloth);
+  solid([x*1.25,handY,17.5,1.8,2],[x*1.25,handY,20,2,2.2],flesh);
+ }
+ solid([0,0,33,2.6,2.4],[0,0,37,2.7,2.4],flesh);
+ solid([0,.5,35,3.8,3.8],[0,0,41,5.3,4.6],flesh);
+ solid([0,0,41,5.3,4.6],[0,0,46,4.3,4],hair);
+ solid([0,0,46,4.3,4],[.5,-.4,49,2.5,2.8],hair);
+ // Face marks are actual front-plane geometry, hidden on the back by depth.
+ quad([-2.7,4.5,41],[-.7,4.7,41],[-.7,4.7,40],[-2.7,4.5,40],['#303438']);
+ quad([.8,4.7,41],[2.8,4.5,41],[2.8,4.5,40],[.8,4.7,40],['#303438']);
+ quad([-.8,4.4,37],[1.2,4.4,37],[1.2,4.4,36.4],[-.8,4.4,36.4],['#986a57']);
+ if(carry){
+  solid([0,7,16,7,4],[0,7,26,7,4],leather);
+  solid([0,7,25,6,3.5],[0,7,28,6,3.5],kind==='stone'?metal:kind==='food'?cloth:kind==='water'?['#426773','#6598a8','#a5c9ca']:leather);
+ }
+ p.outline('mesh');
+}
+function paintedHerbalist(p,face,pose){
+ const {s,carry,kind}=pose,side=face==='right'||face==='left',back=face==='back',u=side?2:0,y=s?-1:0;
+ const green=['#344c43','#526f5d','#7d9472','#adb995'],linen=['#8e866e','#b6ab89','#d4c7a2','#efe1bc'],leather=['#553f35','#815c45','#b28458'];
+ const ax=-4-s*(side?3:2),bx=4+s*(side?3:2),ay=s===1?-2:0,by=s===-1?-2:0;
+ foot(p,ax,ay,side,true);foot(p,bx,by,side);
+ // Dress cut with irregular drape and long curved folds; no black seam around each part.
+ P(p,[[-5+u,-28+y],[4+u,-28+y],[6+u,-21+y],[10+u+s,-12],[12+u+s,-6],[4+u,-4],[-1+u,-6],[-8+u,-4],[-11+u,-7],[-8+u,-16]],green[0]);
+ P(p,[[-4+u,-27+y],[3+u,-26+y],[3+u,-17],[8+u+s,-7],[2+u,-6],[-2+u,-8],[-7+u,-6],[-6+u,-14]],linen[1]);
+ P(p,[[-3+u,-26+y],[-1+u,-20],[0+u,-14],[3+u,-7],[-2+u,-7],[-4+u,-14]],linen[2]);
+ P(p,[[1+u,-20],[3+u,-15],[5+u,-8],[3+u,-7],[1+u,-13]],linen[0]);
+ P(p,[[-7+u,-22],[-7+u,-15],[-10+u,-8],[-7+u,-7],[-4+u,-16]],green[2]);
+ P(p,[[5+u,-22],[7+u,-17],[11+u+s,-7],[7+u,-6],[4+u,-15]],green[1]);
+ for(let i=0;i<7;i++){p.dot(-6+u+i*2,-7+(i%2),i%3?linen[3]:green[3]);}
+ // Rounded sleeves with volumetric color clusters.
+ p.ellipse(-8+u,-28+y,4,7,linen);p.ellipse(-9+u-s,-21+y,2.6,4.4,skin);
+ P(p,[[-7+u,-35+y],[1+u,-37+y],[8+u,-32+y],[7+u,-26+y],[3+u,-24+y],[-6+u,-25+y]],green[1]);
+ P(p,[[-6+u,-34+y],[0+u,-35+y],[4+u,-32+y],[0+u,-27+y],[-5+u,-28+y]],green[2]);
+ p.stroke(-6+u,-25+y,6+u,-24+y,leather[0],2);p.dot(u,-25+y,'#d1b477');
+ // Crossbody medicinal bag and herb silhouettes.
+ P(p,[[-12+u,-22],[-5+u,-23],[-3+u,-17],[-5+u,-12],[-12+u,-14],[-14+u,-19]],leather[0]);
+ P(p,[[-12+u,-21],[-6+u,-22],[-5+u,-17],[-12+u,-17]],leather[2]);
+ p.stroke(-13+u,-22,-12+u,-28,green[2]);p.stroke(-10+u,-22,-8+u,-27,green[3]);p.stroke(-12+u,-23,-15+u,-26,green[1]);p.dot(-12+u,-29,'#d4c99c');p.dot(-8+u,-28,'#d6b0b2');
+ if(!carry){p.ellipse(8+u,-28+y,4.2,6.2,linen);p.ellipse(8+u+s,-20+y,2.5,4.5,skin);}
+ // Hood, wavy hair, flower, face: layered organic silhouette.
+ p.ellipse(u,-40+y,8.1,7.9,linen);
+ p.ellipse(u+2,-39+y,6,6.8,['#4a3d35','#73513f','#9b7152','#bf9268']);
+ headFace(p,u+1,-40+y,face,'d');
+ P(p,[[u-7,-43+y],[u-7,-39+y],[u-4,-36+y],[u-6,-34+y],[u-9,-39+y]],green[1]);
+ P(p,[[u-8,-42+y],[u-5,-46+y],[u+1,-48+y],[u+6,-45+y],[u+7,-42+y],[u+3,-44+y],[u-3,-43+y],[u-6,-39+y]],linen[2]);
+ p.stroke(u-5,-45+y,u+1,-47+y,linen[3]);
+ for(const [x,z] of [[-8,-44],[-10,-42],[-7,-41],[-9,-40]])p.dot(u+x,z+y,'#f3deb1');p.dot(u-8,-42+y,'#b4935f');
+ P(p,[[u-6,-34+y],[u-1,-36+y],[u+5,-34+y],[u+8,-30+y],[u+4,-28+y],[u-4,-30+y],[u-8,-30+y]],linen[1]);
+ P(p,[[u-5,-34+y],[u,-35+y],[u+5,-33+y],[u+3,-31+y],[u-4,-31+y]],linen[3]);
+ p.dot(u+2,-31+y,'#b39558');
+ // Small, intentional dithering only along the shaded fabric folds.
+ for(let i=0;i<5;i++){p.dot(u-6+(i%2),-14+i,green[1]);p.dot(u+5+(i%2),-11+i,linen[0]);}
+ if(carry){loadCrate(p,u+5,-19+y,kind,12);p.ellipse(u-1,-17+y,2,2,skin);p.ellipse(u+11,-17+y,2,2,skin);}
+ p.outline('soft');
+}
+const painters={A:classicRpg,B:pixelCluster,C:meshScout,D:paintedHerbalist};
 function makeFrame(doc,id,face='front',pose='idle',light='#f4efd7',cargo=null){
-  if(!designById[id])return null;
-  if(!['front','right','left','back'].includes(face))face='front';
-  if(!['idle','walk-a','walk-b','carry','carry-a','carry-b'].includes(pose))pose='idle';
-  const carrying=pose.startsWith('carry');
-  const tones=toneOf(light),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
-  const key=[id,face,pose,tones.join(','),carrying?kind:''].join('|');
-  if(cache.has(key))return cache.get(key);
-  const canvas=doc.createElement('canvas');canvas.width=FW;canvas.height=FH;
-  const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;
-  const p={...base,...outfits[id]},palette={};
-  const paintColor=k=>palette[k]||(palette[k]='#'+hex(p[k]||k).map((n,i)=>Math.round(Math.min(255,n*tones[i])).toString(16).padStart(2,'0')).join(''));
-  const side=face==='right'||face==='left',back=face==='back',flip=face==='left';
-  const stride=pose.endsWith('-a')?1:pose.endsWith('-b')?-1:0,bodyY=stride?1:0,hx=side?2:0;
-  function r(x,y,w,h,k){if(w<=0||h<=0)return;g.fillStyle=paintColor(k);g.fillRect(flip?FW-x-w:x,y,w,h);}
-  function rows(x,y,pattern,key){for(let j=0;j<pattern.length;j++){const row=pattern[j];let a=0;while(a<row.length){if(row[a]==='.'){a++;continue;}let b=a+1;while(b<row.length&&row[b]===row[a])b++;r(x+a,y+j,b-a,1,key[row[a]]);a=b;}}}
-  // Feet: alternation keeps the lower foot at the common y=46 world anchor.
-  const farX=side?10-stride*2:9,nearX=side?17+stride*2:17;
-  const fy=stride===1?2:0,ny=stride===-1?2:0;
-  for(const [x,lift,near] of [[farX,fy,false],[nearX,ny,true]]){
-    r(x,34-lift,7,10,'ink');r(x+1,34-lift,5,7,near?'pantsHi':'pants');
-    r(x-1,41-lift,9,5,'ink');r(x,42-lift,7,3,'boot');r(x+1,42-lift,5,1,'bootHi');
-    if(side)r(x+5,43-lift,3,2,'bootHi');
-  }
-  // Distinct back silhouettes and equipment.
-  if(id==='A'){
-    r(6,20+bodyY,20,13,'ink');r(7,20+bodyY,18,11,'dark');r(5,27+bodyY,22,8,'ink');r(6,27+bodyY,20,6,'mid');r(7,31+bodyY,4,2,'hi');
-  }else if(id==='C'){
-    r(side?4:5,13+bodyY,7,20,'ink');r(side?5:6,14+bodyY,5,17,'leather');r(side?5:6,15+bodyY,2,14,'leatherHi');
-    r(side?4:5,10+bodyY,2,5,'cream');r(side?7:8,8+bodyY,2,7,'cream');r(side?9:10,11+bodyY,2,4,'gold');
-    r(6,22+bodyY,5,16,'trim');r(6,30+bodyY,2,8,'ink');
-  }else if(id==='D'){
-    r(7,25+bodyY,18,12,'ink');r(8,26+bodyY,16,10,'bodyDark');
-    r(6,35+bodyY,20,6,'ink');r(7,35+bodyY,18,4,'body');r(8,37+bodyY,14,2,'cream');
-  }
-  // Far arm, core torso and near arm.
-  const armY=23+bodyY+(stride===1?-2:0);
-  r(side?7:5,armY,6,12,'ink');r(side?8:6,armY+1,4,7,'dark');r(side?8:6,armY+8,4,3,'skinShade');
-  rows(8,19+bodyY,[
-    '..iiiiiiiiii..',
-    '.iddddddddddi.',
-    'idmmmmmmmmmmmi',
-    'idmmmmmmmmmmmi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    'idmbbbbbbbbmdi',
-    '.iddddddddddi.'
-  ],{i:'ink',d:'dark',m:'mid',b:back?'mid':'body'});
-  if(!back){
-    r(11,23+bodyY,3,9,'bodyDark');r(14,24+bodyY,5,7,'body');r(13,24+bodyY,5,1,'hi');
-  }else{
-    r(12,24+bodyY,7,8,'mid');r(12,24+bodyY,6,1,'hi');r(20,22+bodyY,1,11,'dark');
-  }
-  const nx=side?21:22,ay=23+bodyY+(stride===-1?-2:0);
-  if(!carrying){
-    r(nx,ay,6,12,'ink');r(nx+1,ay+1,4,7,'mid');r(nx+1,ay+1,2,5,'hi');
-    r(nx+1,ay+8,4,3,'skinShade');r(nx+1,ay+8,3,2,'skin');
-  }
-  // Role-specific clothing details, not gameplay assignments.
-  if(id==='A'){
-    r(7,20+bodyY,18,4,'dark');r(9,20+bodyY,14,2,'hi');r(6,24+bodyY,6,5,'mid');r(20,24+bodyY,6,5,'mid');
-    if(!back){for(let i=0;i<8;i++)r(11+i,23+bodyY+i,2,2,'leather');r(15,25+bodyY,2,2,'gold');}
-    r(19,30+bodyY,7,7,'ink');r(20,31+bodyY,5,5,'leather');r(20,31+bodyY,5,2,'leatherHi');r(22,33+bodyY,1,1,'gold');
-  }else if(id==='B'){
-    if(!back){r(11,21+bodyY,2,8,'leatherHi');r(19,21+bodyY,2,8,'leather');r(10,26+bodyY,12,12,'ink');r(11,27+bodyY,10,10,'body');r(11,28+bodyY,2,8,'leatherHi');r(13,31+bodyY,6,5,'leather');r(13,31+bodyY,6,1,'leatherHi');r(13,28+bodyY,2,4,'metalHi');r(17,29+bodyY,2,3,'cream');}
-    else{r(11,23+bodyY,10,2,'leather');r(11,30+bodyY,10,2,'leather');}
-  }else if(id==='C'){
-    r(8,20+bodyY,16,5,'ink');r(9,20+bodyY,14,3,'trim');r(10,20+bodyY,10,1,'#ba7770');
-    r(21,24+bodyY,6,5,'ink');r(22,24+bodyY,4,4,'metal');r(22,24+bodyY,3,1,'metalHi');
-    if(!back){r(10,30+bodyY,12,3,'leather');r(14,30+bodyY,5,4,'gold');r(15,31+bodyY,3,2,'ink');}
-  }else{
-    r(7,20+bodyY,18,4,'dark');r(9,20+bodyY,14,2,'hi');
-    r(10,30+bodyY,12,3,'trim');r(18,32+bodyY,2,7,'trim');r(8,31+bodyY,6,6,'ink');r(9,32+bodyY,4,4,'leatherHi');
-    r(9,29+bodyY,2,4,'mid');r(11,28+bodyY,2,4,'hi');r(9,28+bodyY,2,1,'cream');
-  }
-  // Head: a shared, compact pixel scale, different hair/headgear.
-  const H=hx,Y=bodyY;
-  rows(8+H,4+Y,[
-    '...iiiiiiii...',
-    '..ihhhhhhhhi..',
-    '.ihhhhhhhhhhi.',
-    'ihhhhhhhhhhhhi',
-    'ihhssssssssshi',
-    'ihsssssssssshi',
-    'ihsssssssssshi',
-    'ihsssssssssshi',
-    'ihsssssssssshi',
-    'ihsssssssssshi',
-    '.issssssssssi.',
-    '.issssssssssi.',
-    '..issssssssi..',
-    '...iiiiiiii...'
-  ],{i:'ink',h:'hair',s:back?'hair':'skin'});
-  if(back){
-    r(11+H,9+Y,9,7,'hair');r(12+H,8+Y,6,2,'hairHi');r(12+H,12+Y,3,2,'hairHi');r(12+H,16+Y,7,2,'skinShade');
-  }else{
-    r(11+H,8+Y,9,3,'skinHi');r(18+H,11+Y,2,5,'skinShade');
-    if(side){r(17+H,10+Y,2,2,'ink');r(20+H,12+Y,2,2,'skinHi');}
-    else{r(11+H,10+Y,2,2,'ink');r(18+H,10+Y,2,2,'ink');r(14+H,14+Y,3,1,'skinShade');}
-    r(12+H,17+Y,7,2,'skinShade');
-  }
-  if(id==='A'){
-    r(9+H,2+Y,12,3,'ink');r(7+H,4+Y,16,4,'ink');r(8+H,4+Y,14,3,'mid');r(10+H,3+Y,9,2,'hi');
-    r(7+H,7+Y,4,10,'ink');r(8+H,7+Y,3,9,'mid');r(21+H,7+Y,3,9,'ink');r(21+H,7+Y,2,7,'dark');
-    r(9+H,17+Y,14,3,'dark');r(12+H,17+Y,8,1,'hi');
-    if(back){r(11+H,8+Y,10,9,'mid');r(11+H,8+Y,7,2,'hi');}
-  }else if(id==='B'){
-    r(5+H,5+Y,7,8,'ink');r(6+H,6+Y,5,6,'hair');r(6+H,6+Y,3,2,'hairHi');r(8+H,7+Y,14,2,'metal');r(10+H,7+Y,8,1,'metalHi');
-  }else if(id==='C'){
-    r(9+H,3+Y,11,3,'ink');r(10+H,4+Y,9,2,'hairHi');r(9+H,7+Y,13,2,'hair');r(11+H,8+Y,10,1,'metal');
-  }else{
-    r(6+H,3+Y,7,7,'ink');r(7+H,4+Y,5,5,'hair');r(8+H,4+Y,3,1,'hairHi');r(8+H,8+Y,4,3,'mid');
-    r(9+H,7+Y,2,5,'cream');r(7+H,9+Y,6,2,'cream');r(9+H,9+Y,2,2,'gold');
-  }
-  if(carrying){
-    // Cargo belongs to the actual actor; this sprite does not create inventory.
-    const x=side?16:9,y=26+bodyY;
-    r(x-1,y-1,15,11,'ink');r(x,y,13,9,'leather');r(x,y,13,2,'leatherHi');
-    const ck=kind==='stone'?'metal':kind==='food'?'hi':kind==='water'?'#5790a0':'leatherHi';
-    for(let j=0;j<3;j++)r(x+1+j*4,y+2,3,5,ck);
-    r(x+1,y+7,11,1,'gold');r(x-2,y+4,3,3,'skin');r(x+12,y+4,3,3,'skinShade');
-  }
-  if(cache.size>=240)cache.clear();
-  cache.set(key,canvas);return canvas;
+ if(!designById[id])return null;
+ if(!['front','right','left','back'].includes(face))face='front';
+ if(!['idle','walk-a','walk-b','carry','carry-a','carry-b'].includes(pose))pose='idle';
+ const tones=toneOf(light),params=getPose(pose,cargo),key=[id,face,pose,tones.join(','),params.carry?params.kind:''].join('|');
+ if(cache.has(key))return cache.get(key);
+ const pen=makePixels(face);painters[id](pen,face,params);
+ const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
+ const colors=new Map();
+ for(let y=0;y<FH;y++)for(let x=0;x<FW;){
+  const col=pen.pixels[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&pen.pixels[y*FW+end]===col)end++;
+  if(!colors.has(col))colors.set(col,tint(col,tones));g.fillStyle=colors.get(col);g.fillRect(x,y,end-x,1);x=end;
+ }
+ if(cache.size>=360)cache.clear();cache.set(key,c);return c;
 }
 function createCharacterArt(doc){
-  return {designs:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
-    frame:(...args)=>makeFrame(doc,...args),
-    draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null){
-      const sprite=makeFrame(doc,id,face,pose,light,cargo);if(!sprite)return false;
-      ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
-    }
-  };
+ return {designs:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
+  frame:(...args)=>makeFrame(doc,...args),
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null){
+   const sprite=makeFrame(doc,id,face,pose,light,cargo);if(!sprite)return false;
+   ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
+  }
+ };
 }
 const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
 const BUILDINGS=[
@@ -188,12 +312,12 @@ const css=[
  '#developer-tools button:not(.dev-tab),#developer-tools select{font:inherit;color:var(--text);background:#31463a;border:1px solid #64765f;padding:7px 10px;border-radius:4px;cursor:pointer}#developer-tools button:not(.dev-tab):hover{background:#435740}#developer-tools button:focus-visible,#developer-tools select:focus-visible,#developer-tools input:focus-visible{outline:2px solid #e6cd8d;outline-offset:2px}',
  '.dev-status{color:#cdd8c7;font-size:12px;white-space:nowrap}.dev-section{margin-top:24px}.dev-section h2{font-size:17px;margin:0 0 10px;color:#eadbb1}.dev-muted{font-size:12px;color:var(--muted)}',
  '.dev-card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:13px;min-width:0}.dev-card h2,.dev-card h3{margin:0 0 6px;color:#f2e5c2;font-size:16px}.dev-card p{font-size:13px;color:#b8c9ba;margin:6px 0}.dev-chip{display:inline-block;border:1px solid #71815c;color:#e1cd97;padding:2px 6px;border-radius:3px;font-size:12px;margin-right:6px}',
- '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px}.dev-sprite-field{height:130px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:32px;height:48px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:64px;height:96px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
+ '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:198px minmax(0,1fr);gap:12px}.dev-sprite-field{height:194px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:144px;height:168px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
  '.dev-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:5px}.dev-table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}.dev-table-wrap th{background:#293d32;color:#d6e0cb;font-weight:600}.dev-table-wrap td,.dev-table-wrap th{padding:8px 10px;border-bottom:1px solid #354b40}.dev-table-wrap tr:last-child td{border-bottom:0}.dev-table-wrap tbody tr:nth-child(even){background:#1c2c26}',
  '.dev-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.dev-metric{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:5px}.dev-metric span{font-size:12px;color:var(--muted);display:block}.dev-metric strong{font-size:23px;color:#f1e4b9;font-weight:600;font-variant-numeric:tabular-nums}.dev-info-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev-release-link{color:#d5bd84;text-decoration:underline}',
  '@media(max-width:900px){.dev-head-note{display:none}.dev-character-grid{grid-template-columns:1fr}#dev-panel{padding:14px}.dev-info-cols{grid-template-columns:1fr}.dev-tab{padding:8px 12px}}',
- '@media(max-width:600px){#dev-header{padding:5px 6px 0;gap:4px}.dev-brand{font-size:11px}#dev-tabs{flex:0 0 100%;gap:3px}.dev-tab{flex:1;padding:7px 4px;font-size:12px;text-align:center}.dev-title h1{font-size:20px}.dev-char-row{grid-template-columns:116px minmax(0,1fr)}.dev-sprite-field{gap:4px}.dev-building-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-info-cols{display:block}}'
+ '@media(max-width:600px){#dev-header{padding:5px 6px 0;gap:4px}.dev-brand{font-size:11px}#dev-tabs{flex:0 0 100%;gap:3px}.dev-tab{flex:1;padding:7px 4px;font-size:12px;text-align:center}.dev-title h1{font-size:20px}.dev-char-row{grid-template-columns: minmax(0,1fr)}.dev-sprite-field{gap:4px}.dev-building-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-info-cols{display:block}}'
 ].join('\n');
 function createWorkspace(game,doc,win){
   if(!game?.developerInfo?.()||doc.getElementById('developer-tools'))return null;
@@ -220,10 +344,10 @@ function createWorkspace(game,doc,win){
     return '<canvas width="'+FW+'" height="'+FH+'" data-sprite="'+d.id+'" data-pose="'+pose+'" '+(large?'data-large ':'')+(anim?'data-anim ':'')+'aria-label="'+esc(d.name)+' '+esc(pose)+'"></canvas>';
   }
   function characterHTML(){
-    return top('キャラクター','候補のグラフィックと実際の住民状態を比較できます。試着は見た目のみ。役割・能力・セーブには影響しません。')+
+    return top('キャラクター','描画方式から作り直したコード生成の4案。1倍と3倍で比較し、実際のゲームに試着できます。能力・役割・セーブは変更しません。')+
     '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+[['front','正面'],['right','右向き'],['left','左向き'],['back','背面']].map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>拡大プレビュー <select data-preview-pose>'+[['idle','待機'],['walk','歩行アニメーション'],['carry','運搬']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の外見に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
-    '<section class="dev-section"><h2>デザイン候補 A–D</h2><p class="dev-muted">32×48 px / 足元アンカー共通 / 左右・正面・背面 / 待機・歩行2フレーム・運搬。実際のゲーム用レンダラーと共通です。</p><div class="dev-character-grid">'+DESIGNS.map(d=>
-      '<article class="dev-card"><div class="dev-char-row"><div class="dev-sprite-field"><figure>'+frameCanvas(d,'idle',true,true)+'<figcaption>2×</figcaption></figure><figure>'+frameCanvas(d,'idle',false,true)+'<figcaption>1×</figcaption></figure></div><div><h3><span class="dev-chip">案 '+d.id+'</span>'+esc(d.name)+'</h3><p>'+esc(d.description)+'</p><p>'+esc(d.silhouette)+'</p><p>'+d.colors.map(c=>'<span class="dev-swatch" style="background:'+c+'"></span>').join('')+esc(d.tone)+'</p></div></div><div class="dev-frames">'+[['idle','待機'],['walk-a','歩行1'],['walk-b','歩行2'],['carry','運搬']].map(([p,n])=>'<figure>'+frameCanvas(d,p)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この案をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
+    '<section class="dev-section"><h2>描画方式の比較 A–D（第2版）</h2><p class="dev-muted">描画方式を比較する新規4案。48×56 pxの実ピクセル・共通足元アンカー・4方向・待機/歩行/運搬。役割の違いではなく描き方を評価します。</p><div class="dev-character-grid">'+DESIGNS.map(d=>
+      '<article class="dev-card"><div class="dev-char-row"><div class="dev-sprite-field"><figure>'+frameCanvas(d,'idle',true,true)+'<figcaption>3×</figcaption></figure><figure>'+frameCanvas(d,'idle',false,true)+'<figcaption>1×</figcaption></figure></div><div><h3><span class="dev-chip">案 '+d.id+'</span>'+esc(d.name)+'</h3><p>'+esc(d.description)+'</p><p>'+esc(d.silhouette)+'</p><p>'+d.colors.map(c=>'<span class="dev-swatch" style="background:'+c+'"></span>').join('')+esc(d.tone)+'</p></div></div><div class="dev-frames">'+[['idle','待機'],['walk-a','歩行1'],['walk-b','歩行2'],['carry','運搬']].map(([p,n])=>'<figure>'+frameCanvas(d,p)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この案をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
   }
   function buildingHTML(){
