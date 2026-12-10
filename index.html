@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.6</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.7</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -1747,7 +1747,7 @@ function pickScene(x,y){
   for(const a of [player,...colony.pawns]){
     const q=screenPos(a.x,a.y);
     const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),art=look&&window.__devCharacterArt;
-    const left=art?art.anchor.x:14,right=art?art.width-art.anchor.x:14,top=art?art.anchor.y:48;
+    const bounds=art?.bounds?.(look),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
     if(x>=q.x-left&&x<=q.x+right&&y>=q.y-top&&y<=q.y+5)hits.push({id,depth:a.x+a.y,actor:true});
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
