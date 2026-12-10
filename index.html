@@ -973,7 +973,7 @@ function drawPlayer(now,actor=player){
   const p=screenPos(actor.x,actor.y),sx=p.x,sy=p.y;
   const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id);
   if(variant&&window.__devCharacterArt){
-    const pose=actor.walking?(Math.sin(actor.step)>=0?'walk-a':'walk-b'):actor.cargo?'carry':'idle';
+    const pose=actor.walking?(actor.cargo?(Math.sin(actor.step)>=0?'carry-a':'carry-b'):(Math.sin(actor.step)>=0?'walk-a':'walk-b')):actor.cargo?'carry':'idle';
     const dir=actor.dir,face=[0,1,2].includes(dir)?'back':[6,7].includes(dir)?'left':[3,4].includes(dir)?'right':'front';
     drawShadow(sx,sy+1,10);
     window.__devCharacterArt.draw(ctx,variant,sx,sy,face,pose,color(C.white),actor.cargo?.kind||null);
