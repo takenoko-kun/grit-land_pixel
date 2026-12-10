@@ -563,7 +563,7 @@ function runTests(html,log,artSource=''){
   check(fg.restore(groundSeed)&&fg.placeBuild('wall',7,7).reason==='ITEMS','free placement rejects a physical resource pile');
   const placed=fg.placeBuild('wall',11,8),placedBed=fg.placeBuild('bed',12,8),placedFloor=fg.placeBuild('floor',11,9),placedDoor=fg.placeBuild('door',12,9);
   check([placed,placedBed,placedFloor,placedDoor].every(v=>v.accepted)&&new Set([placed,placedBed,placedFloor,placedDoor].map(v=>v.id)).size===4,'four free building types receive unique stable IDs');
-  check(fg.placeBuild('floor',11,8).reason==='OCCUPIED'&&fg.plots.length===4&&fb.valid(11.5,8.5),'overlapping blueprints rejected and planned wall remains passable');
+  check(fg.placeBuild('bed',11,8).reason==='OCCUPIED'&&fg.plots.length===4&&fb.valid(11.5,8.5),'overlapping blueprints rejected and planned wall remains passable');
   const placedSave=fg.snapshot(),placedRaw=JSON.stringify(placedSave),newFree=freeBuilding(0);
   check(newFree.g.restore(placedSave)&&JSON.stringify(newFree.g.snapshot())===placedRaw,'free blueprints restore into a world with no prior dynamic plots');
   check(fg.cancelBuild(placedBed.id)&&!fg.cancelBuild(placedBed.id)&&fg.plots.length===3,'cancel removes a dynamic blueprint exactly once');
@@ -598,7 +598,7 @@ function runTests(html,log,artSource=''){
     check(!closedCopy.g.restore(candidate)&&JSON.stringify(closedCopy.g.snapshot())===before&&!closedCopy.valid(12.5,9.5),label);
   }
   rejectPlot('reject duplicate dynamic building ID',s=>s.plots[1].id=s.plots[0].id);
-  rejectPlot('reject duplicate occupied building coordinate',s=>{s.plots[1].x=s.plots[0].x;s.plots[1].y=s.plots[0].y;});
+  rejectPlot('reject duplicate occupied structure coordinate',s=>{const q=s.plots.find(p=>p.kind==='door');q.x=s.plots[0].x;q.y=s.plots[0].y;});
   rejectPlot('reject unknown building kind',s=>s.plots[0].kind='magic');
   rejectPlot('reject fractional tile coordinate',s=>s.plots[0].x+=.1);
   rejectPlot('reject a building on the camp',s=>{s.plots[0].x=8.5;s.plots[0].y=8.5;});
@@ -646,8 +646,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v5'));legacy.version=4;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v4',legacyText);store.delete('grit-land-pixel-save-v5');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v4')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v6'));legacy.version=5;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v5',legacyText);store.delete('grit-land-pixel-save-v6');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v5')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -758,10 +758,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v5';
-  check(safe.getState().saveStatus.version===5&&safe.getState().saveStatus.colonyVersion===7&&safe.save(),'new root v5 and colony v7 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v6';
+  check(safe.getState().saveStatus.version===6&&safe.getState().saveStatus.colonyVersion===8&&safe.save(),'new root v6 and colony v8 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===5&&good.colony.version===7&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===6&&good.colony.version===8&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
