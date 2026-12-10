@@ -68,7 +68,7 @@ function runTests(html, log){
   const builtSave=c.snapshot(),builtCopy=construction();check(builtCopy.c.restore(builtSave)&&builtCopy.walls.has('4,2')&&builtCopy.c.plots[0].status==='built','wall collision restored on load');
   const malformed=c.snapshot();malformed.stock.wood=-1;const old=JSON.stringify(c.snapshot());check(!c.restore(malformed)&&JSON.stringify(c.snapshot())===old,'invalid stock save rejected without changing colony');
   a2=construction(6);c=a2.c;c.planBuild('bed-1');check(until(c,()=>c.plots[1].status==='built')&&totalWood(c)===6,'bed requires six wood, including split deliveries');
-  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];});check(c.restore(sleepy),'restore tired residents');
+  const sleepy=c.snapshot();sleepy.pawns.forEach(p=>{p.rest=15;p.priority='off';p.job=null;p.path=[];p.retry=0;p.walking=false;p.reservedStop=null;});check(c.restore(sleepy),'restore tired residents');
   run(c,.2);check(c.pawns.filter(p=>p.job?.siteId==='bed-1').length===1&&c.pawns.filter(p=>p.job?.type==='rest').length===3,'one resident reserves bed; others rest on ground');
   check(until(c,()=>c.pawns.every(p=>p.rest>=90),20),'all residents recover rest');
   a2=construction();c=a2.c;const thirsty=c.snapshot();thirsty.stock.water=1;thirsty.pawns.forEach(p=>{p.thirst=20;p.priority='off';});
@@ -185,7 +185,7 @@ function runTests(html, log){
   check(z.g.state().mealsReserved===3&&stopInvariant(z.g,z.valid)&&new Set(z.g.pawns.map(p=>cellKey(p.job.target))).size===3,'three simultaneous camp jobs reserve separate legal work stops');
   check(walkUntil(z,()=>z.g.stock.food===0,15)&&z.g.pawns.every(p=>p.food>35),'three legal food jobs consume three meals exactly once');
   const legacyStops=z.g.snapshot();legacyStops.version=2;legacyStops.pawns.forEach(p=>{p.job=null;p.path=[];p.x=8.5;p.y=8.5;delete p.occupiedStop;delete p.reservedStop;delete p.waitingStop;});
-  const legacyGrid=gridSim();check(legacyGrid.g.restore(legacyStops)&&legacyGrid.g.state().stopOccupancy.length===3&&stopInvariant(legacyGrid.g,legacyGrid.valid),'legacy overlapping idle residents are assigned distinct legal stops during restore');
+  const legacyGrid=gridSim();const unchangedLegacy=JSON.stringify(legacyGrid.g.snapshot());check(!legacyGrid.g.restore(legacyStops)&&JSON.stringify(legacyGrid.g.snapshot())===unchangedLegacy,'legacy snapshot is rejected without changing current colony');
   z=gridSim();z.g.moveResidents(id1,8.5,8.5);z.g.update(1/60);const canceledOld=cellKey(z.g.pawns[0].reservedStop);
   check(z.g.moveResidents(id1,12.5,12.5)[0].accepted&&!z.g.state().stopReservations.some(v=>cellKey(v)===canceledOld),'destination change releases obsolete reservation atomically');
 
@@ -287,8 +287,8 @@ function runTests(html, log){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.colonyState().pawns[0].priority==='stone','reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save'));delete legacy.colony;store.set('grit-land-pixel-save',JSON.stringify(legacy));
-  check(boot().game.colonyState().stock.food===8,'legacy save receives initial colony');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v2'));legacy.version=1;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save',legacyText);store.delete('grit-land-pixel-save-v2');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
