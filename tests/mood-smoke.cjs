@@ -27,7 +27,7 @@ function runMoodTests(html,log=console.log){
  check(until(meal,()=>mood(meal).memories.some(m=>m.kind==='meal'),25),'real meal creates positive timed memory');
  check(until(meal,()=>mood(meal).memories.some(m=>m.kind==='groundRest'),25),'real sleep creates timed rest memory');
  const mc=copy(meal);check(JSON.stringify(mc.snapshot())===JSON.stringify(meal.snapshot()),'memories and timers restore exactly');step(meal,61);step(mc,61);check(JSON.stringify(meal.snapshot())===JSON.stringify(mc.snapshot()),'memory timers replay exactly through expiry');
- const sick=make(),ss=sick.snapshot();stock(ss,'food',0);stock(ss,'water',0);badNeeds(ss);ss.pawns[0].rest=0;ss.social.randomState=0;check(sick.restore(ss),'low mood fixture');step(sick,29);
+ const sick=make(),ss=sick.snapshot();stock(ss,'food',0);stock(ss,'water',0);badNeeds(ss);ss.pawns[0].rest=0;ss.pawns[0].person.trait='tidy';ss.pawns[0].mood.memories=[{kind:'illness',remaining:60}];ss.social.randomState=0;check(sick.restore(ss),'low mood fixture');step(sick,29);
  check(!mood(sick).type&&mood(sick).low>28,'continuous low mood does not trigger before 30 seconds');
  check(until(sick,()=>mood(sick).type==='stop',3),'sustained low mood triggers stop episode');
  check(mood(sick).episodes===1&&mood(sick).remaining>29,'one episode and duration initialized');
@@ -38,7 +38,7 @@ function runMoodTests(html,log=console.log){
  check(sick.setWorkPriority('settler-1','haul',1),'work controls restored after recovery');
  step(sick,25);check(mood(sick).episodes===1,'cooldown prevents immediate repeat');
  const relief=make(),rs=relief.snapshot();badNeeds(rs);rs.pawns[0].mood.low=25;rs.pawns[0].food=100;rs.pawns[0].thirst=100;rs.pawns[0].rest=100;rs.pawns[0].conditions={starvation:0,dehydration:0,exhaustion:0};rs.pawns[0].mood.score=24;check(relief.restore(rs),'improved conditions fixture');step(relief,10);check(!mood(relief).type&&mood(relief).low===0&&mood(relief).score>25,'improved needs prevent sustained low mood episode');
- const damaged=make(),ds=damaged.snapshot();stock(ds,'food',0);stock(ds,'water',0);stock(ds,'wood',3);badNeeds(ds);ds.pawns[0].mood.low=29.99;ds.social.randomState=2000; // first LCG output > 2/3
+ const damaged=make(),ds=damaged.snapshot();stock(ds,'food',0);stock(ds,'water',0);stock(ds,'wood',3);badNeeds(ds);ds.pawns[0].mood.low=29.99;ds.social.randomState=1200; // first LCG output > 2/3
  check(damaged.restore(ds),'damage episode fixture');step(damaged,1/60);
  check(mood(damaged).type==='damage'&&damaged.moodState().damagedWood===1&&damaged.stock.wood===2&&damaged.inventoryView().consumed.wood===1,'one nearby unreserved wood is consumed once');
  const dc=copy(damaged);step(dc,2);check(dc.moodState().damagedWood===1&&dc.stock.wood===2,'loading active damage episode never repeats destruction');
