@@ -10,6 +10,199 @@ function createCharacterArt(doc,runtime){
  return runtime.createCharacterArt(doc);
 }
 const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
+// v0.17.1 — Developer-only animal art studies. No simulated animals,
+// species stats, item production, taming, collision or saved state.
+// Native units match the approved 28/32/36px human sprites and 48x24 tiles.
+const ANIMAL_W=72,ANIMAL_H=64,ANIMAL_X=36,ANIMAL_Y=52;
+const ANIMAL_DIRECTIONS=Object.freeze([['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']].map(Object.freeze));
+const ANIMAL_ACTIONS=Object.freeze({idle:'待機',move:'移動',feed:'採食',rest:'休息',fly:'飛翔'});
+const LAND_ACTIONS=Object.freeze(['idle','move','feed','rest']);
+const ANIMAL_STUDIES=Object.freeze([
+ // length, width, torso height, legs, head radius, palette (outline/shadow/base/light)
+ {id:'deer',name:'シカ',group:'野生候補',kind:'land',description:'細い長脚・枝角・明るい腹',length:26,width:9,height:10,legs:15,head:4,coat:['#382e29','#785138','#b17e50','#d9b181'],actions:LAND_ACTIONS},
+ {id:'rabbit',name:'ウサギ',group:'野生候補',kind:'land',description:'小さな丸い体・長い耳・跳ねる歩様',length:10,width:7,height:8,legs:3,head:3,coat:['#39352e','#817364','#baa78a','#e0d0ae'],actions:LAND_ACTIONS},
+ {id:'boar',name:'イノシシ',group:'野生候補',kind:'land',description:'背の毛・大きな鼻先・短い脚',length:23,width:12,height:12,legs:6,head:5,coat:['#292a26','#55443b','#806552','#ad8a6d'],actions:LAND_ACTIONS},
+ {id:'dog',name:'イヌ',group:'運搬候補',kind:'land',description:'立ち耳・長い尾・軽い体つき',length:19,width:8,height:9,legs:8,head:4,coat:['#35312a','#88613f','#c19660','#e6cc94'],actions:LAND_ACTIONS},
+ {id:'sheep',name:'ヒツジ',group:'家畜候補',kind:'land',description:'羊毛の丸い輪郭・暗い顔と脚',length:23,width:13,height:13,legs:7,head:4,coat:['#423e35','#9a9682','#dedbc3','#f5efd8'],actions:LAND_ACTIONS},
+ {id:'cow',name:'ウシ',group:'家畜候補',kind:'land',description:'幅広い体・斑模様・小さな角',length:30,width:14,height:14,legs:11,head:5,coat:['#37332f','#928676','#d1bea5','#f1e0c3'],actions:LAND_ACTIONS},
+ {id:'donkey',name:'ロバ',group:'荷役候補',kind:'land',description:'長い耳・暗い背筋・丈夫な脚',length:28,width:10,height:12,legs:12,head:4,coat:['#343534','#696e6c','#9a9b90','#c7c4ac'],actions:LAND_ACTIONS},
+ {id:'chicken',name:'ニワトリ',group:'家畜・鳥候補',kind:'bird',description:'赤い鶏冠・尾羽・ついばみ',coat:['#40352e','#97724e','#d2ab75','#f4dba6'],actions:LAND_ACTIONS},
+ {id:'sparrow',name:'スズメ',group:'野鳥候補',kind:'bird',description:'茶色の頭・頬の斑・羽ばたき',coat:['#40352e','#745740','#a37e56','#e5d4b1'],actions:Object.freeze(['idle','move','feed','fly'])},
+ {id:'butterfly',name:'チョウ',group:'昆虫候補',kind:'insect',description:'左右の模様のある翅・小さな体',coat:['#39332b','#9a613a','#dba356','#f3d78b'],actions:Object.freeze(['idle','fly','rest'])}
+].map(s=>Object.freeze({...s,coat:Object.freeze(s.coat)})));
+const animalSpec=id=>ANIMAL_STUDIES.find(s=>s.id===id);
+// Pixel buffer, not vector anti-aliasing. All shading/feet use integral pixels.
+function animalPixels(id,direction='front-right',action='idle',phase=0){
+ const s=animalSpec(id),di=ANIMAL_DIRECTIONS.findIndex(d=>d[0]===direction);
+ if(!s||di<0||!s.actions.includes(action)||!Number.isInteger(phase)||phase<0||phase>7)return null;
+ const px=Array(ANIMAL_W*ANIMAL_H).fill(null),[edge,shade,base,hi]=s.coat;
+ const ang=di*Math.PI/4,dx=Math.sin(ang),dy=Math.cos(ang)*.5,vx=Math.cos(ang),vy=-Math.sin(ang)*.5;
+ const P=(u,v,z=0)=>[Math.round(ANIMAL_X+dx*u+vx*v),Math.round(ANIMAL_Y+dy*u+vy*v-z)];
+ function dot(x,y,c){x=Math.round(x);y=Math.round(y);if(x<0||x>=ANIMAL_W||y<0||y>=ANIMAL_H)throw Error('animal pixel outside cell '+id+'/'+direction+'/'+action+'/'+phase+' '+x+','+y);px[y*ANIMAL_W+x]=c;}
+ function at(u,v,z,c){dot(...P(u,v,z),c);}
+ function line(a,b,c,w=1){
+  let [x,y]=a;const [X,Y]=b,Dx=Math.abs(X-x),Dy=-Math.abs(Y-y),sx=x<X?1:-1,sy=y<Y?1:-1;let err=Dx+Dy;
+  for(;;){dot(x,y,c);if(w>1)dot(x+1,y,c);if(x===X&&y===Y)break;const e=2*err;if(e>=Dy){err+=Dy;x+=sx;}if(e<=Dx){err+=Dx;y+=sy;}}
+ }
+ const limb=(a,b,c,w=1)=>line(P(...a),P(...b),c,w);
+ function oval(center,rx,ry,fill,border=null){
+  rx=Math.max(1,Math.round(rx));ry=Math.max(1,Math.round(ry));
+  const [cx,cy]=center;
+  for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){
+   if((x/rx)**2+(y/ry)**2>1.02)continue;
+   const inner=rx>1&&ry>1&&(x/(rx-1))**2+(y/(ry-1))**2<=1.05;
+   dot(cx+x,cy+y,border&&!inner?border:fill);
+  }
+ }
+ function ball(u,v,z,rx,ry,fill,border=edge){oval(P(u,v,z),rx,ry,fill,border);}
+ const front=di<=1||di===7,back=di>=3&&di<=5,nearV=vy>=0?1:-1;
+ const step=[-2,-1,0,2,3,2,0,-2],lift=[0,0,0,1,3,3,1,0];
+ const bob=action==='move'?[0,0,1,1,0,0,1,1][phase]:0;
+ const breath=phase===2||phase===3||phase===6||phase===7?1:0;
+ if(s.kind==='land'){
+  const L=s.length,W=s.width,H=s.height,rest=action==='rest',feed=action==='feed',walking=action==='move';
+  const leg=rest?Math.max(1,Math.floor(s.legs*.22)):s.legs,bz=leg+Math.floor(H/2)+bob+(rest?breath:0);
+  const rx=Math.max(4,Math.round(Math.abs(dx)*L/2+Math.abs(vx)*W/2));
+  const ry=Math.max(3,Math.round(H/2+Math.abs(dy)*L*.20+Math.abs(vy)*W*.15));
+  const tailU=-L/2+1,tailZ=bz+Math.floor(H/3);
+  if(id==='rabbit')ball(tailU,0,bz+1,2,2,hi);
+  else if(id==='boar'){
+   limb([tailU,0,bz+2],[tailU-3,0,bz+4],edge);at(tailU-3,1,bz+5,base);
+  }else{
+   const tailMove=walking?step[phase]:action==='idle'?breath:0;
+   const tailEnd=id==='dog'?tailZ+5:id==='deer'?tailZ+2:Math.max(2,leg-1);
+   limb([tailU,0,tailZ],[tailU-(id==='dog'?6:3),tailMove*.6,tailEnd],shade,2);
+   at(tailU-(id==='dog'?6:3),tailMove*.6,tailEnd,edge);
+  }
+  const feet=[];
+  for(let i=0;i<4;i++){
+   const u=(i<2?1:-1)*L*.31,v=(i%2?1:-1)*W*.33,ph=(phase+((i===0||i===3)?0:4))%8;
+   const stride=walking?step[ph]*(id==='rabbit'?.65:1):rest?(i<2?2:-2):0;
+   const z=walking?lift[ph]:0;
+   feet.push({u,v,stride,z,depth:dy*u+vy*v});
+  }
+  feet.sort((a,b)=>a.depth-b.depth);
+  function drawLeg(f,near){
+   const ink=id==='sheep'||id==='deer'||id==='donkey'?shade:near?base:shade;
+   const a=[f.u,f.v,leg+2+bob],k=[f.u+f.stride*.45,f.v,Math.max(1,leg*.45+f.z*.6)],b=[f.u+f.stride,f.v,f.z];
+   limb(a,k,edge,id==='cow'||id==='boar'?2:1);limb(k,b,ink,id==='cow'||id==='boar'?2:1);
+   const [x,y]=P(...b);dot(x,y,edge);dot(x+(dx<0?-1:1),y,edge);
+  }
+  for(const f of feet.slice(0,2))drawLeg(f,false);
+  let hu=L*.43,hz=bz+(id==='deer'?8:id==='donkey'?6:id==='cow'?4:id==='dog'?3:id==='rabbit'?2:0);
+  if(feed)hz=Math.max(s.head+2,hz-[2,4,8,12,12,8,4,2][phase]*(id==='rabbit'?.4:id==='boar'?.5:1));
+  if(rest)hz=Math.min(hz,s.head+6);
+  function drawHead(){
+   const hr=s.head,hc=id==='sheep'?'#62564a':id==='boar'?shade:base;
+   if(id==='deer'||id==='donkey'||id==='cow')limb([L*.26,0,bz+1],[hu,0,hz],shade,id==='cow'?3:2);
+   ball(hu,0,hz,hr,Math.max(3,hr-1),hc);
+   // Distinct snout/silhouette; leave front features hidden on rear views.
+   const noseU=hu+(id==='boar'?4:id==='donkey'||id==='dog'||id==='cow'?3:2);
+   if(!back||di!==4){
+    ball(noseU,0,hz-2,id==='cow'||id==='boar'?3:2,2,id==='boar'?'#b38b79':id==='cow'?'#b68f7b':hi);
+    if(!back)at(noseU+1,0,hz-2,edge);
+   }
+   const ears=id==='rabbit'?7:id==='donkey'?6:id==='dog'?4:id==='boar'?3:2;
+   for(const v of [-1,1]){
+    const eV=v*hr*.64,ez=hz+hr-1;
+    limb([hu-1,eV,ez],[hu-2,eV*1.35,ez+ears],edge,2);
+    limb([hu-1,eV,ez+1],[hu-2,eV*1.35,ez+ears-1],id==='rabbit'||id==='donkey'?'#bd9787':hi);
+   }
+   if(id==='deer'){
+    for(const v of [-1,1]){
+     const z=hz+4,a=[hu-1,v*2,z],b=[hu-4,v*5,z+7],c=[hu-3,v*6,z+10];
+     limb(a,b,'#d6bf97');limb(b,c,'#d6bf97');limb(b,[hu-6,v*5,z+10],'#c4a67d');limb([hu-2,v*3,z+4],[hu+1,v*4,z+7],'#d6bf97');
+    }
+   }
+   if(id==='cow')for(const v of [-1,1])limb([hu-1,v*3,hz+3],[hu-2,v*6,hz+6],'#e7d4b3');
+   if(id==='boar'&&!back)at(noseU-1,nearV*2,hz-3,'#ead6a7');
+   if(!back){
+    const eyes=front?[-1,1]:[nearV];
+    for(const v of eyes){at(hu+1,v*Math.max(2,hr-1),hz+1,edge);at(hu+1,v*Math.max(2,hr-1),hz+2,hi);}
+   }
+  }
+  if(back)drawHead();
+  oval(P(0,0,bz),rx,ry,base,edge);
+  oval(P(-L*.10,0,bz-1),Math.max(2,rx-2),Math.max(1,ry-2),shade);
+  oval(P(-L*.08,-nearV*W*.10,bz+1),Math.max(2,rx-3),Math.max(1,ry-3),base);
+  oval(P(-L*.14,-nearV*W*.12,bz+2),Math.max(1,Math.floor(rx*.62)),Math.max(1,Math.floor(ry*.33)),hi);
+  if(id==='sheep'){
+   for(const u of [-L*.30,0,L*.27])for(const v of [-1,1]){
+    ball(u,v*W*.22,bz+H*.20,3,3,hi,base);ball(u,v*W*.30,bz-H*.13,3,2,base,shade);
+   }
+  }else if(id==='cow'){
+   for(const [u,v,z] of [[-L*.28,nearV*W*.38,bz+1],[L*.16,nearV*W*.40,bz-1],[-L*.03,-nearV*W*.30,bz+4]])ball(u,v,z,4,3,'#675345','#675345');
+  }else if(id==='deer'){
+   for(const u of [-5,0,5])at(u,nearV*W*.34,bz+2,hi);
+   ball(-L*.28,nearV*W*.22,bz-2,3,2,'#d5bb8c','#d5bb8c');
+  }else if(id==='boar'||id==='donkey'){
+   for(let u=-L*.39;u<=L*.32;u+=3)limb([u,0,bz+H*.41],[u-1,0,bz+H*.48+(id==='boar'?2:0)],edge);
+  }else if(id==='dog')ball(L*.22,nearV*W*.18,bz-1,3,2,hi,base);
+  for(const f of feet.slice(2))drawLeg(f,true);
+  if(!back)drawHead();
+ }else if(s.kind==='bird'){
+  const large=id==='chicken',fly=action==='fly',rest=action==='rest',feed=action==='feed',walk=action==='move',L=large?10:6,R=large?6:4;
+  const z=fly?13+[0,1,2,3,3,2,1,0][phase]:rest?3+breath:large?7+bob:4+bob;
+  if(!fly&&!rest)for(const v of [-1,1]){
+   const p=(phase+(v===1?4:0))%8,u=walk?step[p]*.7:0;
+   limb([0,v*2,z-2],[u,v*2,walk?lift[p]*.4:0],'#b9935b');
+   limb([u,v*2,0],[u+2,v*2,0],'#caa870');
+  }
+  // Tail fans are placed behind the body, not a second separate sprite.
+  for(const v of [-2,0,2])limb([-L*.3,v,z],[-L*.9,v*1.4,z+(large?5:1)],v===0?edge:shade,2);
+  const hx=L*.40,hz=feed?Math.max(2,z+2-[0,1,3,5,5,3,1,0][phase]):z+(large?5:3);
+  const drawBirdHead=()=>{
+   ball(hx,0,hz,large?3:2,large?3:2,large?hi:shade);
+   if(large){for(let u=-1;u<=1;u++)at(hx+u,0,hz+4+(u===0?1:0),'#c65a46');at(hx+2,0,hz-3,'#b44c42');}
+   else if(!back)at(hx,nearV*2,hz-1,hi);
+   if(di!==4){limb([hx+1,0,hz-1],[hx+(large?4:3),0,hz-2],'#d4a250');if(!back)at(hx+1,nearV*1.3,hz+1,edge);}
+  };
+  if(back)drawBirdHead();
+  ball(0,0,z,R,large?5:3,base);
+  if(fly){
+   const flap=[-4,-2,1,4,5,3,0,-3][phase];
+   for(const v of [-1,1]){
+    limb([0,v*2,z],[-2,v*6,z+flap],shade,3);
+    limb([-2,v*6,z+flap],[-5,v*10,z+flap*1.4],base,3);
+    limb([-1,v*5,z+flap],[-4,v*9,z+flap*1.4],hi);
+   }
+  }else ball(-1,nearV*2,z,R-1,large?3:2,shade,edge);
+  ball(L*.15,0,z+1,2,1,hi,hi);
+  if(!back)drawBirdHead();
+ }else{
+  const fly=action==='fly',z=fly?11+[0,2,4,5,4,2,0,1][phase]:2;
+  const spread=fly?[2,4,7,9,8,6,3,1][phase]:action==='rest'?1:3+breath;
+  for(const v of [-1,1]){
+   const p=P(-.5,v*spread*.58,z+Math.max(1,Math.round((9-spread)*.34)));
+   const rx=Math.max(1,Math.round(Math.abs(vx)*spread*.62+Math.abs(dx)*2)),ry=Math.max(2,Math.round(3+Math.abs(vy)*spread*.40));
+   oval(p,rx,ry,base,edge);oval([p[0],p[1]+1],Math.max(1,rx-2),Math.max(1,ry-2),hi,shade);
+   if(rx>2){dot(p[0]+v,p[1],edge);dot(p[0]+v,p[1]-1,hi);}
+  }
+  limb([-2,0,z],[3,0,z],edge,1);
+  for(const v of [-1,1])limb([2,0,z+1],[4,v*1.5,z+3],edge);
+ }
+ return px;
+}
+function renderAnimalStudy(g,id,direction,action,phase){
+ const px=animalPixels(id,direction,action,phase);if(!px)return false;
+ g.clearRect(0,0,ANIMAL_W,ANIMAL_H);g.imageSmoothingEnabled=false;
+ for(let y=0;y<ANIMAL_H;y++)for(let x=0;x<ANIMAL_W;){
+  const ink=px[y*ANIMAL_W+x];if(!ink){x++;continue;}let end=x+1;
+  while(end<ANIMAL_W&&px[y*ANIMAL_W+end]===ink)end++;
+  g.fillStyle=ink;g.fillRect(x,y,end-x,1);x=end;
+ }
+ return true;
+}
+function createAnimalArt(doc){
+ const cache=new Map(),limit=384;
+ return {limit,get size(){return cache.size;},frame(id,direction,action,phase){
+  const key=[id,direction,action,phase].join('|');if(cache.has(key))return cache.get(key);
+  const c=doc.createElement('canvas');c.width=ANIMAL_W;c.height=ANIMAL_H;
+  if(!renderAnimalStudy(c.getContext('2d'),id,direction,action,phase))return null;
+  if(cache.size>=limit)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
+ }};
+}
+
 const BUILDINGS=[
  ['camp','野営地','集落'],['wall','木壁','建築'],['wall-v','木壁・別方向','建築'],['wall-cutaway','木壁・透過表示','建築'],['wall-v-cutaway','木壁・別方向の透過表示','建築'],['door-cutaway','閉扉・透過表示','建築'],['door-v','閉扉・別方向','建築'],['wall-corner','連結木壁・角','建築'],['floor','木床','建築'],['door','木扉・開','建築'],['door-closed','木扉・閉','建築'],['bed','木製寝床','家具'],
  ['wall-plan','木壁・設計図','施工'],['wall-materials','木壁・資材搬入','施工'],['wall-progress','木壁・施工中','施工'],['wall-demolish','木壁・解体中','施工'],['bed-plan','寝床・設計図','施工'],['floor-plan','木床・設計図','施工'],['door-plan','木扉・設計図','施工'],
@@ -195,6 +388,7 @@ const css=[
  '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}.dev-sprite-field{height:248px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:192px;height:224px}.dev-frames canvas{width:96px;height:112px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
  '.dev-face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}.dev-face-card{display:flex;flex-direction:column}.dev-face-card p{flex:1;min-height:39px}.dev-face-visual{height:130px;display:flex;align-items:center;justify-content:center;gap:12px;background:#2c4534;border:1px solid #4b6651;border-radius:4px;margin-top:5px}.dev-face-visual figure{margin:0;text-align:center}.dev-face-visual canvas{display:block;width:48px;height:56px;margin:auto;image-rendering:pixelated;cursor:default}.dev-face-visual canvas[data-head]{width:126px;height:96px}.dev-face-visual figcaption{font-size:11px;color:#c6d4c3;margin-top:4px}.dev-face-card .dev-try{margin-top:4px}.dev-face-card .dev-try button{width:100%;font-size:12px}',
  '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
+ '.dev-animal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.dev-animal-card canvas{display:block;width:144px;height:128px;max-width:100%;object-fit:contain;margin:auto;background:#2b4131;border-radius:4px;image-rendering:pixelated;cursor:default}.dev-animal-card h3{font-size:14px}.dev-animal-card p{font-size:12px}.dev-animal-card button{width:100%}.dev-animal-compare{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.dev-animal-compare figure{margin:0;text-align:center}.dev-animal-compare canvas{width:216px;height:192px;max-width:100%;image-rendering:pixelated;background:#2b4131;cursor:default}.dev-animal-compare figcaption{font-size:12px;color:#c5d2bd}.dev-animal-motion canvas{width:144px;height:128px}',
  '.dev-light-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.dev-light-pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}.dev-light-pair figure{margin:0;text-align:center}.dev-light-pair canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#182b35;border:1px solid #41564b}.dev-light-pair figcaption{font-size:11px;color:#a8baad}.dev-season-card canvas{display:block;width:220px;height:auto;max-width:100%;margin:auto;image-rendering:pixelated;background:#273c2e;border:1px solid #455e4b}',
  '.dev-interior-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.dev-interior-room canvas{display:block;width:360px;height:auto;max-width:100%;image-rendering:pixelated;background:#304536;border:1px solid #455e4b;margin:auto}.dev-interior-room p{font-size:12px;color:#b7c9b7}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
@@ -207,6 +401,7 @@ function createWorkspace(game,doc,win){
   if(!game?.developerInfo?.()||doc.getElementById('developer-tools'))return null;
   const art=createCharacterArt(doc,win.GritCharacterArt);win.__devCharacterArt=art;
   let active='game',live=false,targetId='player',face='front',previewPose='idle',animTick=0,headerHeight=52;
+  const animalArt=createAnimalArt(doc);let animalId='deer',animalDirection='front-right',animalAction='move';
   const root=doc.createElement('div');root.id='developer-tools';
   const style=doc.createElement('style');style.textContent=css;doc.head.appendChild(style);
   root.innerHTML='<header id="dev-header"><div class="dev-brand">GRIT-LAND <small>DEV</small></div><nav id="dev-tabs" role="tablist" aria-label="開発専用タブ">'+TABS.map(([id,label])=>'<button id="dev-tab-'+id+'" class="dev-tab" type="button" data-tab="'+id+'" role="tab" aria-controls="dev-panel" aria-selected="'+(id==='game')+'" tabindex="'+(id==='game'?'0':'-1')+'">'+label+'</button>').join('')+'</nav><span class="dev-head-note">開発専用 · 製品版では非表示</span></header><section id="dev-panel" role="tabpanel" aria-label="開発情報" hidden></section>';
@@ -227,6 +422,39 @@ function createWorkspace(game,doc,win){
   function frameCanvas(d,head=false){
     return '<canvas width="'+(head?21:FW)+'" height="'+(head?16:FH)+'" data-sprite="'+d.id+'" '+(head?'data-head':'data-anim')+' aria-label="'+esc(d.name)+(head?' 顔の拡大':' ゲーム実サイズ')+'"></canvas>';
   }
+  function animalHTML(){
+    const a=animalSpec(animalId),cell=(attr,value)=>'<canvas width="'+ANIMAL_W+'" height="'+ANIMAL_H+'" '+attr+'="'+esc(value)+'"></canvas>';
+    return '<section class="dev-section" id="animal-studies"><h2>動物のピクセルアート試作（ゲーム未連動）</h2><p class="dev-muted">現実の動物10候補。種・体格・役割は仮案です。動物のAI・飼育・繁殖・産物・運搬はSYS-701等の実装待ち。戦闘用調教は追加しません。</p>'+
+    '<div class="dev-controls"><label>動物 <select data-animal-choice>'+ANIMAL_STUDIES.map(s=>'<option value="'+s.id+'" '+(s.id===animalId?'selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label><label>向き <select data-animal-direction-select>'+ANIMAL_DIRECTIONS.map(([id,n])=>'<option value="'+id+'" '+(id===animalDirection?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-animal-action>'+a.actions.map(id=>'<option value="'+id+'" '+(id===animalAction?'selected':'')+'>'+ANIMAL_ACTIONS[id]+'</option>').join('')+'</select></label></div>'+
+    '<div class="dev-animal-compare"><figure>'+cell('data-animal-live','selected')+'<figcaption data-animal-label></figcaption></figure><figure>'+cell('data-animal-scale','player')+'<figcaption>旅人・32px（同じ縮尺）</figcaption></figure></div>'+
+    '<h3>8方向・8位相</h3><div class="dev-motion-grid dev-animal-motion">'+ANIMAL_DIRECTIONS.map(([id,n])=>'<figure>'+cell('data-animal-direction',id)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid dev-animal-motion">'+Array.from({length:8},(_,i)=>'<figure>'+cell('data-animal-phase',String(i))+'<figcaption>コマ '+(i+1)+'</figcaption></figure>').join('')+'</div>'+
+    '<h3>種別比較（同じ2倍表示）</h3><div class="dev-animal-grid">'+ANIMAL_STUDIES.map(s=>'<article class="dev-card dev-animal-card"><h3>'+esc(s.name)+'</h3>'+cell('data-animal-study',s.id)+'<p>'+esc(s.group)+' · 未実装</p><p>'+esc(s.description)+'</p><button data-action="animal-select" data-id="'+s.id+'">8方向を確認</button></article>').join('')+'</div></section>';
+  }
+  function drawAnimalStudies(){
+    if(active!=='characters')return;
+    const a=animalSpec(animalId),phase=animTick%8;
+    function draw(c,id,dir,action,ph){
+      const key=[id,dir,action,ph].join('|');if(c.dataset.animalDrawn===key)return;
+      const sprite=animalArt.frame(id,dir,action,ph);if(!sprite)return;
+      const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;g.drawImage(sprite,0,0);c.dataset.animalDrawn=key;
+    }
+    for(const c of panel.querySelectorAll('canvas[data-animal-study]'))draw(c,c.dataset.animalStudy,'front-right','idle',0);
+    for(const c of panel.querySelectorAll('canvas[data-animal-live]'))draw(c,animalId,animalDirection,animalAction,phase);
+    for(const c of panel.querySelectorAll('canvas[data-animal-direction]'))draw(c,animalId,c.dataset.animalDirection,animalAction,phase);
+    for(const c of panel.querySelectorAll('canvas[data-animal-phase]'))draw(c,animalId,animalDirection,animalAction,Number(c.dataset.animalPhase));
+    for(const c of panel.querySelectorAll('canvas[data-animal-scale]')){
+      if(c.dataset.animalDrawn)continue;
+      const p=art.appearanceFor('player'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);art.draw(g,p.faceId,ANIMAL_X,ANIMAL_Y,'front-right','idle','#f4efd7',null,p.bodyId,p);c.dataset.animalDrawn='player';
+    }
+    const label=panel.querySelector('[data-animal-label]');if(label)label.textContent=a.name+' / '+ANIMAL_ACTIONS[animalAction]+' / 3倍表示';
+  }
+  function selectAnimal(id){
+    const a=animalSpec(id);if(!a)return false;animalId=id;
+    if(!a.actions.includes(animalAction))animalAction=a.actions.includes('move')?'move':'fly';
+    const choice=panel.querySelector('[data-animal-choice]'),actions=panel.querySelector('[data-animal-action]');
+    if(choice)choice.value=id;if(actions){actions.innerHTML=a.actions.map(k=>'<option value="'+k+'">'+ANIMAL_ACTIONS[k]+'</option>').join('');actions.value=animalAction;}
+    drawAnimalStudies();return true;
+  }
   function characterHTML(){
     const people=game.developerInfo().actors;
     const dirs=[['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']];
@@ -239,6 +467,7 @@ function createWorkspace(game,doc,win){
     }).join('')+'</div></section>'+
     '<section class="dev-section"><h2>8方向・動作アニメーション</h2><p class="dev-muted">選択人物の8方向と、選択動作の8位相を比較。食事・飲水・休息は同じ絵を一部保持して自然に動かします。</p><div class="dev-motion-grid">'+dirs.map(([id,n])=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-direction="'+id+'"></canvas><figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid">'+Array.from({length:8},(_,i)=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-walk-frame="'+i+'"></canvas><figcaption>コマ '+(i+1)+'</figcaption></figure>').join('')+'</div></section>'+
     '<section class="dev-section"><h2>生活・作業モーション一覧</h2><p class="dev-muted">実Job連動の15動作。道具・姿勢は表示専用で、資源・装備・作業速度を変更しません。</p><div class="dev-individual-grid">'+art.actions.map(a=>'<article class="dev-card dev-individual"><h3>'+esc(a.label)+'</h3><div class="dev-individual-visual"><canvas width="'+FW+'" height="'+FH+'" data-life-action="'+a.id+'" aria-label="'+esc(a.label)+'"></canvas></div><p>'+esc(a.tool)+'</p><button data-action="preview-life" data-id="'+a.id+'">8コマを確認</button></article>').join('')+'</div></section>'+
+    animalHTML()+
     '<section class="dev-section"><h2>採用済みの顔 F01–F10</h2><p class="dev-muted">顔の拡大と全身実サイズを比較。試着は一時的な顔変更のみで、体型・髪色・能力・セーブは変わりません。</p><div class="dev-face-grid">'+art.designs.map(d=>
       '<article class="dev-card dev-face-card"><h3><span class="dev-chip">'+d.id+'</span>'+esc(d.name)+'</h3><div class="dev-face-visual"><figure>'+frameCanvas(d,true)+'<figcaption>顔の拡大 6×</figcaption></figure><figure>'+frameCanvas(d)+'<figcaption>全身 1×</figcaption></figure></div><p>'+esc(d.description)+'</p><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この顔をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
@@ -278,6 +507,7 @@ function createWorkspace(game,doc,win){
         g.drawImage(img,14,23,21,16,0,0,21,16);
       }else art.draw(g,c.dataset.sprite,ANCHOR_X,ANCHOR_Y,face,pose);
     }
+    drawAnimalStudies();
   }
   function drawBuildings(){
     if(active!=='buildings')return;
@@ -361,6 +591,7 @@ function createWorkspace(game,doc,win){
     if(b.dataset.action==='reset-all')for(const a of game.developerInfo().actors)game.setDeveloperAppearance(a.id,null);
     if(b.dataset.action==='reset-all'||b.dataset.action==='reset-look')drawCharacters();
     if(b.dataset.action==='preview-life'&&art.actions.some(a=>a.id===b.dataset.id)){previewPose=b.dataset.id;const select=panel.querySelector('[data-preview-pose]');if(select)select.value=previewPose;drawCharacters();}
+    if(b.dataset.action==='animal-select'){selectAnimal(b.dataset.id);panel.querySelector('#animal-studies')?.scrollIntoView?.({block:'start'});}
     if(b.dataset.action==='refresh-buildings')drawBuildings();
     refresh();
   });
@@ -370,6 +601,9 @@ function createWorkspace(game,doc,win){
     else if(el.hasAttribute('data-actor')){if(game.developerInfo().actors.some(a=>a.id===el.value))targetId=el.value;refresh();drawCharacters();}
     else if(el.hasAttribute('data-face')){face=el.value;drawCharacters();}
     else if(el.hasAttribute('data-preview-pose')){previewPose=el.value;drawCharacters();}
+    else if(el.hasAttribute('data-animal-choice'))selectAnimal(el.value);
+    else if(el.hasAttribute('data-animal-direction-select')&&ANIMAL_DIRECTIONS.some(r=>r[0]===el.value)){animalDirection=el.value;drawAnimalStudies();}
+    else if(el.hasAttribute('data-animal-action')&&animalSpec(animalId).actions.includes(el.value)){animalAction=el.value;drawAnimalStudies();}
   });
   root.addEventListener('keydown',e=>{
     const b=e.target.closest?.('[data-tab]');if(!b||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
@@ -383,7 +617,7 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy};
+const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy,ANIMAL_STUDIES,ANIMAL_DIRECTIONS,ANIMAL_ACTIONS,ANIMAL_W,ANIMAL_H,ANIMAL_X,ANIMAL_Y,animalPixels,renderAnimalStudy,createAnimalArt};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
