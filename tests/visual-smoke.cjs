@@ -8,7 +8,7 @@ function runVisualSmoke(html,log,artSource=''){
   function canvas(id){
     const events={},records=id==='game'?draws.world:id==='interface'?draws.ui:null;
     const ctx=new Proxy({globalAlpha:1,fillStyle:'',strokeStyle:'',measureText(s){return {width:String(s).length*8}},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}},{get(t,k){if(k in t)return t[k];return (...args)=>{if(records&&['fillText','setTransform','fillRect','stroke','drawImage','clearRect','scale','translate','lineTo','fill'].includes(k))records.push({name:k,args:args.slice(0,5),fill:t.fillStyle,stroke:t.strokeStyle});};},set(t,k,v){t[k]=v;return true}});
-    return {width:1280,height:720,style:{},events,getContext(){return ctx;},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},addEventListener(k,f){events[k]=f;}};
+    return {width:1280,height:720,style:{setProperty(k,v){this[k]=v;}},events,hidden:false,textContent:'',attrs:{},children:[],getContext(){return ctx;},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},addEventListener(k,f){events[k]=f;},getAttribute(k){return this.attrs[k]??null;},setAttribute(k,v){this.attrs[k]=String(v);},appendChild(c){this.children.push(c);c.parent=this;},remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);}};
   }
   const document={getElementById(id){return nodes[id]??=canvas(id);},createElement(){return canvas('offscreen');}},win={};
   const storage=new Map();
@@ -17,7 +17,8 @@ function runVisualSmoke(html,log,artSource=''){
   function atob(s){let out='';for(let i=0;i<s.length;i+=4){const n=(alphabet.indexOf(s[i])<<18)|(alphabet.indexOf(s[i+1])<<12)|(Math.max(0,alphabet.indexOf(s[i+2]))<<6)|Math.max(0,alphabet.indexOf(s[i+3]));out+=String.fromCharCode(n>>16);if(s[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(s[i+3]!=='=')out+=String.fromCharCode(n&255);}return out}
   win.document=document;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(document,win,1280,720,(k,f)=>handlers[k]=f,()=>{frameCalls++},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>0},btoa,atob);
+    const setViewport=new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source+'\nreturn (w,h)=>{innerWidth=w;innerHeight=h;};')(document,win,1280,720,(k,f)=>handlers[k]=f,()=>{frameCalls++},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>0},btoa,atob);
+    const resize=(w,h)=>{setViewport(w,h);handlers.resize();render();};
   const g=win.__game;
   const render=()=>{draws.world.length=draws.ui.length=0;return g.step(0)};
   render();
@@ -118,6 +119,38 @@ function runVisualSmoke(html,log,artSource=''){
   check(g.getState().discovered.includes('temple'),'temple discovery unchanged');
   check(draws.world.filter(d=>d.name==='lineTo').length>100,'landmark vicinity renders polygonal detail at zoom');
 
+  // v0.16.2: responsive native UI with the actual game running on a mocked DOM.
+  const node=id=>document.getElementById(id),tap=id=>node(id).events.click();
+  check(node('compact-ui').hidden,'native small-screen panel hidden on desktop');
+  g.setSpeed(0);render();const beforeSmall=JSON.stringify(g.colonyState()),tickBefore=g.getState().simTick;
+  resize(390,844);
+  check(!node('compact-ui').hidden&&node('compact-ui').getAttribute('data-layout')==='portrait'&&!node('compact-body').hidden,'portrait uses expanded compact panel');
+  check(Math.abs(parseFloat(node('stage').style.top)-720*390/1280/2)<.01&&parseFloat(node('compact-ui').style.top)>720*390/1280,'portrait menu stays below unaltered 16:9 stage');
+  check(node('compact-residents').children.length===g.colonyState().pawns.length&&node('compact-residents').children.every(r=>r.textContent.includes('食事 ')&&r.textContent.includes('健康 ')&&r.textContent.includes('心情 ')),'native resident detail includes actual four needs and mood');
+  check(node('compact-speed-0').getAttribute('aria-pressed')==='true'&&node('compact-stock').textContent.includes('飲水 '),'native speed and stock reflect actual state');
+  check(JSON.stringify(g.colonyState())===beforeSmall&&g.getState().simTick===tickBefore,'resizing and native HUD rendering do not mutate simulation');
+  tap('compact-speed-2');check(g.getState().simSpeed===2&&node('compact-speed-2').getAttribute('aria-pressed')==='true','native speed button routes to existing speed command');
+  tap('compact-speed-0');check(g.getState().simSpeed===0,'native stop button');
+  tap('compact-zoom-reset');tap('compact-zoom-in');check(g.getState().camera.zoom===1.25&&node('compact-zoom-reset').textContent==='125%','native zoom control changes existing camera zoom');
+  tap('compact-zoom-out');check(g.getState().camera.zoom===1,'native zoom out');
+  tap('compact-touch-mode');check(g.getState().camera.touchMoveMode&&node('compact-touch-mode').textContent==='タップ：移動','native toggle changes existing tap mode');
+  tap('compact-touch-mode');check(!g.getState().camera.touchMoveMode,'native tap selection restored');
+  tap('compact-colony');check(g.getState().colonyOpen,'native resident manager navigation');
+  tap('compact-map');check(g.getState().mapOpen&&!g.getState().colonyOpen,'native map navigation closes competing modal');
+  tap('compact-inventory');check(g.getState().inventoryOpen&&!g.getState().mapOpen,'native journal navigation');
+  tap('compact-close-view');check(!g.getState().inventoryOpen&&!g.getState().mapOpen&&!g.getState().colonyOpen,'native close command');
+  tap('compact-save');check(storage.has('grit-land-pixel-save-v16')&&g.getState().simTick===tickBefore,'native save uses existing save path without advancing time');
+  tap('compact-toggle');check(node('compact-body').hidden&&node('compact-toggle').getAttribute('aria-expanded')==='false','portrait panel collapses');
+  tap('compact-toggle');check(!node('compact-body').hidden,'portrait panel reopens');
+  resize(844,390);check(node('compact-ui').getAttribute('data-layout')==='landscape'&&node('compact-body').hidden,'landscape starts with compact panel folded');
+  tap('compact-toggle');check(!node('compact-body').hidden,'landscape drawer opens on demand');
+  if(typeof g.configureDeveloperView==='function'){
+    g.configureDeveloperView('characters',52,false);check(node('compact-ui').hidden,'native game controls disappear on developer tab');
+    g.configureDeveloperView('game',52,false);render();check(!node('compact-ui').hidden,'native game controls return on game tab');
+  }
+  resize(1280,720);check(node('compact-ui').hidden&&node('stage').style.top.includes('50%'),'desktop layout restored after orientation changes');
+  const stateAfter=JSON.stringify(g.colonyState());tap('compact-speed-6');
+  check(g.getState().simSpeed===0&&JSON.stringify(g.colonyState())===stateAfter,'hidden desktop native controls cannot issue commands');
   log(passes+' visual integration checks passed (mocked Canvas/DOM; not screenshot validation).');return passes;
 }
 const fs = require('node:fs');
