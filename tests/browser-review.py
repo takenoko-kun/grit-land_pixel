@@ -194,10 +194,10 @@ def review(browser, url, out):
         wardrobe_state = page.evaluate("JSON.stringify(window.__game.colonyState())")
         wardrobe_tick = page.evaluate("window.__game.getState().simTick")
         wardrobe = page.locator("#wardrobe-studies")
-        check(wardrobe.locator("canvas[data-wardrobe-card]").count() == 7 and
+        check(wardrobe.locator("canvas[data-wardrobe-card]").count() == 11 and
               wardrobe.locator("canvas[data-wardrobe-direction]").count() == 8 and
               wardrobe.locator("canvas[data-wardrobe-phase]").count() == 8,
-              "seven wardrobe studies and direction/phase previews")
+              "eleven wardrobe studies and direction/phase previews")
         wardrobe.locator("[data-wardrobe-body]").select_option("mail")
         wardrobe.locator("[data-wardrobe-head]").select_option("helmet")
         wardrobe.locator("[data-wardrobe-dir]").select_option("front-right")
@@ -211,10 +211,26 @@ def review(browser, url, out):
         wardrobe.locator("[data-wardrobe-motion]").select_option("idle")
         wardrobe.locator("[data-wardrobe-main=styled]").scroll_into_view_if_needed()
         screenshot(page, "28-wardrobe-comparison")
+        wardrobe.locator("[data-wardrobe-body]").select_option("linen")
+        styled = wardrobe.locator("[data-wardrobe-main=styled]")
+        cloth_only = styled.evaluate("(c)=>c.toDataURL()")
+        wardrobe.locator("[data-wardrobe-armor]").select_option("plate")
+        armored = styled.evaluate("(c)=>c.toDataURL()")
+        wardrobe.locator("[data-wardrobe-cloak]").select_option("travel")
+        stacked = styled.evaluate("(c)=>c.toDataURL()")
+        check(len({cloth_only, armored, stacked}) == 3,
+              "independent armor and cloak layers alter actual pixels")
+        check(styled.get_attribute("data-wardrobe-drawn").endswith("|linen/helmet/plate/travel"),
+              "four independent wardrobe selections compose in one frame")
+        wardrobe.locator("[data-wardrobe-dir]").select_option("back-left")
+        screenshot(page, "29-wardrobe-four-layers")
+
         wardrobe.locator("[data-action=wardrobe-reset]").click()
         check(wardrobe.locator("canvas[data-wardrobe-main]").evaluate_all(
               "(els)=>els[0].toDataURL()===els[1].toDataURL()"),
               "wardrobe reset exactly restores original pixels")
+        check(wardrobe.locator("[data-wardrobe-armor]").input_value() == "none" and
+              wardrobe.locator("[data-wardrobe-cloak]").input_value() == "none", "all four wardrobe layers reset")
         check(page.evaluate("JSON.stringify(window.__game.colonyState())") == wardrobe_state and
               page.evaluate("window.__game.getState().simTick") == wardrobe_tick,
               "wardrobe controls do not alter colony state or time")
