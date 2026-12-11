@@ -111,6 +111,63 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(checks===576,'576 actual individual frames: eight directions, eight distinct walk/haul frames and planted feet');
   const bodyWidths=Object.keys(runtime.BUILDS).map(build=>{const p={...runtime.appearanceFor('player'),build};const pix=pixelMap(art.frame('F01','front','idle','#f4efd7',null,'A',p));return pix.slice(40*48,41*48).filter(Boolean).length;});
   check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
+  check(panel.querySelectorAll('canvas[data-life-action]').length===11,'eleven life and work preview cards');
+  check(runtime.ACTIONS.length===11&&new Set(runtime.ACTIONS.map(a=>a.id)).size===11,'eleven named life poses');
+  const jobCases=[
+    ['gather','wood','chop'],['gather','stone','mine'],['gather','food','forage'],['gather','water','draw-water'],
+    ['construct',null,'hammer'],['demolish',null,'demolish'],['clean',null,'sweep'],['eat',null,'eat'],['drink',null,'drink'],['rest',null,'rest']
+  ];
+  for(const [type,kind,expected] of jobCases){
+    check(runtime.actionFor({type,phase:'working',siteId:null},kind)===expected,'working '+expected+' maps to correct art');
+    if(runtime.actionFor({type,phase:'moving',siteId:null},kind)!==null)throw Error('working art during transit '+type);
+  }
+  check(runtime.actionFor({type:'rest',phase:'working',siteId:'bed-1'},null)==='sleep','reserved bed selects sleep instead of ground rest');
+  check(runtime.actionFor({type:'construct',phase:'working',cleanWork:0},null)==='sweep','pre-furniture cleaning selects broom, not hammer');
+  check(runtime.actionFor({type:'construct',phase:'moving',cleanWork:2},null)===null,'moving preclean has no work pose');
+  check(runtime.activityPose({walking:true,step:0,cargo:{kind:'wood'},job:{type:'construct',phase:'working'}},null,1)==='carry-0','walking/hauling remains higher priority than work gesture');
+  check(runtime.activityPose({walking:false,job:{type:'move',phase:'working'}},null,1)==='idle','manual movement stop never displays work tool');
+  check(runtime.activityPose({walking:false,job:{type:'gather',phase:'moving'}},'wood',1)==='idle','waiting during transit never swings a tool');
+  check(new Set(Array.from({length:8},(_,i)=>runtime.activityPose({job:{type:'clean',phase:'working'}},null,(i+.1)/8))).size===8,'work animation traverses eight phases');
+  let lifeFrames=0;
+  for(const p of profiles)for(const action of runtime.ACTIONS)for(const direction of runtime.DIRECTIONS){
+    const signatures=new Set();
+    for(let i=0;i<8;i++){
+      const pose=action.id+'-'+i,sprite=art.frame(p.faceId,direction,pose,'#f4efd7',null,p.bodyId,p),pixels=pixelMap(sprite);
+      const ops=sprite.ops.filter(o=>o.k==='fillRect');
+      if(!ops.length||ops.some(o=>{const [x,y,w,h]=o.args;return x<0||y<0||x+w>48||y+h>56;}))throw Error('invalid life frame '+p.id+'/'+direction+'/'+pose);
+      const b=art.bounds(p.faceId,p.bodyId,p,pose);
+      if(ops.some(o=>{const [x,y,w,h]=o.args;return x<24-b.halfWidth||x+w-1>24+b.halfWidth||y<54-b.height||y+h-1>54+b.bottom;}))throw Error('life hit bounds '+p.id+'/'+direction+'/'+pose);
+      if(runtime.isReclining(pose)){
+        if(ops.some(o=>o.args[1]<30||o.args[1]+o.args[3]>54))throw Error('rest pose not aligned with ground/bed '+pose);
+      }else if(!pixels.slice(53*48,54*48).some(Boolean)||pixels.slice(54*48).some(Boolean))throw Error('work pose loses foot anchor '+pose);
+      signatures.add(JSON.stringify(pixels));lifeFrames++;
+    }
+    if(signatures.size<(action.id==='rest'||action.id==='sleep'?2:4))throw Error('insufficient distinct art '+action.id+'/'+direction);
+  }
+  check(lifeFrames===2816,'2816 life-action frames stay within sprite and selection bounds with planted standing feet');
+  const toolProfiles=profiles[0],toolColors={chop:'#b4bdb5',mine:'#b4bdb5',hammer:'#b4bdb5',demolish:'#b99a5d',sweep:'#d9be80',eat:'#e1b974',drink:'#a8d2d3','draw-water':'#a8d2d3'};
+  for(const [action,ink] of Object.entries(toolColors)){
+    const p=toolProfiles;check(Array.from({length:8},(_,i)=>pixelMap(art.frame(p.faceId,'right',action+'-'+i,'#f4efd7',null,p.bodyId,p))).some(pixels=>pixels.includes(ink)),'tool pixels visible '+action);
+  }
+  const lifeBefore=JSON.stringify(g.colonyState());
+  const lifeButton=panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='preview-life'&&b.dataset.id==='sweep');
+  click(lifeButton);
+  check(panel.querySelector('[data-preview-pose]').value==='sweep'&&a.actorDraws.some(d=>String(d[4]).startsWith('sweep-')),'gallery button selects sweep and uses shared renderer');
+  check(JSON.stringify(g.colonyState())===lifeBefore&&g.getState().simTick===t1,'life gallery is read-only and does not advance clock');
+  const lifeGame=boot(html,false).game,seen=new Set();lifeGame.planBuild('bed-1');lifeGame.setSpeed(6);
+  for(let i=0;i<100;i++){
+    lifeGame.step(30);const info=lifeGame.developerInfo(),state=lifeGame.colonyState();
+    for(const p of state.pawns){const v=info.actors.find(a=>a.id===p.id).visual;
+      const action=runtime.actionFor(p.job,info.sites.find(s=>s.id===p.job?.siteId)?.kind);
+      if(p.job?.phase==='moving'&&runtime.ACTIONS.some(a=>v.pose.startsWith(a.id+'-')))throw Error('actual moving job has stationary work art');
+      if(action&&v.pose.startsWith(action+'-'))seen.add(action);
+      if(v.bed){const bed=state.plots.find(b=>b.id===p.job?.siteId);if(!bed||bed.x!==v.x||bed.y!==v.y||p.job.type!=='rest')throw Error('sleep art not placed at reserved bed');}
+    }
+  }
+  check(seen.has('chop')&&seen.has('mine')&&seen.has('forage'),'actual generated-world gather jobs select matching work motions');
+  log('LIFE_ACTIONS_OBSERVED '+JSON.stringify([...seen]));
+  const beforeRender=JSON.stringify(lifeGame.colonyState()),tickBefore=lifeGame.getState().simTick;
+  lifeGame.step(0);check(JSON.stringify(lifeGame.colonyState())===beforeRender&&lifeGame.getState().simTick===tickBefore,'world work rendering is read-only');
   const frontHeights=[];
   for(const id of ['A','B','C','D']){
     const front=art.frame(id,'front','idle'),pix=pixelMap(front),occupied=pix.map((c,i)=>c?i:-1).filter(i=>i>=0),ys=occupied.map(i=>Math.floor(i/48));
