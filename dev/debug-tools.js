@@ -141,11 +141,11 @@ function createWorkspace(game,doc,win){
         update('[data-farm-live]','<p class="dev-muted">気温 '+esc(farm.temperature)+'℃　農地 '+farm.tiles.length+'　備蓄小麦 '+esc(c.stock.grain||0)+'</p>'+table(['座標','状態','生育','担当'],farm.tiles.map(f=>tr([pos(f),labels[f.stage]||f.stage,pct(f.percent),names[f.reservedBy]||'—']))));}
       if(d.production){
         const v=d.production,byId=Object.fromEntries(v.stations.map(p=>[p.id,p])),names=Object.fromEntries(d.actors.map(a=>[a.id,a.name]));
-        const pawns=c.pawns||[],head=new Set();
+        const head=new Set();
         update('[data-production-live]','<p class="dev-muted">小麦 '+fmt(c.stock.grain)+' / 小麦粉 '+fmt(c.stock.flour)+' / 食料 '+fmt(c.stock.food)+'　製粉 '+v.completed.mill+'回 / 製パン '+v.completed.bake+'回</p>'+table(['設備','指示','状態','材料','進捗','担当'],v.batches.map(b=>{
           const first=!head.has(b.plotId);head.add(b.plotId);
-          const active=first&&pawns.some(p=>p.job?.batchId===b.id&&p.job.type==='produce'&&p.job.phase==='working');
-          const status=!first?'順番待ち':b.status==='materials'?'材料待ち':active?'加工中':b.progress>0?'中断中':'準備完了';
+          const mode=d.productionArt?.[b.plotId]?.mode;
+          const status=!first?'順番待ち':({materials:'材料待ち',active:'加工中',paused:'中断・再開待ち',ready:'準備完了'})[mode]||'待機';
           return tr([labels[byId[b.plotId]?.kind]||b.plotId,b.label,status,Object.entries(b.required).map(([k,n])=>(labels[k]||k)+' '+(b.delivered[k]||0)+'/'+n).join(' / '),pct(b.progress/b.seconds*100),names[b.reservedBy]||'—']);
         })));
       }
