@@ -893,7 +893,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function productionSnapshot(){return {nextBatchId,completed:{...completed},batches:batches.map(b=>({...b})),foodRandomState,foodborne:Object.fromEntries(pawns.map(p=>[p.id,foodborne[p.id]||0]))};}
   function productionState(){return {...productionSnapshot(),limit:BATCH_LIMIT,recipes:Object.entries(recipes).map(([id,r])=>({id,...r,inputs:{...r.inputs}})),
     stations:plots.filter(p=>['mill','oven'].includes(p.kind)&&p.status!=='empty').map(p=>({id:p.id,kind:p.kind,x:p.x,y:p.y,status:p.status,demolish:p.demolish})),
-    batches:batches.map(b=>({...b,label:recipes[b.recipe].label,seconds:recipes[b.recipe].seconds,required:{...recipes[b.recipe].inputs},delivered:batchMaterials(b),reservedBy:reservations.get(b.plotId)||null,
+    batches:batches.map(b=>({...b,label:recipes[b.recipe].label,seconds:recipes[b.recipe].seconds,required:{...recipes[b.recipe].inputs},delivered:batchMaterials(b),reservedBy:pawns.find(p=>p.job?.batchId===b.id)?.id||null,
       status:Object.keys(recipes[b.recipe].inputs).some(k=>batchDeficit(b,k)>0)?'materials':b.progress>0?'working':'ready'}))};}
   function production(p){
     const visited=new Set();
