@@ -14,6 +14,7 @@ on:
       - 'tests/mood-smoke.cjs'
       - 'tests/accession-smoke.cjs'
       - 'tests/development-smoke.cjs'
+      - 'tests/m4-integration.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -28,6 +29,7 @@ on:
       - 'tests/mood-smoke.cjs'
       - 'tests/accession-smoke.cjs'
       - 'tests/development-smoke.cjs'
+      - 'tests/m4-integration.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -57,5 +59,18 @@ jobs:
         run: node tests/farming-smoke.cjs
       - name: Run colony regression
         run: node tests/colony-smoke.cjs
+      - name: Run four-day M4 integration
+        run: node tests/m4-integration.cjs
       - name: Run deterministic multi-day simulation
         run: node tests/system-long-run.cjs
+
+  natural-autonomy-year:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run natural forty-day accession deadline
+        run: node tests/m4-integration.cjs --year
