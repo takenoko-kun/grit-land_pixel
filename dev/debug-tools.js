@@ -76,7 +76,7 @@ function animalPixels(id,direction='front-right',action='idle',phase=0){
   }
   const feet=[];
   for(let i=0;i<4;i++){
-   const u=(i<2?1:-1)*L*.31,v=(i%2?1:-1)*W*.33,ph=(phase+((i===0||i===3)?0:4))%8;
+   const u=(i<2?1:-1)*L*.31+(Math.abs(dx)>.6?(i%2?1:-1):0),v=(i%2?1:-1)*W*.33,ph=(phase+((i===0||i===3)?0:4))%8;
    const stride=walking?step[ph]*(id==='rabbit'?.65:1):rest?(i<2?2:-2):0;
    const z=walking?lift[ph]:0;
    feet.push({u,v,stride,z,depth:dy*u+vy*v});
@@ -89,13 +89,16 @@ function animalPixels(id,direction='front-right',action='idle',phase=0){
    const [x,y]=P(...b);dot(x,y,edge);dot(x+(dx<0?-1:1),y,edge);
   }
   for(const f of feet.slice(0,2))drawLeg(f,false);
-  let hu=L*.43,hz=bz+(id==='deer'?8:id==='donkey'?6:id==='cow'?4:id==='dog'?3:id==='rabbit'?2:0);
+  let hu=L*.46,hz=bz+(id==='deer'?9:id==='donkey'?7:id==='cow'?4:id==='dog'?4:id==='rabbit'?2:0);
   if(feed)hz=Math.max(s.head+2,hz-[2,4,8,12,12,8,4,2][phase]*(id==='rabbit'?.4:id==='boar'?.5:1));
   if(rest)hz=Math.min(hz,s.head+6);
   function drawHead(){
    const hr=s.head,hc=id==='sheep'?'#62564a':id==='boar'?shade:base;
-   if(id==='deer'||id==='donkey'||id==='cow')limb([L*.26,0,bz+1],[hu,0,hz],shade,id==='cow'?3:2);
+   if(id==='deer'||id==='donkey'||id==='cow'||id==='dog'){
+    const neck=id==='cow'?4:3;limb([L*.25,0,bz+1],[hu,0,hz],edge,neck);limb([L*.26,0,bz+2],[hu,0,hz],base,Math.max(1,neck-2));
+   }
    ball(hu,0,hz,hr,Math.max(3,hr-1),hc);
+   ball(hu-.5,-nearV, hz+1,Math.max(1,hr-2),1,id==='sheep'?'#978474':hi,hc);
    // Distinct snout/silhouette; leave front features hidden on rear views.
    const noseU=hu+(id==='boar'?4:id==='donkey'||id==='dog'||id==='cow'?3:2);
    if(!back||di!==4){
@@ -104,9 +107,9 @@ function animalPixels(id,direction='front-right',action='idle',phase=0){
    }
    const ears=id==='rabbit'?7:id==='donkey'?6:id==='dog'?4:id==='boar'?3:2;
    for(const v of [-1,1]){
-    const eV=v*hr*.64,ez=hz+hr-1;
-    limb([hu-1,eV,ez],[hu-2,eV*1.35,ez+ears],edge,2);
-    limb([hu-1,eV,ez+1],[hu-2,eV*1.35,ez+ears-1],id==='rabbit'||id==='donkey'?'#bd9787':hi);
+    const eV=v*hr*.64,ez=hz+hr-1,eu=hu-1+(Math.abs(dx)>.6?v*.9:0);
+    limb([eu,eV,ez],[eu-1,eV*1.35,ez+ears],edge,2);
+    limb([eu,eV,ez+1],[eu-1,eV*1.35,ez+ears-1],id==='rabbit'||id==='donkey'?'#bd9787':hi);
    }
    if(id==='deer'){
     for(const v of [-1,1]){
@@ -137,7 +140,10 @@ function animalPixels(id,direction='front-right',action='idle',phase=0){
    ball(-L*.28,nearV*W*.22,bz-2,3,2,'#d5bb8c','#d5bb8c');
   }else if(id==='boar'||id==='donkey'){
    for(let u=-L*.39;u<=L*.32;u+=3)limb([u,0,bz+H*.41],[u-1,0,bz+H*.48+(id==='boar'?2:0)],edge);
-  }else if(id==='dog')ball(L*.22,nearV*W*.18,bz-1,3,2,hi,base);
+  }else if(id==='dog'){
+   ball(L*.22,nearV*W*.18,bz-1,3,2,hi,base);
+   ball(-L*.27,nearV*W*.26,bz,3,2,'#946b45','#946b45');
+  }else if(id==='rabbit')ball(-L*.25,nearV*W*.24,bz-1,3,3,base,shade);
   for(const f of feet.slice(2))drawLeg(f,true);
   if(!back)drawHead();
  }else if(s.kind==='bird'){
@@ -176,6 +182,7 @@ function animalPixels(id,direction='front-right',action='idle',phase=0){
    const p=P(-.5,v*spread*.58,z+Math.max(1,Math.round((9-spread)*.34)));
    const rx=Math.max(1,Math.round(Math.abs(vx)*spread*.62+Math.abs(dx)*2)),ry=Math.max(2,Math.round(3+Math.abs(vy)*spread*.40));
    oval(p,rx,ry,base,edge);oval([p[0],p[1]+1],Math.max(1,rx-2),Math.max(1,ry-2),hi,shade);
+   if(spread>3){const rear=P(-3,v*spread*.48,z+1);oval(rear,Math.max(1,rx-1),Math.max(2,ry-1),base,edge);dot(rear[0],rear[1],hi);}
    if(rx>2){dot(p[0]+v,p[1],edge);dot(p[0]+v,p[1]-1,hi);}
   }
   limb([-2,0,z],[3,0,z],edge,1);
