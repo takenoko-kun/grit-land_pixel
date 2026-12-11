@@ -1,12 +1,12 @@
 # Grit-Land Pixel — システム開発ロードマップ
 
-最終更新: **2026-12-11（JST）**  
+最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象: [3138acd](https://github.com/takenoko-kun/grit-land_pixel/commit/3138acdc77d5080c161b125bc48f64305099b1d4)（SYS-500身体・負傷・死亡基礎）、全1,358項目合格（既存1,317＋身体41）。
-現在地: **M0〜M4基本実装・統合モック検証済み。M5身体・負傷・死亡処理の基礎実装済み。**  
-次の着手項目: **SYS-501 医療・治療・救助搬送・義肢**
+確認対象: [0769cdd](https://github.com/takenoko-kun/grit-land_pixel/commit/0769cdd7e5159ca117810f0041548600cc0ee4f0)（SYS-501医療・救助搬送・義肢基礎）、全1,429項目合格（既存1,358＋医療58＋画面操作13）。  
+現在地: **M0〜M4基本実装・統合モック検証済み。M5身体・負傷・死亡、医療・療養・救助搬送・木製義肢の基礎実装済み。次は戦闘・防衛。**  
+次の着手項目: **SYS-502 戦闘・防衛・徴兵 → SYS-503 襲撃・難易度**
 
-[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md)
+[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md)
 
 ## 1. この文書の役割
 
@@ -38,7 +38,7 @@
 | M2 | 住民AI・生活・物流・建築 | 基本実装・長時間モック検証済 | 初期4資源・現行6職種・4種建築の範囲。恒常的な供給・製品バランス・実機品質は後続 |
 | M3 | 清掃・農業・生産 | 基本実装・長時間モック検証済 | 小麦栽培→製粉→乾燥パン、清潔度による食品リスク、温度による成長停止/枯死。動的温度・部屋・腐敗・実機は残件 |
 | M4 | 住民の個性・研究・発展 | 基本完了・4日統合/40日自律検証済み | 技能・心情・加入制限・技術解放・保存 |
-| M5 | 医療・戦闘・襲撃 | 一部実装（身体・負傷の基礎） | 防衛・負傷・治療の循環、襲撃時自動停止 |
+| M5 | 医療・戦闘・襲撃 | 一部実装（身体・負傷・医療/搬送の基礎） | 防衛・負傷・治療の循環、襲撃時自動停止 |
 | M6 | 世界・交易・外交・複数拠点 | 未着手 | 人員・物資の重複なし、往復・交易・共通時計 |
 | M7 | 生活拡充・家畜・信仰 | 未着手 | 出生・育児・家畜等の採用済み仕様を長期運営に接続 |
 | M8 | 攻城戦・終盤・継続 | 未着手 | 攻城戦、勝利・敗北・スコア・再出発 |
@@ -52,8 +52,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 優先順 | ID | 次に作る内容 | 確認すること |
 | --- | --- | --- | --- |
 | 並行残件 | SYS-111 | 経路の厳密化・多数通知・性能 | 複雑障害物の厳密最短経路、身体幅、10件以上の通知閲覧、実機負荷 |
-| 1 | SYS-501 | 医療・治療 | 医療担当、治療資材、搬送、簡易手術と義肢 |
-| 2 | SYS-502 | 戦闘・防衛 | 徴兵・防衛位置・近接/弓と負傷の接続 |
+| 1 | SYS-502 | 戦闘・防衛 | 徴兵・防衛位置・近接/弓と負傷の接続 |
+| 2 | SYS-503 | 襲撃・難易度 | 時間による敵の強化、襲撃時自動停止・防衛通知 |
 
 一つの作業で上記すべてを完了させる前提にしない。依存を満たす小さな変更ごとにテスト・統合し、本書を更新する。
 
@@ -106,7 +106,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 ### M5 — 医療・戦闘・襲撃
 
 - [x] **SYS-500（基礎完了）** 主要6部位、傷・欠損・後遺症、自然回復、部位別能力補正、行動不能・死亡、Job/物資/停止予約整理、状態表示、開発版試験入力、保存v16／集落v18。41専用項目＋既存回帰合格。戦闘等からの負傷入力・医療・遺体/埋葬は後続。[詳細](PIXEL_SYSTEM_M5_BODY_PROGRESS.md)
-- [ ] **SYS-501** 医療担当優先度1〜4/OFF、治療・搬送、採用済みの簡易手術/木製義肢、医療資源と中断。
+- [x] **SYS-501（基礎完了）** 医療担当の1〜4/OFF、個人医療技能/XP、患者/寝床排他、現地手当て・療養、行動不能者の実移動搬送、切断の抽象手術・木製義肢（木材4の予約/運搬/完了時消費）、中断/死亡/解体時の安全な予約・資材・患者の解放、UI/保存を基本実装・モック検証済み。治療資材の多様化・感染症・部屋評価・専用演出は後続。[詳細](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md)
 - [ ] **SYS-502** 徴兵・解除、防衛位置指定、近接/弓、自動攻撃、通常矢の味方保護、未徴兵時の反撃/逃走/無視。
 - [ ] **SYS-503** 難易度、経過時間による敵の強化、襲撃発生と即時自動停止、徴兵人数の常時通知。
 - [ ] **SYS-504** 戦闘と生活の切替、負傷・治療・襲撃途中の保存と復元、停止/高速処理の競合検証。攻撃演出は表示担当と連携。
@@ -143,7 +143,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 現在のモック自動テスト全1,358項目合格（2026-12-11、身体41項目追加）。40日自然自律試験も再合格。
+- [x] **SYS-Q00** 現在のモック自動テスト全1,429項目合格（2026-12-12、医療58・画面操作13項目追加）。4日統合・40日自然自律試験も再合格。
 - [ ] **SYS-Q01** 各変更の正常・異常・競合・取消・保存往復の回帰テストを継続追加。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** 60FPS目標の実測、シミュレーションTick時間・長時間メモリ・10〜20住民＋戦闘/動物/複数拠点の負荷測定。
@@ -237,6 +237,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 2026-12-11 | SYS-404（M4基本完了） | 全1,303項目合格（従来1,262＋統合37＋40日4）。4日288,000tick・2,395監査・48復元・技術3件習得・製粉/製パン各51回、40日2,880,000tick・40監査・8復元・自然解禁。発展台帳の時間/進捗検査と研究表示修正。 [詳細](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) | [f1dd312](https://github.com/takenoko-kun/grit-land_pixel/commit/f1dd312473ec79bc95042fa46dac819a48b25905) |
 
 | 2026-12-11 | SYS-404（追加回帰） | 自律住民の研究中に全体仕事OFFのまま加入期限を迎える場合の予約解放、ポイント・XP・個人設定の整合、保存拒否と再現。14項目追加、全1,317合格。 [詳細](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) | 本文追加コミット |
+
+| 2026-12-12 | SYS-501（基礎完了） | 医療1〜4/OFF、手当て/療養・医療技能、救助搬送・寝床予約、抽象手術・木製義肢、資材/患者/予約の中断保全、保存v17／集落v19。医療58＋画面13追加、全1,429合格。4日統合37・40日4再合格。 [詳細](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) | [0769cdd](https://github.com/takenoko-kun/grit-land_pixel/commit/0769cdd7e5159ca117810f0041548600cc0ee4f0) |
 
 次回記録テンプレート:
 

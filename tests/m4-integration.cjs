@@ -21,7 +21,7 @@ function runM4Integration(html,log=console.log,year=false){
    assert(new Set(stops.map(p=>Math.floor(p.x)+','+Math.floor(p.y))).size===stops.length&&stops.every(p=>ids.has(p.pawnId)),'exclusive stops',t);
    assert(new Set(s.reservations.map(r=>r.siteId)).size===s.reservations.length&&s.reservations.every(r=>s.pawns.some(p=>p.id===r.pawnId&&p.job?.siteId===r.siteId)),'site claims',t);
    for(const v of inv.summary)assert(v.total===v.stock+v.ground+v.cargo+v.plot+v.order&&v.total+v.consumed===inv.created[v.kind],'physical ledger '+v.kind,t);
-   assert(inv.consumed.wood===s.plots.reduce((n,p)=>n+(p.status==='built'?p.cost:0),0)+s.production.completed.bake+s.social.damagedWood,'wood usage accounts for construction, fuel and damage',t);
+   assert(inv.consumed.wood===s.plots.reduce((n,p)=>n+(p.status==='built'?p.cost:0),0)+s.production.completed.bake+s.social.damagedWood+s.medical.prostheses*4,'wood usage accounts for construction, fuel and damage',t);
    for(const c of d.categories){assert(c.balance>=0&&Math.abs(c.earned-c.spent-c.balance)<1e-7,'point ledger '+c.id,t);if(previous)assert(d.workEarned[c.id]+1e-8>=previous.workEarned[c.id]&&d.researchEarned[c.id]+1e-8>=previous.researchEarned[c.id],'monotonic point accrual',t);}
    for(const p of s.pawns){
      assert(p.mood.score>=0&&p.mood.score<=100&&p.mood.memories.every(m=>m.remaining>0&&m.remaining<=60),'mood bounds',t);

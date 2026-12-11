@@ -18,7 +18,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,research:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,research:0,doctor:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -467,9 +467,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','research'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','research','doctor'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,research','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,research,doctor','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -513,7 +513,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,research:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,research:1,doctor:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1091,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v16'));legacy.version=15;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v15',legacyText);store.delete('grit-land-pixel-save-v16');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v15')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v17'));legacy.version=16;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v16',legacyText);store.delete('grit-land-pixel-save-v17');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v16')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1218,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v16';
-  check(safe.getState().saveStatus.version===16&&safe.getState().saveStatus.colonyVersion===18&&safe.save(),'new root v16 and colony v18 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v17';
+  check(safe.getState().saveStatus.version===17&&safe.getState().saveStatus.colonyVersion===19&&safe.save(),'new root v17 and colony v19 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===16&&good.colony.version===18&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===17&&good.colony.version===19&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1460,7 +1460,7 @@ function runTests(html,log,artSource=''){
   clickFarm(farmPair.b.x,farmPair.b.y);fu.step(0);
   check(fu.farmingState().counts.empty===2&&fu.getState().zoneAnchor===null,'second farm corner creates two fields');
   fu.input('escape');fu.input('c');fu.step(0);clickFarm(700,565);fu.step(0);
-  clickFarm(1131,327);fu.step(0);
+  clickFarm(1110,327);fu.step(0);
   check(fu.workState().residents[0].priorities.farm===1&&fu.workState().residents[1].priorities.farm===0,'actual work cell changes only selected farmer');
   fu.input('c');fu.setSpeed(6);
   for(let i=0;i<20&&fu.farmingState().counts.growing===0;i++)fu.step(120);
@@ -1648,7 +1648,7 @@ function runTests(html,log,artSource=''){
   check(ru.getState().developmentTab,'actual person tab opens development and research screen');
   clickResearch(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
   clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory==='build','actual category research start');
-  clickResearch(535,566);ru.step(0);clickResearch(1230,327);ru.step(0);
+  clickResearch(535,566);ru.step(0);clickResearch(1193,327);ru.step(0);
   check(ru.workState().residents[0].priorities.research===1,'actual tenth work cell enables research');
   clickResearch(680,183);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
   ru.setSpeed(6);for(let i=0;i<25&&!ru.developmentState().technologies[0].affordable;i++)ru.step(60);
@@ -1664,6 +1664,32 @@ function runTests(html,log,artSource=''){
   check(unlocked.reason!=='TECH_REQUIRED'&&loaded.canPlaceFarm(mill.x+2,mill.y).reason==='TECH_REQUIRED','restored unlock affects only matching category');
   const bad=JSON.parse(raw);bad.colony.development.spent.build=0;store.set(saveKey,JSON.stringify(bad));
   check(!loaded.load()&&loaded.developmentState().unlocked.includes('furniture'),'full-game inconsistent spend is rejected without mutation');
+  }
+
+  {
+    // Actual medical screen, using the unmodified game and real UI buttons.
+    store.clear();const medUI=boot(false),mg=medUI.game,canvas=medUI.doc.getElementById('game');
+    const clickMed=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+    mg.setSpeed(0);check(mg.save(),'initial unmodified medical save');
+    const seed=JSON.parse(store.get(saveKey));seed.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});fixtureStock(seed.colony,'wood',4);
+    store.set(saveKey,JSON.stringify(seed));check(mg.load(),'medical UI fixture with paid wood');
+    check(mg.demoInjury('settler-1','leftLeg',100),'developer injury hook exposes missing limb');
+    mg.input('c');mg.step(0);clickMed(810,292);mg.step(0);clickMed(730,183);mg.step(0);
+    check(mg.getState().medicalTab,'person screen opens actual medical management');
+    clickMed(630,452);mg.step(0);
+    check(mg.medicalState().people[0].order?.mode==='prosthetic'&&mg.medicalState().people[0].order?.part==='leftLeg','actual prosthesis button queues selected limb');
+    clickMed(375,518);mg.step(0);check(mg.medicalState().people[0].resting,'actual recuperation button stops ordinary work');
+    clickMed(535,566);mg.step(0);clickMed(1235,386);mg.step(0);
+    check(mg.workState().residents[1].priorities.doctor===1,'actual eleventh work cell enables doctor');
+    clickMed(515,183);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
+    const pause=JSON.stringify(mg.medicalState());mg.step(60);check(JSON.stringify(mg.medicalState())===pause,'paused medical view never advances treatment');
+    mg.setSpeed(6);for(let i=0;i<30&&mg.medicalState().prostheses===0;i++)mg.step(60);
+    mg.setSpeed(0);check(mg.medicalState().prostheses===1&&mg.bodyState()[0].parts.find(p=>p.id==='leftLeg').prosthetic,'real medical jobs complete the UI-issued prosthesis');
+    check(mg.inventoryState().consumed.wood===4&&mg.save(),'completed prosthesis consumes exact wood and saves');
+    const raw=store.get(saveKey),fresh=boot(false).game;
+    check(fresh.save()&&store.get(saveKey)===raw&&fresh.medicalState().prostheses===1,'full-game medicine state restores exactly');
+    const invalid=JSON.parse(raw);invalid.colony.medical.prostheses++;store.set(saveKey,JSON.stringify(invalid));
+    check(!fresh.load()&&fresh.medicalState().prostheses===1,'full-game malformed medical count rejected atomically');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
