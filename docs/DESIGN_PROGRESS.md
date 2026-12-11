@@ -2,7 +2,7 @@
 
 **最終更新：2026-12-12（JST）**  
 **対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.17.2 衣服・帽子・防具の描画試作（designブランチ、SYS-501統合）  
-**確認したコード：** [動物描画・改良](https://github.com/takenoko-kun/grit-land_pixel/commit/6daa963f5e4fc9a451dd87c9e662ec5d83c3ad1c)／[動物テスト](https://github.com/takenoko-kun/grit-land_pixel/commit/cefc7b6d725462466bc0996b8b15a87aaa000337)／[小画面管理](https://github.com/takenoko-kun/grit-land_pixel/commit/26db03957bb069789395e41cbd408d3e53aae35f)／[Chromium検証](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48824881480)
+**確認したコード：** [衣服・頭部レイヤー](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)／[動物描画・改良](https://github.com/takenoko-kun/grit-land_pixel/commit/6daa963f5e4fc9a451dd87c9e662ec5d83c3ad1c)／[動物テスト](https://github.com/takenoko-kun/grit-land_pixel/commit/cefc7b6d725462466bc0996b8b15a87aaa000337)／[小画面管理](https://github.com/takenoko-kun/grit-land_pixel/commit/26db03957bb069789395e41cbd408d3e53aae35f)／[Chromium検証](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48824881480)
 **担当範囲：** ピクセルアート、画面デザイン、描画、アニメーション、表示・操作の視認性。システム実装の詳細は [M2 システム実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) を参照。
 
 > 目標：自然で立体感のある高精細ピクセルアートと、読みやすく使いやすい中世風コロニーシミュレーション。旧画面の問題点を起点に、改良内容・検証・残課題を一元管理する。
@@ -22,6 +22,7 @@
 
 **現在の重点：** v0.17.2で衣服4案・頭部3案の開発専用レイヤー試作と比較UIを追加。動物・装備の実機能は依存待ち。次は道具・食品・素材・装備のアイコン・現物表示。細かな管理操作、実機目視、性能、公開確認は残る。
 
+- v0.17.2の統合回帰：関連モック **1,145 / 1,145 合格**（colony 726、visual 135、developer 226、medical 58）。対象：[61c6609](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)。[実Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)・[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は確認時に実行中。
 - v0.17.2の検証：開発用DOM/Canvasモック 226/226 合格（15項目増）。4人×8方向×7姿勢×20組合せ＝4,480フレーム、4人×8方向×6動作×8位相＝1,536フレーム。元の服の完全一致、レイヤーの組合せ差、足元・顔アイコン・8歩行/運搬位相、キャッシュ、試着UI、ゲーム状態・時計不変・製品版から試作除外を検証。変更前後の通常描画 4416 フレームのCanvas矩形命令も完全一致。実Chromiumの自動検証を追加したがCI完了・実機目視・公開反映は未確認。
 
 - v0.17.1の関連回帰：**1,130 / 1,130 合格**。比較シートの再生成一致・システム長時間CI成功。

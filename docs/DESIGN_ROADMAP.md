@@ -169,6 +169,8 @@
 
 **検証：** 開発用DOM/Canvasモック 226/226 合格（15項目増）。4人×8方向×7姿勢×20組合せ＝4,480フレーム、4人×8方向×6動作×8位相＝1,536フレーム。元の服の完全一致、レイヤーの組合せ差、足元・顔アイコン・8歩行/運搬位相、キャッシュ、試着UI、ゲーム状態・時計不変・製品版から試作除外を検証。変更前後の通常描画 4416 フレームのCanvas矩形命令も完全一致。実Chromiumの自動検証を追加したがCI完了・実機目視・公開反映は未確認。 [実描画比較シート](images/wardrobe-studies.svg)（再生成：`node scripts/export-wardrobe-preview.cjs`、実ブラウザ画面ではない）。次は道具・食品・素材・装備の共通アイコンと現物表示。
 
+関連モック **1,145 / 1,145 合格**（colony 726、visual 135、developer 226、medical 58）。対象：[61c6609](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)。[実Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)・[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は確認時に実行中。
+
 ## 更新・検証ルール
 
 - デザイン変更はdesign/専用ブランチとPRで行い、mainの差分・他担当の変更を確認して統合する。ゲームルール・保存形式の変更はシステム担当へ依頼する。
