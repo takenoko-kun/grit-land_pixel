@@ -81,11 +81,97 @@ def review(browser, url, out):
         box = page.locator("#game").bounding_box()
         return box["x"] + x * box["width"] / 1280, box["y"] + y * box["height"] / 720
 
+    def render_benchmark(page, scene):
+        # A/B on the same page, camera, stopped simulation, renderer and palette.
+        # Alternate order; exclude 10 warmup frames, collect 36 per round.
+        result = page.evaluate("""async () => {
+            const g=window.__game;
+            const summarize=a=>{
+                const sorted=a.slice().sort((x,y)=>x-y);
+                return {samples:a.length,meanMs:a.reduce((n,x)=>n+x,0)/a.length,
+                    p95Ms:sorted[Math.floor((a.length-1)*.95)]};
+            };
+            const measure=async optimized=>{
+                g.setRenderOptimization(optimized);g.step(0);
+                return await new Promise(resolve=>{
+                    let previous=null,warmup=10;
+                    const frames=[],world=[],ui=[];
+                    function frame(t){
+                        const d=g.renderDiagnostics();
+                        if(previous!==null){
+                            if(warmup>0)warmup--;
+                            else {frames.push(t-previous);world.push(d.worldMs);ui.push(d.uiMs);}
+                        }
+                        previous=t;
+                        if(frames.length<36)requestAnimationFrame(frame);
+                        else resolve({optimized,frames,world,ui,counters:d});
+                    }
+                    requestAnimationFrame(frame);
+                });
+            };
+            const before=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
+            try {
+                const rounds=[];
+                for(const mode of [false,true,true,false])rounds.push(await measure(mode));
+                const grouped={};
+                for(const mode of [false,true]){
+                    const rows=rounds.filter(r=>r.optimized===mode);
+                    grouped[mode?'optimized':'reference']={frame:summarize(rows.flatMap(r=>r.frames)),
+                        world:summarize(rows.flatMap(r=>r.world)),ui:summarize(rows.flatMap(r=>r.ui)),
+                        counters:rows[rows.length-1].counters};
+                }
+                return {...grouped,unchanged:before===JSON.stringify(g.colonyState())&&tick===g.getState().simTick,
+                        rounds:rounds.map(r=>({optimized:r.optimized,frame:summarize(r.frames),world:summarize(r.world)}))};
+            } finally {g.setRenderOptimization(true);g.step(0);}
+        }""")
+        report.setdefault("render_benchmarks", {})[scene] = result
+        ref, opt = result["reference"]["counters"], result["optimized"]["counters"]
+        check(result["unchanged"], f"{scene}: benchmark does not advance simulation")
+        check(ref["tilesDrawn"] == opt["tilesDrawn"] and ref["objectsDrawn"] == opt["objectsDrawn"],
+              f"{scene}: same visible terrain and scenery count")
+        check(opt["tileCandidates"] < ref["tileCandidates"] and opt["objectCandidates"] < ref["objectCandidates"],
+              f"{scene}: fewer terrain and scenery candidates")
+        check(opt["textureHits"] > 0 and opt["textureMisses"] == 0 and
+              opt["textureEntries"] <= opt["textureLimit"], f"{scene}: warm atlas bounded and reused")
+
+    def compare_render_pixels(page, scene, cases):
+        # Actual native 1280x720 world pixels, not mocked draw calls. No UI state
+        # or simulation changes between paths. Keep the same elapsed time.
+        results = page.evaluate("""cases => {
+            const g=window.__game,c=document.getElementById('game'),ctx=c.getContext('2d'),out=[];
+            const state=g.getState(),before=JSON.stringify(g.colonyState());
+            try {
+                for(const [zoom,time,weather] of cases){
+                    g.setZoom(zoom);g.setTime(time);g.setWeather(weather);
+                    g.setRenderOptimization(false);g.step(0);
+                    const a=ctx.getImageData(0,0,c.width,c.height).data;
+                    g.setRenderOptimization(true);g.step(0);
+                    const b=ctx.getImageData(0,0,c.width,c.height).data;
+                    let changed=0,maxDelta=0;
+                    for(let i=0;i<a.length;i+=4){
+                        const d=Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]),Math.abs(a[i+3]-b[i+3]));
+                        if(d){changed++;maxDelta=Math.max(maxDelta,d);}
+                    }
+                    out.push({zoom,time,weather,changedPixels:changed,maxDelta});
+                }
+                return {cases:out,unchanged:before===JSON.stringify(g.colonyState())&&state.simTick===g.getState().simTick};
+            } finally {
+                g.setZoom(state.camera.zoom);g.setTime(state.timeMode);g.setWeather(state.weather);
+                g.setRenderOptimization(true);g.step(0);
+            }
+        }""", cases)
+        report.setdefault("render_pixel_comparisons", {})[scene] = results
+        check(results["unchanged"], f"{scene}: reference pixel checks leave simulation unchanged")
+        for case in results["cases"]:
+            check(case["changedPixels"] == 0,
+                  f'{scene}: identical world pixels at zoom {case["zoom"]} {case["time"]} {case["weather"]} (changed {case["changedPixels"]}, max {case["maxDelta"]})')
+
     context, page = start(1280, 720)
     try:
         check(page.locator("#interface").get_attribute("width") == "2560", "2x HUD canvas exists")
         check(page.locator("#game").get_attribute("width") == "1280", "native world canvas exists")
         screenshot(page, "01-colony-day-1280")
+        render_benchmark(page, "colony")
         # Developer navigation is a separate DOM layer, not the Canvas HUD.
         check(page.locator("#developer-tools").count() == 1, "external developer header exists")
         check(page.locator("#dev-tabs [role=tab]").count() == 4, "four developer tabs")
@@ -178,10 +264,19 @@ def review(browser, url, out):
                          p95Ms:sorted[Math.floor((sorted.length-1)*.95)]});
             }requestAnimationFrame(sample);
         })""")
+        render_benchmark(page, "temple")
+        compare_render_pixels(page, "temple", [[0.75,"day","晴れ"],[1,"day","晴れ"],[1.25,"day","晴れ"],[1.5,"day","晴れ"],[2,"day","晴れ"],[1,"night","晴れ"],[1,"day","雨"],[1,"day","霧"]])
         check(page.evaluate("window.__game.save()"), "real browser localStorage save")
         page.reload(wait_until="load")
         page.wait_for_function("!!window.__game")
         check(page.evaluate("window.__game.getState().discovered.includes('temple')"), "real browser save reload")
+    finally:
+        context.close()
+
+    # Fresh colony pixel comparison, independent from temple camera and readback.
+    context, page = start(1280, 720)
+    try:
+        compare_render_pixels(page, "colony", [[1,"day","晴れ"],[2,"day","晴れ"],[1,"night","晴れ"],[1,"day","雨"]])
     finally:
         context.close()
 
