@@ -15,6 +15,7 @@ on:
       - 'tests/accession-smoke.cjs'
       - 'tests/development-smoke.cjs'
       - 'tests/m4-integration.cjs'
+      - 'tests/m4-transitions.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -30,6 +31,7 @@ on:
       - 'tests/accession-smoke.cjs'
       - 'tests/development-smoke.cjs'
       - 'tests/m4-integration.cjs'
+      - 'tests/m4-transitions.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -59,6 +61,8 @@ jobs:
         run: node tests/farming-smoke.cjs
       - name: Run colony regression
         run: node tests/colony-smoke.cjs
+      - name: Run M4 research interruption and autonomy boundary
+        run: node tests/m4-transitions.cjs
       - name: Run four-day M4 integration
         run: node tests/m4-integration.cjs
       - name: Run deterministic multi-day simulation

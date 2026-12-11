@@ -2,7 +2,7 @@
 
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
-確認対象: [f1dd312](https://github.com/takenoko-kun/grit-land_pixel/commit/f1dd312473ec79bc95042fa46dac819a48b25905)（M4統合・保存検証強化）、全1,303項目合格（11種の試験、うちM4統合は4日/40日モード）。
+確認対象: [f1dd312](https://github.com/takenoko-kun/grit-land_pixel/commit/f1dd312473ec79bc95042fa46dac819a48b25905)（M4統合・保存検証強化）、全1,317項目合格（12種の試験、うちM4統合は4日/40日モード。研究中断・加入境界14項目を追加）。
 現在地: **M0〜M4の基本実装・統合モック検証済み。次はM5身体部位・負傷・健康・医療・戦闘。**  
 次の着手項目: **SYS-500 身体部位・負傷・欠損/後遺症・健康と能力・死亡時の予約処理 → SYS-501 医療・治療**
 
@@ -237,6 +237,8 @@ node tests/system-long-run.cjs
 | 2026-12-11 | SYS-403（基本完了） | 実作業/研究による3カテゴリの文明ポイント、技術3件の内容解放、研究設備排他、保存v15／集落v17。10種の試験713+44+196+15+26+66+41+62+43+56=1,262合格。2日間1,200監査・24復元・3習得・製粉/製パン各18回。 [詳細](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) | [6fa16ac](https://github.com/takenoko-kun/grit-land_pixel/commit/6fa16acab0fa0f5338dfbf14f6bbc849fd71abfe) |
 
 | 2026-12-11 | SYS-404（M4基本完了） | 全1,303項目合格（従来1,262＋統合37＋40日4）。4日288,000tick・2,395監査・48復元・技術3件習得・製粉/製パン各51回、40日2,880,000tick・40監査・8復元・自然解禁。発展台帳の時間/進捗検査と研究表示修正。 [詳細](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) | [f1dd312](https://github.com/takenoko-kun/grit-land_pixel/commit/f1dd312473ec79bc95042fa46dac819a48b25905) |
+
+| 2026-12-11 | SYS-404（追加回帰） | 自律住民の研究中に全体仕事OFFのまま加入期限を迎える場合の予約解放、ポイント・XP・個人設定の整合、保存拒否と再現。14項目追加、全1,317合格。 [詳細](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) | 本文追加コミット |
 
 次回記録テンプレート:
 
