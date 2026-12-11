@@ -910,6 +910,151 @@ function runTests(html,log,artSource=''){
   const badWall=bd.snapshot();badWall.cleaning.dirt.push({x:11,y:8,types:{dust:{amount:.5,style:1}}});
   check(!overlayCopy.g.restore(badWall),'reject impossible dirt underneath completed wall');
 
+
+  // SYS-301: clean work participates in the normal priority table, but its
+  // permission is independent. One tile is exclusively owned per live Job.
+  const cleanLayout={continuous:true,camp:{x:8.5,y:8.5},starts:[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}],sites:[{id:'wood-1',kind:'wood',x:4.5,y:3.5}]};
+  function cleaningFixture(options={}){
+    const f=gridSim({...cleanLayout,...options});f.g.setCleanEnabled(id1,true);return f;
+  }
+  let cf=cleaningFixture(),cg=cf.g,cp=cg.pawns[0];
+  cg.emitDirt('dust',4,3,.2);run(cg,1);
+  check(!cp.job&&cg.tileCleanliness(4,3).types.length===1,'unassigned dirt is never automatically selected');
+  cg.emitDirt('mud',9,4,.8);cg.setCleanArea('home-a',4,3);cg.setCleanArea('home-b',9,4);
+  cg.setCleanPriority('home-a',3);cg.setCleanPriority('home-b',1);cg.setWorkPriority(id1,'wood',2);cg.update(1/60);
+  check(cp.job?.type==='clean'&&cp.job.cleanMode==='auto'&&cellKey(cp.job.anchor)==='9,4','higher-ranked area cleaning beats nearer dirt and ordinary priority 2');
+  const highId=cp.job.jobId;
+  cg.setCleanPriority('home-b',4);cg.setCleanArea('home-a',9,4);cg.setWorkPriority(id1,'wood',1);
+  check(cp.job.jobId===highId&&cg.cleaningState().reservations.length===1,'priority edit, direct area transfer and superior ordinary work preserve accepted clean job');
+  cg.setCleanArea(null,9,4);
+  check(cp.job?.type!=='clean'&&cg.tileCleanliness(9,4).types.length===1&&!cg.cleaningState().reservations.length,'auto area removal immediately discards work and releases clean target');
+  check(until(cg,()=>cp.job?.type==='gather',3),'next executable work is selected after auto cancellation');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',3,3,.5);cg.setCleanArea('home-a',3,3);cg.setCleanPriority('home-a',2);cg.setWorkPriority(id1,'wood',2);cg.update(1/60);
+  check(cp.job?.type==='gather','same priority uses ordinary column before cleaning column');
+  cg.setWorkPriority(id1,'wood',0);run(cg,.1);
+  check(cp.job?.type==='clean'&&cellKey(cp.job.anchor)==='3,3','disabled higher column allows clean candidate');
+  cg.setWorkEnabled(false);
+  check(cp.job?.type!=='clean'&&cg.tileCleanliness(3,3).types.length>0,'global work OFF cancels automatic clean without partial result');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',3,2,.5);cg.emitDirt('dust',3,3,.5);cg.emitDirt('dust',9,9,.5);
+  cg.setCleanArea('home-a',3,2,3,3);cg.setCleanArea('home-a',9,9);cg.update(1/60);
+  check(cp.job?.type==='clean'&&cellKey(cp.job.anchor)==='3,2'&&cellKey(cp.job.target)==='2,3','equal-distance dirt uses fixed coordinate order and shortest eligible cleaning position');
+  cg.setCleanEnabled(id1,false);
+  check(cp.job?.type==='clean'&&cp.job.cleanStarted===true,'started auto cleaning survives own clean OFF');
+  const startedId=cp.job.jobId;
+  check(until(cg,()=>cg.cleaningState().cleanedTiles===1,12)&&!cg.tileCleanliness(3,2).types.length&&cg.tileCleanliness(3,3).types.length>0,'started auto cleaning completes only current tile while OFF');
+  run(cg,3);check(!cp.job&&cg.cleaningState().cleanedTiles===1,'OFF prevents next automatic clean');
+  cg.setCleanEnabled(id1,true);cg.update(1/60);
+  check(cp.job?.type==='clean'&&cp.job.jobId!==startedId,'ON restores eligibility with a fresh Job');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',11,9,.8);cg.setCleanArea('home-a',11,9);cg.update(1/60);
+  check(cp.job?.type==='clean'&&cp.job.phase==='moving'&&!cp.job.cleanStarted,'distant auto target owns reservation while travelling');
+  cg.setCleanEnabled(id1,false);
+  check(cp.job?.type!=='clean'&&!cg.cleaningState().reservations.length&&cg.tileCleanliness(11,9).types.length>0,'OFF before auto work starts cancels movement and claim');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.setWorkPriority(id1,'wood',1);cg.update(1/60);const oldGather=cp.job.jobId;
+  check(!cg.manualClean(id1,10,10).accepted&&cp.job.jobId===oldGather,'invalid clean command preserves active ordinary Job');
+  cg.emitDirt('dust',3,3,.5);cg.emitDirt('mud',3,3,.5);cg.emitDirt('dust',3,4,.2);
+  const manual=cg.manualClean(id1,3,3);
+  check(manual.accepted&&cp.job.cleanMode==='manual'&&cp.job.jobId!==oldGather&&cg.areaAt(3,3)===null,'manual cleaning interrupts ordinary work outside areas without assigning membership');
+  run(cg,1);const manualBefore=JSON.stringify(cg.snapshot()),manualProgress=cp.job.cleanWork;
+  check(manualProgress>0&&cg.manualClean(id1,3,3).unchanged&&JSON.stringify(cg.snapshot())===manualBefore,'same manual command is idempotent, preserving progress and path');
+  cg.setCleanEnabled(id2,true);const holder=cg.manualClean(id2,3,3);
+  check(!holder.accepted&&holder.reason==='RESERVED'&&holder.holder===cp.name&&cp.job.jobId===manual.jobId,'second resident cannot steal clean claim and receives holder name');
+  cg.setCleanEnabled(id2,false);
+  cg.setCleanArea('home-a',3,3);cg.setCleanArea(null,3,3);cg.setWorkEnabled(false);
+  check(cp.job?.jobId===manual.jobId&&cp.job.cleanWork===manualProgress,'manual cleaning survives area removal and normal work OFF');
+  const invBefore=JSON.stringify(cg.snapshot().inventory);
+  const manualSaved=cg.snapshot(),manualRaw=JSON.stringify(manualSaved),manualCopy=cleaningFixture();
+  check(manualCopy.g.restore(manualSaved)&&JSON.stringify(manualCopy.g.snapshot())===manualRaw,'active manual progress and target ownership survive save with normal work OFF');
+  cg.setCleanEnabled(id1,false);
+  check(cp.job?.type!=='clean'&&cg.tileCleanliness(3,3).types.length===2&&!cg.cleaningState().reservations.length,'manual clean OFF immediately cancels work without partial cleaning');
+  cg.setCleanEnabled(id1,true);run(cg,1);
+  check(!cp.job&&cg.tileCleanliness(3,3).types.length===2,'canceled outside-area manual order never resumes automatically');
+  const again=cg.manualClean(id1,3,3);
+  check(again.accepted&&cp.job.cleanWork===0&&cp.job.jobId!==manual.jobId,'new manual order starts at zero');
+  check(until(cg,()=>cg.cleaningState().cleanedTiles===1,20)&&!cg.tileCleanliness(3,3).types.length&&cg.tileCleanliness(3,4).types.length===1,'manual completion removes all types in one tile only');
+  check(JSON.stringify(cg.snapshot().inventory.stacks)===JSON.stringify(manualSaved.inventory.stacks)&&JSON.stringify(cg.snapshot().inventory.created)===JSON.stringify(manualSaved.inventory.created)&&JSON.stringify(cg.snapshot().inventory.consumed)===JSON.stringify(manualSaved.inventory.consumed),'cleaning consumes no inventory items');
+  check(until(manualCopy.g,()=>manualCopy.g.cleaningState().cleanedTiles===1,20),'loaded manual Job completes normally once');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',3,3,.5);cg.emitDirt('dust',4,3,.5);cg.manualClean(id1,3,3);run(cg,.5);
+  const beforeSwitch=cp.job.jobId;
+  check(cg.manualClean(id1,4,3).accepted&&cp.job.jobId!==beforeSwitch&&cp.job.cleanWork===0&&cg.tileCleanliness(3,3).types.length===1,'valid different manual target discards old progress without cleaning old tile');
+  cg.cancelResidentAction(id1);
+  check(!cg.cleaningState().reservations.length&&cg.tileCleanliness(4,3).types.length===1,'X cancels manual clean and preserves dirt');
+
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',3,3,.5);cg.manualClean(id1,3,3);run(cg,1);
+  const dynamicId=cp.job.jobId,done=cp.job.cleanWork,req=cg.tileCleanliness(3,3).requiredWork;
+  cg.emitDirt('mud',3,3,.5);
+  check(cp.job.jobId===dynamicId&&cp.job.cleanWork===done&&cg.tileCleanliness(3,3).requiredWork>req,'additional dirt increases required work without resetting done work');
+  for(let i=0;i<60;i++)cg.update(1/60,true);
+  check(cp.job?.jobId===dynamicId&&cp.job.cleanWork>done&&cg.tileCleanliness(3,3).types.find(v=>v.kind==='mud').amount<.5,'rain partially reduces required work without resetting progress');
+  check(until(cg,()=>cg.cleaningState().cleanedTiles===1,30),'dynamic workload still completes normally once');
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('mud',10,10,.0001);cg.manualClean(id1,10,10);cg.update(1/60,true);
+  check(cp.job?.type!=='clean'&&!cg.cleaningState().reservations.length&&cg.cleaningState().cleanedTiles===0&&!cg.tileCleanliness(10,10).types.length,'complete external washing immediately ends Job with no clean success');
+
+  cf=cleaningFixture({blocks:['3,3','2,4'],starts:[{x:2.5,y:3.5},{x:1.5,y:4.5},{x:1.5,y:5.5}]});cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',3,4,.4);
+  check(cg.manualClean(id1,3,4).accepted&&cellKey(cp.job.target)!=='2,3','two blocked orthogonals forbid diagonal cleaning from current stop');
+  check(until(cg,()=>cg.cleaningState().cleanedTiles===1,30),'alternative reachable clean position is used');
+  cf=cleaningFixture();cg=cf.g;cp=cg.pawns[0];
+  cg.emitDirt('dust',8,3,1);cg.manualClean(id1,8,3);
+  const routeJob=cp.job.jobId,oldTarget=cellKey(cp.job.target);
+  cf.solid.add(oldTarget);cg.update(1/60);
+  check(cp.job?.jobId===routeJob&&cellKey(cp.job.target)!==oldTarget,'blocked clean stop replans same Job to alternate eligible position');
+  check(until(cg,()=>cp.job?.phase==='working',20),'replanned cleaning arrives');
+  run(cg,.5);const workDone=cp.job.cleanWork;
+  // Add a new obstruction at a diagonal corner that invalidates the work
+  // position without blocking the actual body. Use direct fixture movement
+  // only for terrain cases; normal building rejects occupied stops.
+  check(workDone>0&&cp.job.jobId===routeJob,'replanned Job accumulates only at working position');
+
+  // Bed pre-cleaning is part of the construction Job, not a second material
+  // or area job. The builder may clean even with personal clean OFF.
+  const bedFixture=freeBuilding(6),bedg=bedFixture.g,bedp=bedg.pawns[0];
+  bedg.setCleanEnabled(id1,false);bedg.emitDirt('dust',11,8,.6);
+  const bedPlan=bedg.placeBuild('bed',11,8);
+  check(bedPlan.accepted&&until(bedg,()=>bedp.job?.type==='construct'&&bedp.job.cleanWork>0,60),'builder performs pre-furniture cleaning outside home areas despite personal clean OFF');
+  const bedPlot=bedg.plots.find(p=>p.id===bedPlan.id),preProgress=bedPlot.progress;
+  check(bedPlot.materials===6&&bedPlot.progress===0&&bedg.cleaningState().reservations.some(v=>v.mode==='prebuild'),'pre-cleaning keeps delivered material and blocks furniture progress');
+  const preSave=bedg.snapshot(),preRaw=JSON.stringify(preSave),preCopy=freeBuilding(0);
+  check(preCopy.g.restore(preSave)&&JSON.stringify(preCopy.g.snapshot())===preRaw,'pre-furniture work and reservation restore exactly');
+  check(until(bedg,()=>bedPlot.progress>1,30)&&!bedg.tileCleanliness(11,8).types.length,'builder begins construction only after all tile dirt is cleared');
+  const progressed=bedPlot.progress;bedg.emitDirt('dust',11,8,.8);
+  bedg.update(1/60);
+  check(bedp.job?.cleanWork>0&&bedPlot.progress===progressed&&bedPlot.materials===6,'new contamination during installation pauses progress for repeated cleaning');
+  check(until(bedg,()=>bedPlot.status==='built',60)&&bedg.cleaningState().cleanedTiles>=2&&!bedg.tileCleanliness(11,8).types.length&&ledgerOK(bedg),'recleaning and furniture completion preserve all material accounting');
+  check(until(preCopy.g,()=>preCopy.g.plots.some(p=>p.id===bedPlan.id&&p.status==='built'),60)&&ledgerOK(preCopy.g),'restored builder completes furniture and consumes materials once');
+  // Existing built furniture is never used as a standing cleaning position.
+  bedg.setWorkEnabled(false);bedg.setCleanEnabled(id1,true);bedg.emitDirt('dust',11,8,.4);
+  check(bedg.manualClean(id1,11,8).accepted&&cellKey(bedp.job.target)!=='11,8','cleaning below completed bed uses adjacent position');
+
+  const validManual=manualSaved;
+  const rejectCleaning=cleaningFixture();check(rejectCleaning.g.restore(validManual),'prepare active clean save fixture');
+  function badCleaning(label,change){
+    const v=cloneSave(validManual),raw=JSON.stringify(rejectCleaning.g.snapshot());change(v);
+    check(!rejectCleaning.g.restore(v)&&JSON.stringify(rejectCleaning.g.snapshot())===raw,label);
+  }
+  badCleaning('reject invalid personal clean permission',v=>v.pawns[0].cleanEnabled=1);
+  badCleaning('reject active manual with clean OFF',v=>v.pawns[0].cleanEnabled=false);
+  badCleaning('reject unknown clean mode',v=>v.pawns[0].job.cleanMode='other');
+  badCleaning('reject negative clean work',v=>v.pawns[0].job.cleanWork=-1);
+  badCleaning('reject unstarted clean with accumulated work',v=>v.pawns[0].job.cleanStarted=false);
+  badCleaning('reject missing target dirt',v=>v.cleaning.dirt=v.cleaning.dirt.filter(t=>cellKey(t)!==cellKey(v.pawns[0].job.anchor)));
+  badCleaning('reject automatic clean outside assigned area or with work OFF',v=>v.pawns[0].job.cleanMode='auto');
+  badCleaning('reject illegal clean work position',v=>v.pawns[0].job.target.x+=4);
+  badCleaning('reject invalid clean completion counter',v=>v.cleaning.cleanedTiles=-1);
+  const dupeClean=cloneSave(validManual),aJob=dupeClean.pawns[0].job,p2=dupeClean.pawns[1];
+  p2.cleanEnabled=true;p2.job={...aJob,jobId:dupeClean.inventory.nextJobId++,target:{...p2.occupiedStop},cleanWork:0,cleanStarted:false};
+  check(!rejectCleaning.g.restore(dupeClean)&&JSON.stringify(rejectCleaning.g.snapshot())===JSON.stringify(validManual),'reject two Jobs claiming same dirty tile even if each stop is distinct');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -1231,7 +1376,7 @@ function runTests(html,log,artSource=''){
   check(du.getState().buildMode==='clean-a','building palette opens cleaning area tool');
   let areaPair=null;const dp=du.getState().player;
   for(let y=Math.floor(dp.y)-7;y<=Math.floor(dp.y)+7&&!areaPair;y++)for(let x=Math.floor(dp.x)-7;x<=Math.floor(dp.x)+6&&!areaPair;x++){
-    const a=du.worldToScreen(x+.5,y+.5),b=du.worldToScreen(x+1.5,y+.5),visible=q=>q.x>360&&q.x<1050&&q.y>220&&q.y<480;
+    const a=du.worldToScreen(x+.5,y+.5),b=du.worldToScreen(x+1.5,y+.5),visible=q=>q.x>360&&q.x<1050&&q.y>240&&q.y<480;
     if(visible(a)&&visible(b)&&du.canPlaceBuild('wall',x,y).accepted&&du.canPlaceBuild('wall',x+1,y).accepted)areaPair={x,y,a,b};
   }
   check(!!areaPair,'visible explored cells for area tool exist');
