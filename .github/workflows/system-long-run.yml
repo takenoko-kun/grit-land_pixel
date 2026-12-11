@@ -11,6 +11,7 @@ on:
       - 'tests/farming-smoke.cjs'
       - 'tests/production-smoke.cjs'
       - 'tests/person-smoke.cjs'
+      - 'tests/mood-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -22,6 +23,7 @@ on:
       - 'tests/farming-smoke.cjs'
       - 'tests/production-smoke.cjs'
       - 'tests/person-smoke.cjs'
+      - 'tests/mood-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -37,6 +39,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run mood and social regression
+        run: node tests/mood-smoke.cjs
       - name: Run individual skill regression
         run: node tests/person-smoke.cjs
       - name: Run production regression

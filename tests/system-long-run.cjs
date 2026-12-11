@@ -172,7 +172,7 @@ function runLongRun(html,artSource,log=console.log){
       const c=cargo.get(p.id);must(c?c.id===p.cargo?.stackId&&c.amount===p.cargo.amount&&c.kind===p.cargo.kind:!p.cargo,'cargo projection mismatch',tick);
     }
     for(const k of resources)must(total[k]+inv.consumed[k]===inv.created[k]&&stock[k]===v.stock[k],'resource conservation or stock projection: '+k,tick);
-    must(inv.consumed.wood===v.plots.reduce((n,p)=>n+(p.status==='built'?p.cost:0),0),'embedded wood balance',tick);
+    must(inv.consumed.wood===v.plots.reduce((n,p)=>n+(p.status==='built'?p.cost:0),0)+v.production.completed.bake+v.social.damagedWood,'embedded wood balance',tick);
     for(const p of v.plots){
       must((materials.get(p.id)||0)===p.materials,'material projection mismatch',tick);
       if(p.status==='built'&&(p.kind==='wall'||p.kind==='door'&&p.closed))must(!walk(p.x,p.y),'completed solid building lacks collision',tick);
@@ -189,7 +189,7 @@ function runLongRun(html,artSource,log=console.log){
     }
   }
   // Actual generated world: two game days, with 12 storage round trips.
-  const saveKey='grit-land-pixel-save-v12';
+  const saveKey='grit-land-pixel-save-v13';
   const live=boot().game,initial=live.colonyState();
   check(live.setSpeed(6)&&live.planBuild('wall-1')&&live.planBuild('bed-1'),'generated world accepts initial building orders');
   let liveChecks=0,roundTrips=0,dayOne=null,finalRaw=null;

@@ -88,7 +88,7 @@ function runProductionTests(html,log=console.log){
     cancels+=commands(a,t);commands(b,t);a.update(1/60);b.update(1/60);
     if((t+1)%120===0){
       const v=a.productionState(),inv=a.inventoryView(),ids=new Set(v.batches.map(q=>q.id)),jobs=a.state().pawns.filter(p=>p.job?.batchId);
-      if(!ledger(a)||inv.consumed.grain!==2*v.completed.mill||inv.created.flour!==2*v.completed.mill||inv.consumed.flour!==2*v.completed.bake||inv.consumed.wood!==14+v.completed.bake||inv.created.food!==8+4*v.completed.bake||inv.stacks.some(s=>s.place==='order'&&!ids.has(s.owner))||new Set(jobs.map(p=>p.job.siteId)).size!==jobs.length)throw Error('production accounting at tick '+t);
+      if(!ledger(a)||inv.consumed.grain!==2*v.completed.mill||inv.created.flour!==2*v.completed.mill||inv.consumed.flour!==2*v.completed.bake||inv.consumed.wood!==14+v.completed.bake+a.moodState().damagedWood||inv.created.food!==8+4*v.completed.bake||inv.stacks.some(s=>s.place==='order'&&!ids.has(s.owner))||new Set(jobs.map(p=>p.job.siteId)).size!==jobs.length)throw Error('production accounting at tick '+t);
       audits++;
     }
     if((t+1)%6000===0){if(JSON.stringify(a.snapshot())!==JSON.stringify(b.snapshot()))throw Error('production replay at tick '+t);const next=make();if(!next.restore(b.snapshot()))throw Error('production reload at tick '+t);b=next;reloads++;}
