@@ -342,6 +342,88 @@ def review(browser, url, out):
             check(not page.evaluate("window.__game.getState().colonyOpen"), "native modal close")
             check(page.evaluate("JSON.stringify(window.__game.colonyState())") == stable,
                   "native zoom, navigation and inspection do not mutate colony while stopped")
+            # Native detailed management: real touch actions, not tiny canvas buttons.
+            page.locator("#compact-colony").tap()
+            manager = page.locator("#compact-manager")
+            check(manager.is_visible(), f"native management visible: {width}x{height}")
+            def action(name):
+                return manager.locator(f'[data-action="{name}"]')
+            stable = page.evaluate("JSON.stringify(window.__game.colonyState())")
+            page.locator("#compact-tab-stock").tap()
+            check(manager.get_attribute("data-view") == "stock" and
+                  manager.locator('[data-card^="stock:"]').count() ==
+                  page.evaluate("window.__game.inventoryState().summary.length"),
+                  "native stock quantities use actual inventory")
+            page.locator("#compact-tab-work").tap()
+            check(manager.locator('[data-card^="work:"]').count() ==
+                  page.evaluate("window.__game.workState().columns.length"),
+                  "native work shows all job types")
+            check(manager.locator("button:visible").evaluate_all(
+                "(els)=>els.every(e=>e.getBoundingClientRect().height>=44)"),
+                "native manager buttons have 44px touch targets")
+            check(manager.evaluate("(el)=>el.scrollWidth<=el.clientWidth+1"),
+                  "native management fits width without horizontal scrolling")
+            page.locator("#compact-tab-medical").tap()
+            check(manager.locator('[data-card^="body:"]').count() == 6, "native medical shows six parts")
+            page.locator("#compact-tab-build").tap()
+            check(action("build-mode:wall").is_visible(), "native construction tools available")
+            check(action("build-mode:farm-add").is_disabled(), "unlearned farm tool stays locked")
+            page.locator("#compact-tab-research").tap()
+            check(manager.locator('[data-card^="research:"]').count() ==
+                  page.evaluate("window.__game.developmentState().categories.length"),
+                  "native research reads categories")
+            check(page.evaluate("JSON.stringify(window.__game.colonyState())") == stable,
+                  "native detailed browsing leaves simulation unchanged")
+            page.locator("#compact-tab-work").tap()
+            page.locator("#compact-manager-title").scroll_into_view_if_needed()
+            screenshot(page, f"22-native-work-{width}")
+            if width == 390:
+                resident = page.evaluate("window.__game.workState().residents.find(p=>p.membership.canCommand)")
+                rid = resident["id"]
+                action("compact-work-select:" + rid).tap()
+                doctor = action("work-cell:" + rid + ":doctor")
+                doctor.tap()
+                check(page.evaluate("id=>window.__game.workState().residents.find(p=>p.id===id).priorities.doctor", rid) ==
+                      (resident["priorities"]["doctor"] + 1) % 5, "real native work priority command")
+                joined = page.evaluate("window.__game.welcomeMigrant()")
+                check(joined["accepted"], "native management test adds autonomous resident")
+                page.evaluate("window.__game.step(0)")
+                auto_id = page.evaluate("window.__game.workState().residents.find(p=>p.membership.autonomous).id")
+                action("compact-work-select:" + auto_id).tap()
+                check(action("work-cell:" + auto_id + ":doctor").is_disabled(),
+                      "autonomous resident native settings are disabled")
+                page.locator("#compact-tab-medical").tap()
+                action("medical-select:" + rid).tap()
+                check(page.evaluate("id=>window.__game.demoInjury(id,'rightLeg',100)", rid),
+                      "existing developer injury supplies native medical fixture")
+                page.evaluate("window.__game.step(0)")
+                order = action("medical-order:" + rid + ":prosthetic:rightLeg")
+                order.tap()
+                check(page.evaluate("id=>window.__game.medicalState().people.find(p=>p.id===id).order.mode", rid) ==
+                      "prosthetic", "real native prosthetic queue command")
+                check(order.is_disabled(), "native duplicate procedure is disabled")
+                action("medical-cancel:" + rid).tap()
+                check(page.evaluate("id=>window.__game.medicalState().people.find(p=>p.id===id).order===null", rid),
+                      "real native surgery cancellation")
+                page.locator("#compact-manager-title").scroll_into_view_if_needed()
+                screenshot(page, "23-native-medical-390")
+                page.locator("#compact-tab-research").tap()
+                action("research:build").tap()
+                check(page.evaluate("window.__game.developmentState().researchCategory") == "build",
+                      "real native research command")
+                action("research-stop").tap()
+                page.locator("#compact-tab-build").tap()
+                action("build-mode:wall").tap()
+                check(page.evaluate("window.__game.getState().buildMode") == "wall" and
+                      page.locator("#compact-placement").is_visible() and manager.is_hidden(),
+                      "real native build tool switches to map placement")
+                page.locator("#compact-placement-back").tap()
+                check(page.evaluate("window.__game.getState().buildTab") and manager.is_visible(),
+                      "real placement returns to native building manager")
+                page.locator("#compact-manager-title").scroll_into_view_if_needed()
+                screenshot(page, "24-native-build-390")
+            page.locator("#compact-manager-close").tap()
+            check(manager.is_hidden(), "native manager closes")
             page.locator("#compact-resident-details summary").scroll_into_view_if_needed()
             screenshot(page, f"21-compact-portrait-{width}")
             page.locator("#compact-toggle").tap()
