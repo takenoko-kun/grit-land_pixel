@@ -168,6 +168,42 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   }
   check(seen.has('chop')&&seen.has('mine')&&seen.has('forage'),'actual generated-world gather jobs select matching work motions');
   log('LIFE_ACTIONS_OBSERVED '+JSON.stringify([...seen]));
+  // Real generated-world farming integration; art is not allowed to alter biology or jobs.
+  const farmBoot=boot(html,false),fg=farmBoot.game,playerPos=fg.getState().player;
+  let tile=null;
+  for(let y=Math.floor(playerPos.y)-5;y<=Math.floor(playerPos.y)+5&&!tile;y++)
+    for(let x=Math.floor(playerPos.x)-5;x<=Math.floor(playerPos.x)+5&&!tile;x++)
+      if(fg.canPlaceFarm(x,y).accepted)tile={x,y};
+  check(!!tile&&fg.editFarm(true,tile.x,tile.y).accepted,'real farm tile for visual integration');
+  for(const p of fg.colonyState().pawns){fg.setColonyPriority(p.id,'off');fg.setCleanEnabled(p.id,false);}
+  fg.setWorkPriority('settler-1','farm',1);fg.setSpeed(6);
+  const farmMotions=new Set(),bio=new Set();
+  for(let i=0;i<100;i++){
+    fg.step(30);const state=fg.colonyState(),farm=fg.farmingState(),info=fg.developerInfo();
+    for(const f of farm.tiles)bio.add(f.stage);
+    for(const p of state.pawns){
+      const v=info.actors.find(a=>a.id===p.id).visual;
+      if(['sow','harvest'].includes(p.job?.type)){
+        if(p.job.phase==='working'){
+          if(!v.pose.startsWith(p.job.type+'-'))throw Error('farm working motion not routed: '+p.job.type);
+          farmMotions.add(p.job.type);
+        }else if(/^(sow|harvest)-/.test(v.pose))throw Error('stationary farm pose during transit');
+      }
+    }
+    if(state.inventory.created.grain>=6)break;
+  }
+  check(farmMotions.has('sow')&&farmMotions.has('harvest'),'real farm jobs reach both sow and harvest animations');
+  check(bio.has('growing')&&bio.has('mature')&&fg.colonyState().inventory.created.grain>=6,'real crop growth and harvested grain observed');
+  const beforeFarm=JSON.stringify(fg.colonyState()),farmTick=fg.getState().simTick;
+  fg.step(0);check(JSON.stringify(fg.colonyState())===beforeFarm&&fg.getState().simTick===farmTick,'farm drawing never advances biology or mutates inventory');
+  check(fg.developerInfo().farming.tiles.length===1,'developer farm view reads real field data');
+  fg.setWorkPriority('settler-1','farm',0);fg.setWorkPriority('settler-1','haul',1);
+  let grainSeen=false;
+  for(let i=0;i<30;i++){
+    farmBoot.actorDraws.length=0;fg.step(10);
+    if(farmBoot.actorDraws.some(a=>a[6]==='grain'&&String(a[4]).startsWith('carry'))){grainSeen=true;break;}
+  }
+  check(grainSeen,'actual harvested wheat hauling uses the grain sprite');
   const beforeRender=JSON.stringify(lifeGame.colonyState()),tickBefore=lifeGame.getState().simTick;
   lifeGame.step(0);check(JSON.stringify(lifeGame.colonyState())===beforeRender&&lifeGame.getState().simTick===tickBefore,'world work rendering is read-only');
   const frontHeights=[];
