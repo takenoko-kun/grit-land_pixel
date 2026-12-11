@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.11</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.12</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -2413,16 +2413,43 @@ function actorColors(actor){
   if(actor.id==='settler-2')return [color(C.crystal0),color(C.crystal1),color(C.crystal2)];
   return [color(C.leaf0),color(C.leaf3),color(C.flower)];
 }
+// Presentation derives from authoritative Job state; never edits positions or claims.
+function actorVisual(actor,now=elapsed){
+  const rt=window.GritCharacterArt,j=actor.job;
+  const siteKind=j?.type==='gather'?colony.sites.find(s=>s.id===j.siteId)?.kind:null;
+  const pose=rt?.activityPose(actor,siteKind,now)||'idle';
+  let dir=actor.dir,x=actor.x,y=actor.y,z=0,bed=false;
+  if(j?.phase==='working'&&!actor.walking&&j.anchor&&!rt?.isReclining(pose)){
+    const dx=j.anchor.x-x,dy=j.anchor.y-y;
+    if(Math.hypot(dx,dy)>.2)dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;
+  }
+  // Rest jobs reserve a legal adjacent stop; visually lie on the actual bed.
+  // The simulation position and pathfinding stay at the original stop.
+  if(pose.startsWith('sleep-')){
+    const plot=colony.plots.find(p=>p.id===j.siteId&&p.kind==='bed'&&p.status==='built');
+    if(plot){x=plot.x;y=plot.y;z=10;bed=true;dir=5;}
+  }
+  if(pose.startsWith('rest-'))dir=5;
+  return {pose,face:rt?.directionFor(dir)||'front',x,y,z,bed};
+}
 function drawPlayer(now,actor=player){
-  const p=screenPos(actor.x,actor.y),sx=p.x,sy=p.y;
+  const visual=actorVisual(actor,now),p=screenPos(visual.x,visual.y),sx=p.x,sy=p.y;
   const profile=actorAppearance(actor),art=characterArt;
   const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id);
   if(art&&profile){
     const look=variant&&art.has(variant)?variant:profile.faceId;
-    const pose=window.GritCharacterArt.animationPose(actor.walking,actor.step,!!actor.cargo);
-    const face=window.GritCharacterArt.directionFor(actor.dir);
-    drawShadow(sx,sy+1,Math.max(7,Math.round(profile.bodyWidth*.75)));
-    art.draw(ctx,look,sx,sy,face,pose,color(C.white),actor.cargo?.kind||null,profile.bodyId,profile);
+    const {pose,face,z,bed}=visual,rest=window.GritCharacterArt.isReclining(pose);
+    if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
+    art.draw(ctx,look,sx,sy-z,face,pose,color(C.white),actor.cargo?.kind||null,profile.bodyId,profile);
+    // Small transient contact effects, computed from pose only (no RNG or particles ledger).
+    const action=pose.slice(0,-2),phase=Number(pose.at(-1));
+    if(['chop','mine','hammer','demolish','sweep'].includes(action)&&phase>=4&&phase<=5){
+      const q=actor.job?.anchor?screenPos(actor.job.anchor.x,actor.job.anchor.y):p;
+      const dx=q.x-sx,dy=q.y-sy,len=Math.hypot(dx,dy)||1;
+      const x=sx+dx/len*Math.min(15,len),y=sy+dy/len*Math.min(8,len)-3;
+      const ink=action==='mine'?color(C.stone3):action==='sweep'?color(C.soil1):color(C.wood3);
+      for(let i=0;i<3;i++)rect(x+(i-1)*(phase===4?4:6),y-((i+phase)%3)*2,2,1,ink);
+    }
     return;
   }
   const walk=actor.walking?Math.sin(actor.step):0,bob=actor.walking?Math.round(Math.abs(walk)*-2):0;
@@ -2586,7 +2613,7 @@ function drawWorld(now){
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))for(const item of s.items)drawables.push({depth:s.x+s.y+.0004,kind:'groundStack',s:{...item,x:s.x,y:s.y}});
   for(const p of colony.plots)if(p.kind!=='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
   for(const s of colony.groundStacks())if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))drawables.push({depth:s.x+s.y+.0005,kind:'groundStack',s});
-  for(const p of colony.pawns)if(onScreen(screenPos(p.x,p.y),56))drawables.push({depth:p.x+p.y,kind:'settler',p});
+  for(const p of colony.pawns){const v=actorVisual(p,now);if(onScreen(screenPos(v.x,v.y),56))drawables.push({depth:v.x+v.y+(v.bed?.001:0),kind:'settler',p});}
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
   drawables.sort((a,b)=>a.depth-b.depth);
   for(const d of drawables){
@@ -2603,7 +2630,7 @@ function drawWorld(now){
       ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);drawObject(o,now);ctx.globalAlpha=1;
     }
   }
-  for(const id of selected){const o=selectionObject(id);if(o)drawSelectionRing(o);}
+  for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
   ctx.restore();drawAtmosphere();drawParticles();worldLights=[];
 }
 const fxCanvas=document.createElement('canvas');fxCanvas.width=640;fxCanvas.height=360;const fxCtx=fxCanvas.getContext('2d');const fxImage=fxCtx.createImageData(640,360);const fxPixels=new Uint32Array(fxImage.data.buffer);
@@ -2866,10 +2893,10 @@ function pickScene(x,y){
   const pt=unzoomPoint(x,y);x=pt.x;y=pt.y;
   const hits=[];
   for(const a of [player,...colony.pawns]){
-    const q=screenPos(a.x,a.y);
+    const visual=actorVisual(a),q=screenPos(visual.x,visual.y);
     const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),profile=actorAppearance(a);
-    const bounds=profile&&characterArt?.bounds(look||profile.faceId,profile.bodyId,profile),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
-    if(x>=q.x-left&&x<=q.x+right&&y>=q.y-top&&y<=q.y+5)hits.push({id,depth:a.x+a.y,actor:true});
+    const bounds=profile&&characterArt?.bounds(look||profile.faceId,profile.bodyId,profile,visual.pose),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
+    if(x>=q.x-left&&x<=q.x+right&&y>=q.y-visual.z-top&&y<=q.y-visual.z+(bounds?.bottom??5))hits.push({id,depth:visual.x+visual.y,actor:true});
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
     if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);
@@ -3066,8 +3093,8 @@ function developerInfo(){
   if(!DEVELOPER_TOOLS)return null;
   return {
     tab:developerTab,live:developerLive,started:gameStarted,appearance:Object.fromEntries(developerLooks),
-    actors:[{id:'player',name:'旅人',x:player.x,y:player.y,action:player.walking?'移動中':'待機中',dir:player.dir,profile:actorAppearance(player)},
-      ...colony.pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,action:colonyStatus(p),dir:p.dir,profile:actorAppearance(p),health:colony.healthOf(p)}))],
+    actors:[{id:'player',name:'旅人',x:player.x,y:player.y,action:player.walking?'移動中':'待機中',dir:player.dir,profile:actorAppearance(player),visual:actorVisual(player)},
+      ...colony.pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,action:colonyStatus(p),dir:p.dir,profile:actorAppearance(p),health:colony.healthOf(p),visual:actorVisual(p)}))],
     camp:{...colony.camp},
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
     inventory:colony.inventoryView(),work:colony.workState(),
