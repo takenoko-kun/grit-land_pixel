@@ -26,6 +26,33 @@
   #boot button:hover { background:#78945a; transform:translate(-1px,-1px); }
   #boot .tiny { color:#8ba09a; font-size:11px; margin-top:14px; }
   @media (max-width: 800px) { #boot .card { width:92%; padding:20px; } #boot h1 {font-size:21px;} }
+  /* Compact companion UI: native CSS pixels, separate from scaled Canvas. */
+  #compact-ui[hidden],#compact-ui [hidden] {display:none!important}
+  #compact-ui {position:fixed;z-index:6;color:#e7ebd9;background:#172824f5;border:1px solid #52695b;border-radius:10px;box-shadow:0 6px 22px #0006;font-family:"Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;font-size:14px;line-height:1.55;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+  #compact-ui[data-layout="portrait"] {left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom))}
+  #compact-ui[data-layout="landscape"] {right:max(8px,env(safe-area-inset-right));width:min(352px,calc(100vw - 16px));max-height:var(--compact-max-height,90vh)}
+  #compact-ui[data-layout="landscape"][data-open="false"] {width:auto;box-shadow:none}
+  #compact-toggle {width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  #compact-body {padding:8px 10px 12px;overflow:auto;overscroll-behavior:contain;min-height:0;touch-action:pan-y;scrollbar-width:thin}
+  #compact-ui button,#compact-ui summary {font:600 14px/1.35 "Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;min-height:44px;cursor:pointer;touch-action:manipulation}
+  #compact-ui button {color:#e8eadd;background:#2a4036;border:1px solid #536b5b;border-radius:6px;padding:8px 6px;min-width:0;overflow-wrap:anywhere}
+  #compact-ui button[aria-pressed="true"] {color:#fff4cb;background:#506442;border-color:#c7b67a}
+  #compact-ui button:focus-visible,#compact-ui summary:focus-visible {outline:2px solid #e7ce8b;outline-offset:2px}
+  #compact-ui h2 {font-size:13px;margin:12px 0 4px;color:#d4c697}
+  #compact-ui .compact-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  #compact-ui .compact-grid.two {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #compact-start {width:100%;background:#506442!important}
+  #compact-stock {white-space:pre-wrap;overflow-wrap:anywhere;color:#f0deb2;line-height:1.65}
+  #compact-clock {color:#b7cbb9;font-size:13px;overflow-wrap:anywhere}
+  #compact-notice {color:#efce93;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+  #compact-residents {display:grid;gap:7px}
+  #compact-residents p {white-space:pre-wrap;margin:0;padding:7px 9px;background:#1d342c;border-left:3px solid #829b72;border-radius:4px;overflow-wrap:anywhere;font-size:13px}
+  #compact-residents p[data-tone="warning"] {border-left-color:#d8af6e}
+  #compact-residents p[data-tone="danger"] {border-left-color:#e49780}
+  #compact-residents p[data-tone="dead"] {border-left-color:#9c9b91;color:#b6b8af}
+  #compact-ui summary {display:flex;align-items:center;color:#e6d6a3}
+  #compact-ui .compact-hint {font-size:12px;color:#a9beb0;margin:8px 0 0}
+  @media(max-width:340px) {#compact-ui .compact-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -36,7 +63,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.15</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.2</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -45,6 +72,47 @@
     </div>
   </div>
 </div>
+<aside id="compact-ui" aria-label="小画面用操作パネル" hidden>
+  <button id="compact-toggle" type="button" aria-expanded="false" aria-controls="compact-body">小画面メニュー</button>
+  <section id="compact-body" hidden>
+    <button id="compact-start" type="button">冒険を始める</button>
+    <div id="compact-controls" hidden>
+      <div id="compact-clock"></div>
+      <div id="compact-stock" aria-label="現在の備蓄"></div>
+      <h2>時間速度</h2>
+      <div class="compact-grid" role="group" aria-label="時間速度">
+        <button id="compact-speed-0" type="button" aria-pressed="false">停止</button>
+        <button id="compact-speed-1" type="button" aria-pressed="false">1倍</button>
+        <button id="compact-speed-2" type="button" aria-pressed="false">2倍</button>
+        <button id="compact-speed-6" type="button" aria-pressed="false">6倍</button>
+      </div>
+      <h2>視点・タッチ操作</h2>
+      <div class="compact-grid">
+        <button id="compact-zoom-out" type="button" aria-label="縮小">−</button>
+        <button id="compact-zoom-reset" type="button" aria-label="ズームを戻す">100%</button>
+        <button id="compact-zoom-in" type="button" aria-label="拡大">＋</button>
+        <button id="compact-follow" type="button">追従</button>
+      </div>
+      <div class="compact-grid two" style="margin-top:6px">
+        <button id="compact-touch-mode" type="button" aria-pressed="false">タップ：選択</button>
+        <button id="compact-save" type="button">保存</button>
+      </div>
+      <h2>管理画面</h2>
+      <div class="compact-grid">
+        <button id="compact-colony" type="button">集落</button>
+        <button id="compact-map" type="button">地図</button>
+        <button id="compact-inventory" type="button">記録</button>
+        <button id="compact-close-view" type="button">閉じる</button>
+      </div>
+      <p class="compact-hint">地形をドラッグして視点移動、2本指で拡大・縮小。管理画面は上のゲーム画面で操作できます。</p>
+      <details id="compact-resident-details" open>
+        <summary>住民の状態・健康</summary>
+        <div id="compact-residents"></div>
+      </details>
+      <div id="compact-notice" role="status"></div>
+    </div>
+  </section>
+</aside>
 <script src="art/character-art.js"></script>
 <script>
 (() => {
@@ -64,10 +132,37 @@ const characterArt=window.GritCharacterArt?.createCharacterArt(document)||null;
 function characterAppearance(id){return characterArt?.appearanceFor(id)||null;}
 function actorAppearance(actor){return characterAppearance(actor===player?'player':actor.id);}
 let scale=1;
+const compactUI=document.getElementById('compact-ui'),compactBody=document.getElementById('compact-body'),compactToggle=document.getElementById('compact-toggle');
+let compactLayout=null,compactOpen=false;
+function compactMode(width,height,header){
+  if(width>900&&height-header>460)return null;
+  return height>=width?'portrait':'landscape';
+}
+function syncCompactVisibility(){
+  const visible=!!compactLayout&&developerTab==='game';
+  compactUI.hidden=!visible;compactBody.hidden=!compactOpen;
+  compactUI.setAttribute?.('data-open',String(compactOpen));
+  compactToggle.setAttribute?.('aria-expanded',String(compactOpen));
+  compactToggle.textContent=compactOpen?'小画面メニュー ▲':'小画面メニュー ▼';
+}
 function resizeStage(){
-  const header=DEVELOPER_TOOLS?developerHeaderHeight:0;
-  scale=Math.min(innerWidth/W,Math.max(1,innerHeight-header)/H);
-  stage.style.top=header?'calc(50% + '+header/2+'px)':'50%';
+  const header=DEVELOPER_TOOLS?developerHeaderHeight:0,available=Math.max(1,innerHeight-header);
+  const next=compactMode(innerWidth,innerHeight,header);
+  if(next!==compactLayout){compactLayout=next;compactOpen=next==='portrait';}
+  scale=Math.min(innerWidth/W,available/H);
+  if(next==='portrait'){
+    // Preserve 16:9 projection and hit geometry, reserve actual CSS space below.
+    // On unusually short portrait windows, leave room for the native menu bar.
+    scale=Math.min(scale,Math.max(1,available-58)/H);
+    stage.style.top=(header+H*scale/2)+'px';
+    compactUI.style.top=(header+H*scale+6)+'px';
+  }else{
+    stage.style.top=header?'calc(50% + '+header/2+'px)':'50%';
+    compactUI.style.top=(header+6)+'px';
+  }
+  compactUI.style.setProperty?.('--compact-max-height',Math.max(44,available-12)+'px');
+  compactUI.setAttribute?.('data-layout',next||'desktop');
+  syncCompactVisibility();
   stage.style.transform=`translate(-50%, -50%) scale(${scale})`;
 }
 addEventListener('resize',resizeStage); resizeStage();
@@ -4173,7 +4268,7 @@ canvas.addEventListener('pointerup',e=>{
 canvas.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){cancelMouseSelection();return;}touchPoints.delete(e.pointerId);if(touchPoints.size===0)touchGesture=null;else if(touchGesture)touchGesture.dragged=true;});
 canvas.addEventListener('lostpointercapture',e=>{if(e.pointerType!=='touch'&&mouseSelect?.id===e.pointerId)cancelMouseSelection();});
 addEventListener('blur',()=>{cancelMouseSelection();for(const k of Object.keys(keys))keys[k]=false;});
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(developerTab!=='game'||e.target?.closest?.('#developer-tools'))return;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}if(k==='i'&&!e.repeat){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}if(k==='c'&&!e.repeat)toggleColony();if(k==='b'&&!e.repeat)setBuildMode(buildMode?null:'wall');if(k===' '&&!e.repeat)togglePause();if(['1','2','6'].includes(k)&&!e.repeat)setSimSpeed(Number(k));if(k==='x'&&!e.repeat&&!mapOpen&&!inventoryOpen&&!colonyOpen){for(const id of selected)colony.cancelResidentAction(id);}if(k==='f'&&!e.repeat)cam.follow=true;if(k==='g'&&!e.repeat)showGrid=!showGrid;if(!e.repeat){if(k==='+'||k==='=')stepZoom(1);if(k==='-'||k==='−')stepZoom(-1);if(k==='0')setZoom(1);}if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){setBuildMode(null);cancelMouseSelection();mapOpen=false;inventoryOpen=false;colonyOpen=false;}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(developerTab!=='game'||(e.target?.closest?.('#developer-tools')||e.target?.closest?.('#compact-ui')))return;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;startAudio();if(k==='m'&&!e.repeat){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}if(k==='i'&&!e.repeat){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}if(k==='c'&&!e.repeat)toggleColony();if(k==='b'&&!e.repeat)setBuildMode(buildMode?null:'wall');if(k===' '&&!e.repeat)togglePause();if(['1','2','6'].includes(k)&&!e.repeat)setSimSpeed(Number(k));if(k==='x'&&!e.repeat&&!mapOpen&&!inventoryOpen&&!colonyOpen){for(const id of selected)colony.cancelResidentAction(id);}if(k==='f'&&!e.repeat)cam.follow=true;if(k==='g'&&!e.repeat)showGrid=!showGrid;if(!e.repeat){if(k==='+'||k==='=')stepZoom(1);if(k==='-'||k==='−')stepZoom(-1);if(k==='0')setZoom(1);}if(k==='r'&&!e.repeat){runToggle=!runToggle;notify(runToggle?'走る':'歩く');}if(k==='escape'){setBuildMode(null);cancelMouseSelection();mapOpen=false;inventoryOpen=false;colonyOpen=false;}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 
 function startAudio(){if(audioCtx||!audioEnabled)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{audioCtx=new AC();audioMaster=audioCtx.createGain();audioMaster.gain.value=muted?0:.22;audioMaster.connect(audioCtx.destination);
@@ -4200,10 +4295,58 @@ function frameTick(dt){
   updatePalette();if(notificationTimer>0)notificationTimer-=dt;saveTimer+=dt;if(saveTimer>18){saveTimer=0;saveGameSilent();}updateAudio();
 }
 function saveGameSilent(){return writeSave(false);}
+// Small-screen companion UI: read-only projection of live data, native
+// buttons invoke the same existing UI/command functions as Canvas controls.
+const compactRows=new Map(),compactNodes=new Map();
+const compactNode=id=>{if(!compactNodes.has(id))compactNodes.set(id,document.getElementById(id));return compactNodes.get(id);};
+function compactText(id,value){const n=compactNode(id);if(n.textContent!==value)n.textContent=value;}
+function compactPressed(id,value){const n=compactNode(id),s=String(!!value);if(n.getAttribute?.('aria-pressed')!==s)n.setAttribute?.('aria-pressed',s);}
+function renderCompactUI(){
+  if(!compactLayout||!compactOpen||developerTab!=='game')return;
+  compactNode('compact-start').hidden=gameStarted;compactNode('compact-controls').hidden=!gameStarted;
+  if(!gameStarted)return;
+  compactText('compact-clock','第 '+(Math.floor(simTick/72000)+1)+' 日　'+timeLabel()+'　'+weather+'　'+(simSpeed?simSpeed+'倍':'停止中'));
+  const stock=colony.stock;
+  compactText('compact-stock',['木材 '+stock.wood,'石材 '+stock.stone,'食料 '+stock.food+(stock.food===0?' 不足':''),'飲水 '+stock.water+(stock.water===0?' 不足':''),'小麦 '+stock.grain,'粉 '+stock.flour].join('　'));
+  for(const n of [0,1,2,6])compactPressed('compact-speed-'+n,simSpeed===n);
+  compactText('compact-zoom-reset',Math.round(cam.zoom*100)+'%');
+  compactPressed('compact-follow',cam.follow);compactPressed('compact-touch-mode',touchMoveMode);
+  compactText('compact-touch-mode',touchMoveMode?'タップ：移動':'タップ：選択');
+  compactPressed('compact-colony',colonyOpen);compactPressed('compact-map',mapOpen);compactPressed('compact-inventory',inventoryOpen);
+  compactText('compact-notice',notificationTimer>0?notification:'');
+  const box=compactNode('compact-residents'),liveIds=new Set();
+  for(const p of colony.pawns){
+    liveIds.add(p.id);
+    let row=compactRows.get(p.id);
+    if(!row){row=document.createElement('p');row.setAttribute?.('data-resident',p.id);box.appendChild(row);compactRows.set(p.id,row);}
+    const hp=colony.healthOf(p),status=hp.body?.status;
+    const tone=status==='dead'?'dead':status==='down'||p.mood?.type||hp.score<50?'danger':hp.symptoms?.length||p.food<30||p.thirst<30||p.rest<30?'warning':'normal';
+    const text=p.name+(colony.autonomous(p)?'（自律）':'')+'　'+colonyStatus(p)+'\n食事 '+Math.round(p.food)+'%　飲水 '+Math.round(p.thirst)+'%　休息 '+Math.round(p.rest)+'%\n健康 '+Math.round(hp.score)+'%　心情 '+Math.round(p.mood.score)+'%'+(hp.symptoms?.length?'\n'+hp.symptoms.map(s=>s.label+' '+Math.ceil(s.severity)).join(' / '):'');
+    if(row.textContent!==text)row.textContent=text;
+    if(row.getAttribute?.('data-tone')!==tone)row.setAttribute?.('data-tone',tone);
+  }
+  for(const [id,row] of compactRows)if(!liveIds.has(id)){row.remove();compactRows.delete(id);}
+}
+function bindCompactUI(){
+  const bind=(id,action,requiresStart=true)=>compactNode(id).addEventListener('click',()=>{
+    if(!compactLayout||developerTab!=='game'||requiresStart&&!gameStarted)return;
+    action();renderCompactUI();
+  });
+  bind('compact-toggle',()=>{compactOpen=!compactOpen;syncCompactVisibility();},false);
+  bind('compact-start',()=>beginGame(),false);
+  for(const n of [0,1,2,6])bind('compact-speed-'+n,()=>setSimSpeed(n));
+  bind('compact-zoom-out',()=>stepZoom(-1));bind('compact-zoom-reset',()=>setZoom(1));bind('compact-zoom-in',()=>stepZoom(1));
+  bind('compact-follow',()=>{cam.follow=true;});bind('compact-touch-mode',()=>{touchMoveMode=!touchMoveMode;});
+  bind('compact-save',()=>saveGame());
+  bind('compact-colony',()=>toggleColony());
+  bind('compact-map',()=>{setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;});
+  bind('compact-inventory',()=>{setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;});
+  bind('compact-close-view',()=>{setBuildMode(null);mapOpen=false;inventoryOpen=false;colonyOpen=false;});
+}
 function render(){
   ctx=worldCtx;ctx.imageSmoothingEnabled=false;drawWorld(elapsed);
   ctx=uiCtx;ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,W,H);drawUI();
-  ctx=worldCtx;
+  ctx=worldCtx;renderCompactUI();
 }
 let last=performance.now(),acc=0,fpsFrames=0,fpsTime=0;
 function loop(now){
@@ -4328,7 +4471,8 @@ window.__game={
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
-document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();if(autoSaveSuspended)notify('保存データ不正：自動保存を停止中',5);else if(legacySaveFound)notify('旧版の記録は保管済み。新規ゲームです',5);else notify('森の古道へようこそ');});
+function beginGame(){if(gameStarted)return;gameStarted=true;document.getElementById('boot').style.display='none';startAudio();if(autoSaveSuspended)notify('保存データ不正：自動保存を停止中',5);else if(legacySaveFound)notify('旧版の記録は保管済み。新規ゲームです',5);else notify('森の古道へようこそ');renderCompactUI();}
+document.getElementById('start').addEventListener('click',beginGame);bindCompactUI();
 updatePalette();reveal();requestAnimationFrame(loop);
 })();
 </script>
