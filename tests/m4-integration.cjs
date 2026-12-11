@@ -68,10 +68,10 @@ function runM4Integration(html,log=console.log,year=false){
    if(t%120===0){
      const v=g.developmentState();
      for(const tech of v.technologies)if(tech.affordable){if(!g.unlockTechnology(tech.id))throw Error('unlock');u++;}
-     if(v.researchCategory==='farm'&&g.hasTechnology('wheat_cultivation')){
+     if(t<24000&&v.researchCategory==='farm'&&g.hasTechnology('wheat_cultivation')){
        if(!g.farmState().tiles.length&&!g.editFarm(true,10,9,11,10).accepted)throw Error('farm gate');g.setResearch('production');
-     }else if(v.researchCategory==='production'&&g.hasTechnology('baking'))g.setResearch('build');
-     else if(v.researchCategory==='build'&&g.hasTechnology('furniture'))g.setResearch(null);
+     }else if(t<24000&&v.researchCategory==='production'&&g.hasTechnology('baking'))g.setResearch('build');
+     else if(t<24000&&v.researchCategory==='build'&&g.hasTechnology('furniture'))g.setResearch(null);
      if(g.hasTechnology('furniture')&&!g.plots.some(p=>p.id.startsWith('plot-')&&p.kind==='bed'))g.placeBuild('bed',11,4);
    }
    if(t>15000&&t%5400===0&&g.hasTechnology('baking')){
@@ -110,6 +110,8 @@ function runM4Integration(html,log=console.log,year=false){
  check(reloads===48&&snapshot(a)===snapshot(b),'four-day uninterrupted and repeated fresh restore match exactly');
  const raw=snapshot(a);
  const mutations=[
+  s=>s.development.workEarned.build+=1000000000,
+  s=>s.development.researchEarned.farm+=1000000000,
   s=>s.development.spent.build=0,
   s=>s.development.unlocked=['furniture','baking'],
   s=>s.development.researchEarned.farm=-1,
@@ -122,6 +124,44 @@ function runM4Integration(html,log=console.log,year=false){
   s=>s.pawns[3].occupiedStop={...s.pawns[0].occupiedStop}
  ];
  for(const change of mutations){const bad=JSON.parse(raw);change(bad);check(!a.restore(bad)&&snapshot(a)===raw,'cross-system invalid save rejected atomically');}
+
+ // Initial ledger cannot contain earned points before any resident has worked.
+ const zero=make(),zeroRaw=snapshot(zero);
+ for(const field of ['workEarned','researchEarned']){
+   const bad=zero.snapshot();bad.development[field].build=100000;
+   check(!zero.restore(bad)&&snapshot(zero)===zeroRaw,'impossible zero-time '+field+' rejected');
+ }
+ // Controlled low-mood fixture interrupts an actual research Job and a
+ // real processing batch. Only the fixture accelerates the onset; the
+ // normal update, break handling, life jobs, recovery and reclaims are real.
+ const f=make();for(const p of f.pawns){f.setPriority(p.id,'off');f.setCleanEnabled(p.id,false);}
+ resupply(f,{food:60,water:60,wood:20,grain:4});f.setWorkPriority('settler-1','build',1);
+ check(f.planBuild('mill-1'),'interruption fixture builds real mill');
+ function until(g,p,seconds=120){for(let i=0;i<seconds*60;i++){if(p())return true;g.update(dt);}return p();}
+ check(until(f,()=>f.plots.find(p=>p.id==='mill-1').status==='built'),'interruption fixture workstation completed');
+ f.setWorkPriority('settler-1','build',0);f.setWorkPriority('settler-1','research',1);f.setResearch('farm');
+ check(until(f,()=>f.pawns[0].job?.type==='research'&&f.pawns[0].job.phase==='working'&&f.pawns[0].job.remaining<8),'research earns real partial progress before episode');
+ const active=f.snapshot(),stable=snapshot(f);
+ const forged=[
+   s=>s.pawns[0].job.researchCategory='production',
+   s=>s.development.researchCategory=null,
+   s=>s.pawns[0].job.remaining=11,
+   s=>s.development.researchEarned.farm=0
+ ];
+ for(const edit of forged){const s=f.snapshot();edit(s);check(!f.restore(s)&&snapshot(f)===stable,'active research mismatch rejected atomically');}
+ function nearEpisode(g){const s=g.snapshot(),p=s.pawns[0];p.food=0;p.thirst=0;p.rest=10;p.conditions={starvation:100,dehydration:100,exhaustion:100};p.mood.score=10;p.mood.low=29.99;p.mood.type=null;p.mood.remaining=0;p.mood.cooldown=0;p.mood.memories=[{kind:'illness',remaining:60}];s.social.randomState=0;if(!g.restore(s))throw Error('low mood fixture');}
+ nearEpisode(f);const pre=f.developmentState().researchEarned.farm,prior=JSON.stringify(f.pawns[0].priorities);
+ f.update(dt);check(f.pawns[0].mood.type==='stop'&&f.developmentState().researchEarned.farm===pre&&!f.state().reservations.some(r=>r.siteId==='mill-1'),'research interruption keeps earned points and releases station');
+ check(JSON.stringify(f.pawns[0].priorities)===prior&&!f.setWorkPriority('settler-1','research',0),'breakdown preserves priority and rejects edits');
+ let restored=make();check(restored.restore(f.snapshot())&&snapshot(restored)===snapshot(f),'active breakdown after research saves exactly');
+ check(until(f,()=>!f.pawns[0].mood.type&&f.developmentState().researchEarned.farm>pre,150),'recovery resumes research without free points');
+ f.setResearch(null);f.setWorkPriority('settler-1','research',0);f.setWorkPriority('settler-1','production',1);
+ const order=f.queueProduction('mill-1','mill');check(order.accepted&&until(f,()=>f.pawns[0].job?.type==='produce'&&f.productionState().batches[0].progress>1,180),'actual production batch starts after research recovery');
+ nearEpisode(f);const beforeBatch=f.productionState().batches[0],beforePt=f.developmentState().workEarned.production,beforeInput=f.inventoryView().stacks.filter(s=>s.place==='order'&&s.owner===order.id);
+ f.update(dt);const afterBatch=f.productionState().batches[0];
+ check(f.pawns[0].mood.type==='stop'&&afterBatch.progress===beforeBatch.progress&&f.developmentState().workEarned.production===beforePt&&JSON.stringify(f.inventoryView().stacks.filter(s=>s.place==='order'&&s.owner===order.id))===JSON.stringify(beforeInput),'production interruption preserves batch progress, points and physical inputs');
+ restored=make();check(restored.restore(f.snapshot())&&snapshot(restored)===snapshot(f),'interrupted production and mood restore together');
+ check(until(f,()=>f.productionState().completed.mill===1,180)&&Math.abs(f.developmentState().workEarned.production-2.4)<1e-7&&f.inventoryView().consumed.grain===2,'recovered processing completes once with exact points and consumption');
  log('M4_METRICS '+JSON.stringify({ticks,audits,reloads,unlocks,invited,denied,workObservations,researchObservations,productionObservations,cleanObservations,episodes,breakdownTypes:[...seen],mill:s.production.completed.mill,bake:s.production.completed.bake,points:d.categories.map(c=>({id:c.id,balance:c.balance})),remainingDays:membership(a).remainingDays}));return count;
 }
 const fs=require('node:fs'),path=require('node:path');

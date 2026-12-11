@@ -1025,6 +1025,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const RESEARCH_SECONDS=10,POINT_RATE=.4;
   const emptyDevelopment=()=>({researchCategory:null,unlocked:[],workEarned:Object.fromEntries(developmentCategories.map(k=>[k,0])),researchEarned:Object.fromEntries(developmentCategories.map(k=>[k,0])),spent:Object.fromEntries(developmentCategories.map(k=>[k,0]))});
   const development=emptyDevelopment();
+  // Fixed starting credit is zero in the game. Earlier regression suites
+  // deliberately initialize learned technologies with matching paid points.
+  const initialDevelopmentCredit=developmentCategories.reduce((n,k)=>n+development.workEarned[k]+development.researchEarned[k],0);
   const hasTechnology=id=>development.unlocked.includes(id);
   const developmentBalance=k=>Math.max(0,development.workEarned[k]+development.researchEarned[k]-development.spent[k]);
   function developmentSnapshot(){return {researchCategory:development.researchCategory,unlocked:[...development.unlocked],workEarned:{...development.workEarned},researchEarned:{...development.researchEarned},spent:{...development.spent}};}
@@ -1104,7 +1107,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function personView(p){
     const v=copyPerson(p.person);
     return {id:p.id,name:p.name,...v,membership:membershipView(p),traitLabel:traitDefs[v.trait],backgroundLabel:backgroundDefs[v.background].label,traitFactor:traitFactor(p),
-      skills:skillIds.map(id=>({id,label:skillLabels[id],...v.skills[id],xpToNext:v.skills[id].level===SKILL_MAX?0:SKILL_XP,rate:skillFactor(p,id),available:true}))};
+      skills:skillIds.map(id=>({id,label:skillLabels[id],...v.skills[id],xpToNext:v.skills[id].level===SKILL_MAX?0:SKILL_XP,rate:id==='research'&&development.researchCategory?researchRate(p,development.researchCategory):skillFactor(p,id),available:true}))};
   }
   function personState(){return ordered().map(personView);}
 
@@ -2618,6 +2621,17 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           occupiedStop:oc?{...oc}:null,reservedStop:rs?{...rs}:null,waitingStop:v.waitingStop};
       });
       if(social.damagedWood>newPawns.reduce((n,p)=>n+p.mood.episodes,0))reject();
+      // One resident can perform at most one point-generating job per tick.
+      // Health never increases the rate; Lv.10 and hardworking are the ceiling.
+      // This is a conservative physical bound, not an anti-cheat replay log.
+      const residentSeconds=newPawns.reduce((n,p)=>n+(accession.tick-p.membership.joinedTick)/60,0);
+      const pointCeiling=initialDevelopmentCredit+residentSeconds*POINT_RATE*(.75+SKILL_MAX*.075)*1.08;
+      const allEarned=developmentCategories.reduce((n,k)=>n+dvl.workEarned[k]+dvl.researchEarned[k],0);
+      if(allEarned>pointCeiling+Math.max(1e-7,pointCeiling*1e-9))reject();
+      for(const k of developmentCategories){
+        const activeResearch=newPawns.reduce((n,p)=>n+(p.job?.type==='research'&&p.job.researchCategory===k?RESEARCH_SECONDS-p.job.remaining:0),0);
+        if(activeResearch*POINT_RATE>dvl.researchEarned[k]+1e-7)reject();
+      }
       for(const [id,amount] of quantityClaims)if(amount>stackMap.get(id).amount)reject();
       for(const id of new Set([...storedByOwner.keys(),...deliveryClaims.keys()]))if(id!=='camp'&&(storedByOwner.get(id)||0)+(deliveryClaims.get(id)||0)>ZONE_TILE_CAPACITY)reject();
       let applied=false;
@@ -3114,15 +3128,15 @@ function drawPersonOverlay(){
   panel(260,115,1008,490,C.gold1);pixelText('人物管理 · 技能・経歴・性格',640,134,20,color(C.gold1),'center');
   pixelText('作業が進んだ分だけ経験値を獲得。60 XPで次のレベル、最大Lv.10。',285,178,14,'#d5d9c0');
   pixelText('技能速度は健康補正と別。性格・技能で仕事の許可や優先度は変えません。',285,202,13,'#b9c7ae');
-  const people=colony.personState();
-  const names=['建築','農業','生産','研究'];
+  const people=colony.personState(),researchCategory=colony.developmentState().researchCategory;
+  const names=['建築','農業','生産',researchCategory?'研究（'+colony.labels[researchCategory]+'）':'研究'];
   names.forEach((label,i)=>pixelText(label,542+i*194,241,15,color(C.gold1),'center'));
   people.forEach((p,i)=>{
     const compact=people.length>3,y=267+i*(compact?63:84);rect(282,y,958,compact?60:76,'#1c302e');
     pixelText(p.name+(p.membership.autonomous?' 自律 残'+p.membership.remainingDays+'日':''),299,y+5,15,color(C.gold1),'left',156);pixelText(p.backgroundLabel,299,y+(compact?23:31),12,'#d2d9bd');
     pixelText(p.traitLabel+(p.trait==='hardworking'?'　作業+8%':''),299,y+(compact?40:50),12,'#b9c7ae');
     p.skills.forEach((s,j)=>{
-      const x=460+j*194;pixelText('Lv.'+s.level+'   '+Math.round(s.rate*100)+'%',x,y+8,17,s.available?'#e8dfbd':'#a4b6a3');
+      const x=460+j*194;pixelText('Lv.'+s.level+'   '+(s.id==='research'&&!researchCategory?'—':Math.round(s.rate*100)+'%'),x,y+8,17,s.available?'#e8dfbd':'#a4b6a3');
       const fraction=s.level===10?1:s.xp/s.xpToNext;
       rect(x,y+(compact?29:36),163,7,'#0f1c1b');if(fraction>0)rect(x+1,y+(compact?30:37),Math.max(1,Math.round(161*fraction)),5,color(C.grass2));
       pixelText(s.level===10?'MAX':Math.floor(s.xp)+' / '+s.xpToNext+' XP',x,y+(compact?42:50),12,'#b9c7ae');
@@ -3177,7 +3191,7 @@ function drawDevelopmentOverlay(){
     pixelText(t.label+'　'+t.cost+' pt',605,y+8,16,'#e8dfbd');pixelText(t.description,605,y+35,12,'#b9c7ae','left',223);
     drawPixelButton(830,y+17,110,35,t.unlocked?'習得済':t.affordable?'習得':'不足',t.affordable?C.gold0:C.stone1);hitTargets[hitTargets.length-1].action=t.affordable?'unlock-tech:'+t.id:'tech-unavailable';
     drawPixelButton(955,y+17,130,35,active?'研究停止':'研究開始',active?C.gold0:C.grass2,active);hitTargets[hitTargets.length-1].action=active?'research-stop':'research:'+c.id;
-    if(active)pixelText(v.workers.length?v.workers[0].name+' '+Math.floor(v.workers[0].progress/10*100)+'%':'担当待ち',1095,y+27,12,'#b9c7ae','left',140);
+    if(active){const w=v.workers[0];pixelText(w?(v.workers.length>1?v.workers.length+'人 · ':w.name+' ')+(w.phase==='moving'?'移動中':Math.floor(w.progress/v.researchSeconds*100)+'%'):'担当待ち',1095,y+27,12,'#b9c7ae','left',140);}
   });
   pixelText('技術は一度だけ習得。技能成長以外の一律速度アップはありません。',285,513,12,'#b9c7ae');
   drawPixelButton(285,550,160,37,'住民管理',C.grass2);
@@ -3748,7 +3762,7 @@ function drawUI(){
     hud(16,514,252,122,C.grass2);pixelText('住民  '+colony.pawns.length,29,524,15,'#d5e2c7');pixelText(colony.workState().enabled?'C  管理':'仕事停止中',253,525,12,'#a9bc9f','right');
     colony.pawns.forEach((p,i)=>{
       const y=551+i*(colony.pawns.length>3?20:24);rect(27,y+3,8,8,actorColors(p)[1]);pixelText(p.name+(colony.autonomous(p)?'＊':''),42,y,13,'#e9eddd');
-      const status=p.mood.type?'精神的不調':p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='haulPickup'?'取得中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?.type==='demolish'?'解体中':p.job?.type==='sow'?'種まき':p.job?.type==='harvest'?'収穫中':p.job?.type==='clean'||p.job?.cleanWork!==undefined?'清掃中':p.job?'建築中':'待機中';
+      const status=p.mood.type?'精神的不調':p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='haulPickup'?'取得中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?.type==='demolish'?'解体中':p.job?.type==='sow'?'種まき':p.job?.type==='harvest'?'収穫中':p.job?.type==='research'?'研究中':p.job?.type==='produce'?'加工中':p.job?.type==='clean'||p.job?.cleanWork!==undefined?'清掃中':p.job?'建築中':'待機中';
       pixelText(status,101,y+1,12,'#b5c5b2');
       rect(166,y+3,81,4,'#0f1c1b');if(p.food>0)rect(166,y+3,Math.max(1,Math.round(81*p.food/100)),4,p.food<30?'#d18b72':'#a9b978');
       rect(166,y+10,81,3,'#0f1c1b');if(p.rest>0)rect(166,y+10,Math.max(1,Math.round(81*p.rest/100)),3,'#84b8b5');
