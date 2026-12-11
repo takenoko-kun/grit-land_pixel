@@ -469,7 +469,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
 function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
- const cache=new Map(),faceById=Object.create(null);
+ const cache=new Map(),portraitCache=new Map(),faceById=Object.create(null);
  for(const f of faceDesigns){
   if(!/^F\d\d$/.test(f.id)||Object.hasOwn(faceById,f.id))throw Error('invalid face design '+f.id);
   for(const v of ['front','right','back'])if(!Array.isArray(f.heads?.[v])||f.heads[v].length!==14||f.heads[v].some(r=>typeof r!=='string'||r.length>17||/[^.ohHjsStre]/.test(r)))throw Error('invalid head mask '+f.id+'/'+v);
@@ -477,6 +477,22 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
  const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
+ // Stable UI portrait, using the very same approved head mask and hair palette.
+ // Native head pixels (no scene illumination, limb pose or simulation state).
+ function portrait(id,profile=null){
+  const d=getDesign(id);if(!d)return null;
+  const approved=Object.hasOwn(faceById,id),hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null,key=id+'|'+(hair||'');
+  if(portraitCache.has(key))return portraitCache.get(key);
+  const rows=approved?d.heads.front:heads[id].front;
+  const ink={...(approved?palettes.A:palettes[id]),...(hair?HAIR[hair]:{})};
+  const c=doc.createElement('canvas');c.width=17;c.height=14;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
+  const width=Math.max(...rows.map(r=>r.length)),top=Math.floor((14-rows.length)/2);
+  for(let y=0;y<rows.length;y++){const row=rows[y],left=Math.floor((17-width)/2)+Math.floor((width-row.length)/2);
+   for(let x=0;x<row.length;x++){const k=row[x];if(k!=='.'){g.fillStyle=ink[k];g.fillRect(left+x,top+y,1,1);}}
+  }
+  if(portraitCache.size>=64)portraitCache.delete(portraitCache.keys().next().value);
+  portraitCache.set(key,c);return c;
+ }
  return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
   getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
   bounds(id,bodyId='A',profile=null,pose='idle'){
@@ -485,7 +501,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
    if(isReclining(pose))return {halfWidth:20,height:22,bottom:1};
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
-  frame,
+  frame,portrait,
   draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
    const sprite=frame(id,face,pose,light,cargo,bodyId,profile);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
