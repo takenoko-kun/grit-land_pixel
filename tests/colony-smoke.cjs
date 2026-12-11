@@ -1091,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v15'));legacy.version=14;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v14',legacyText);store.delete('grit-land-pixel-save-v15');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v14')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v16'));legacy.version=15;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v15',legacyText);store.delete('grit-land-pixel-save-v16');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v15')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1218,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v15';
-  check(safe.getState().saveStatus.version===15&&safe.getState().saveStatus.colonyVersion===17&&safe.save(),'new root v15 and colony v17 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v16';
+  check(safe.getState().saveStatus.version===16&&safe.getState().saveStatus.colonyVersion===18&&safe.save(),'new root v16 and colony v18 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===15&&good.colony.version===17&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===16&&good.colony.version===18&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1664,6 +1664,26 @@ function runTests(html,log,artSource=''){
   check(unlocked.reason!=='TECH_REQUIRED'&&loaded.canPlaceFarm(mill.x+2,mill.y).reason==='TECH_REQUIRED','restored unlock affects only matching category');
   const bad=JSON.parse(raw);bad.colony.development.spent.build=0;store.set(saveKey,JSON.stringify(bad));
   check(!loaded.load()&&loaded.developmentState().unlocked.includes('furniture'),'full-game inconsistent spend is rejected without mutation');
+  }
+
+  {
+  // Actual health screen, developer injury buttons, dead command rejection
+  // and round-trip in an unmodified new game.
+  store.clear();const bu=boot(false),bg=bu.game,canvas=bu.doc.getElementById('game');
+  const clickBody=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  bg.setSpeed(0);bg.input('c');bg.step(0);clickBody(810,292);bg.step(0);clickBody(1100,218);bg.step(0);
+  check(bg.getState().bodyTab&&bg.bodyState().living===3,'actual person screen opens body health tab');
+  clickBody(1145,279);bg.step(0);check(bg.bodyState().people[0].parts.find(p=>p.id==='leftLeg').hp===.65,'actual developer wound button updates left leg');
+  const tick=bg.getState().simTick,body=JSON.stringify(bg.bodyState());bg.step(60);check(bg.getState().simTick===tick&&JSON.stringify(bg.bodyState())===body,'paused health screen does not heal or advance time');
+  clickBody(1145,308);bg.step(0);check(bg.bodyState().people[0].parts.find(p=>p.id==='leftLeg').missing,'actual developer missing-limb button');
+  check(bg.demoInjury('settler-1','rightLeg',1)&&bg.bodyState().people[0].downed,'second missing leg causes downed state');
+  check(bg.moveResidents('settler-1',bg.getState().player.x,bg.getState().player.y)[0].reason==='DOWNED','downed movement refusal reaches game API');
+  check(bg.demoInjury('settler-1','torso',1)&&bg.bodyState().deceased===1,'death test records deceased resident');
+  check(bg.developerInfo().actors.find(p=>p.id==='settler-1').visual.pose==='rest-0','deceased presentation uses existing reclined art only');
+  check(bg.save(),'full-game death save');const raw=store.get(saveKey),loaded=boot(false).game;
+  check(loaded.save()&&store.get(saveKey)===raw&&loaded.bodyState().deceased===1,'full-game deceased record restores exactly');
+  const bad=JSON.parse(raw);bad.colony.pawns[0].body.deathTick=null;store.set(saveKey,JSON.stringify(bad));
+  check(!loaded.load()&&loaded.bodyState().deceased===1,'full-game inconsistent death save rejected without mutation');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
