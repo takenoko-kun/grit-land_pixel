@@ -403,13 +403,13 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
    const ink=src[yy*FW+xx];if(!ink)continue;
    const rx=xx-ANCHOR_X,ry=yy-ANCHOR_Y;
    const u=(ry-mid)*.59,v=rx*.72;
-   const x=Math.round(u-v)+ANCHOR_X,y=Math.round((u+v)*.5-2-(ry>headY+head.length?breath:0))+ANCHOR_Y;
+   const x=Math.round(u-v)+ANCHOR_X,y=Math.round((u+v)*.5-10-(ry>headY+head.length?breath:0))+ANCHOR_Y;
    if(x>=0&&x<FW&&y>=0&&y<FH)px[y*FW+x]=ink;
   }
   // Sleep has a blanket over the body, retaining the original visible face.
   if(action==='sleep'){
    for(let u=-3;u<=9;u++)for(let v=-4;v<=4;v++){
-    const xx=Math.round(u-v)+ANCHOR_X,yy=Math.round((u+v)*.5-3-breath)+ANCHOR_Y;
+    const xx=Math.round(u-v)+ANCHOR_X,yy=Math.round((u+v)*.5-11-breath)+ANCHOR_Y;
     if(xx>=0&&xx<FW&&yy>=0&&yy<FH)px[yy*FW+xx]=p[v===-4?'C':v===4?'v':u===-3?'C':'c'];
    }
   }
@@ -435,7 +435,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
   bounds(id,bodyId='A',profile=null,pose='idle'){
    const d=getDesign(id);if(!d)return null;
    const b=Object.hasOwn(faceById,id)?(Object.hasOwn(designById,bodyId)?designById[bodyId]:designById.A):d;
-   if(isReclining(pose))return {halfWidth:18,height:12,bottom:9};
+   if(isReclining(pose))return {halfWidth:20,height:22,bottom:1};
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
   frame,
