@@ -11,13 +11,108 @@ function createCharacterArt(doc,runtime){
 }
 const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
 const BUILDINGS=[
- ['camp','野営地','集落'],['wall','木壁','建築'],['wall-corner','連結木壁・角','建築'],['floor','木床','建築'],['door','木扉・開','建築'],['door-closed','木扉・閉','建築'],['bed','木製寝床','家具'],
+ ['camp','野営地','集落'],['wall','木壁','建築'],['wall-v','木壁・別方向','建築'],['wall-cutaway','木壁・透過表示','建築'],['wall-v-cutaway','木壁・別方向の透過表示','建築'],['door-cutaway','閉扉・透過表示','建築'],['door-v','閉扉・別方向','建築'],['wall-corner','連結木壁・角','建築'],['floor','木床','建築'],['door','木扉・開','建築'],['door-closed','木扉・閉','建築'],['bed','木製寝床','家具'],
  ['wall-plan','木壁・設計図','施工'],['wall-materials','木壁・資材搬入','施工'],['wall-progress','木壁・施工中','施工'],['wall-demolish','木壁・解体中','施工'],['bed-plan','寝床・設計図','施工'],['floor-plan','木床・設計図','施工'],['door-plan','木扉・設計図','施工'],
  ['water','飲水地点','資源'],['wood-site','木材採集地','資源'],['stone-site','石材採集地','資源'],['food-site','食料採集地','資源'],['wood-stack','木材','資源'],['stone-stack','石材','資源'],['food-stack','食料','資源'],['water-stack','水','資源'],['grain-stack','収穫した小麦・麦束','農業'],['flour-stack','小麦粉・布袋','食品生産'],['food-risk','食料・リスク表示','食品生産'],
  ['mill','製粉台','食品生産'],['mill-plan','製粉台・設計図','食品生産'],['mill-materials','製粉台・材料待ち','食品生産'],['mill-ready','製粉台・準備完了','食品生産'],['mill-active','製粉台・加工中','食品生産'],['mill-paused','製粉台・中断中','食品生産'],['oven','かまど','食品生産'],['oven-plan','かまど・設計図','食品生産'],['oven-materials','かまど・材料待ち','食品生産'],['oven-ready','かまど・準備完了','食品生産'],['oven-active','かまど・加工中','食品生産'],['oven-paused','かまど・中断中','食品生産'],
  ['farm-empty','小麦畑・耕地／収穫後','農業'],['farm-sown','小麦・播種直後','農業'],['farm-sprout','小麦・発芽','農業'],['farm-growing','小麦・生育中','農業'],['farm-ripening','小麦・出穂','農業'],['farm-mature','小麦・成熟','農業'],['farm-dead','小麦・枯死','農業'],
  ['temple','古代神殿','遺跡'],['ruins','崩壊した回廊','遺跡'],['shrine','森の祠','遺跡'],['plaza','石像の広場','遺跡'],['statue','石像','遺跡'],['stone','石柱','遺跡'],['bridge','木製の橋','地物'],['crystalGarden','水晶の庭園','地物'],['waterfall','白霧の滝','地物'],['fern','シダ','植生'],['reed','葦','植生'],['lantern','ランタン','地物']
 ];
+// Developer-only design studies. No construction, room, roof, inventory or save state.
+// Released game omits this entire renderer. Runtime assets retain their real native scale.
+const INTERIOR_STUDIES=Object.freeze([
+ ['table','木製テーブル','家具試作'],['chair','木製椅子','家具試作'],['shelf','収納棚','家具試作'],
+ ['window','木枠の窓','建築試作'],['room-cutaway','室内構成・屋根なし','室内試作'],['room-roof','外観・屋根あり','屋根試作']
+]);
+function renderInteriorStudy(g,kind,w,h,drawAsset){
+  if(!INTERIOR_STUDIES.some(s=>s[0]===kind))return false;
+  const ink={dark:'#493a2d',shade:'#6f5037',mid:'#986c45',light:'#be9661',edge:'#d0b281',glass:'#759b9b',glassHi:'#b4d5c9',roof:'#8e6553',roofShade:'#614a44',roofHi:'#ab8369',ground:'#304b37'};
+  const P=(x,y)=>(u,v,z=0)=>[x+u-v,y+(u+v)*.5-z];
+  function poly(points,fill,stroke=null){
+    g.beginPath();g.moveTo(Math.round(points[0][0]),Math.round(points[0][1]));
+    for(let i=1;i<points.length;i++)g.lineTo(Math.round(points[i][0]),Math.round(points[i][1]));g.closePath();
+    if(fill){g.fillStyle=fill;g.fill();}if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}
+  }
+  function line(p,q,c){g.beginPath();g.moveTo(Math.round(p[0]),Math.round(p[1]));g.lineTo(Math.round(q[0]),Math.round(q[1]));g.strokeStyle=c;g.lineWidth=1;g.stroke();}
+  function ip(p,points,c,s=null){poly(points.map(a=>p(...a)),c,s);}
+  function block(p,u,v,U,V,z,Z,top=ink.light,left=ink.mid,right=ink.shade){
+    ip(p,[[u,V,z],[U,V,z],[U,V,Z],[u,V,Z]],left,ink.dark);
+    ip(p,[[U,v,z],[U,V,z],[U,V,Z],[U,v,Z]],right,ink.dark);
+    ip(p,[[u,v,Z],[U,v,Z],[U,V,Z],[u,V,Z]],top,ink.dark);
+    line(p(u,V,Z),p(U,V,Z),ink.edge);
+  }
+  function furniture(p,id){
+    if(id==='table'){
+      for(const u of [-10,7])for(const v of [-8,5])block(p,u,v,u+3,v+3,0,16);
+      block(p,-10,5,10,8,8,10,ink.mid,ink.shade,ink.dark);
+      block(p,-12,-9,12,9,16,19);
+      for(const v of [-4,1,6])line(p(-11,v,19.2),p(11,v,19.2),ink.shade);
+      for(const u of [-9,1])line(p(u,-6,19.2),p(u+6,-6,19.2),ink.edge);
+    }else if(id==='chair'){
+      for(const u of [-6,4])for(const v of [-6,4])block(p,u,v,u+2,v+2,0,9);
+      block(p,-7,-7,7,7,9,11);
+      for(const v of [-6,4])block(p,-7,v,-5,v+2,11,25);
+      for(const z of [16,21])block(p,-7,-6,-5,6,z,z+3);
+    }else if(id==='shelf'){
+      block(p,-10,-6,10,-4,4,27,ink.mid,ink.shade,ink.dark);
+      for(const u of [-10,8])block(p,u,-6,u+2,6,0,28);
+      for(const z of [3,14,25])block(p,-10,-6,10,6,z,z+2);
+      // Decorative bowls, not stored goods.
+      for(const [u,z,c] of [[-5,5,'#9eac98'],[1,16,'#c5ae85'],[5,5,'#ac895e']])block(p,u,-2,u+4,3,z,z+4,c,ink.shade,ink.dark);
+    }else if(id==='window'){
+      block(p,-12,-4,12,4,0,15,ink.mid,ink.shade,ink.dark);
+      block(p,-12,-4,12,4,32,42,ink.light,ink.mid,ink.shade);
+      block(p,-12,-4,-7,4,15,32);block(p,7,-4,12,4,15,32);
+      block(p,-8,-4,8,4,14,17);block(p,-8,-4,8,4,30,33);
+      ip(p,[[-7,3.8,17],[7,3.8,17],[7,3.8,30],[-7,3.8,30]],ink.glass,ink.dark);
+      line(p(0,4,17),p(0,4,30),ink.dark);line(p(-7,4,24),p(7,4,24),ink.dark);
+      line(p(-6,4.1,28),p(-2,4.1,28),ink.glassHi);line(p(2,4.1,28),p(6,4.1,28),ink.glassHi);
+      for(const u of [-11,8]){block(p,u,4,u+3,6,17,30,ink.mid,ink.light,ink.shade);for(const z of [21,26])line(p(u,6,z),p(u+3,6,z),ink.shade);}
+    }
+  }
+  g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;
+  if(!kind.startsWith('room-')){
+    const p=P(w/2,h-24);
+    ip(p,[[-12,-12,0],[12,-12,0],[12,12,0],[-12,12,0]],ink.ground);
+    furniture(p,kind);return true;
+  }
+  const roof=kind==='room-roof',cx=w/2,cy=h/2+24;
+  const tile=(u,v)=>[cx+(u-v)*24,cy+(u+v-4)*12];
+  for(let depth=0;depth<=8;depth++)for(let u=0;u<=4;u++){
+    const v=depth-u;if(v<0||v>4)continue;drawAsset('floor',...tile(u,v));
+  }
+  for(let depth=0;depth<=8;depth++)for(let u=0;u<=4;u++){
+    const v=depth-u;if(v<0||v>4)continue;
+    const [x,y]=tile(u,v),p=P(x,y),edge=u===0||v===0||u===4||v===4,front=u===4||v===4;
+    if(edge){
+      if(v===4&&u===2){drawAsset(roof?'door':'door-cutaway',x,y);continue;}
+      if(u===2&&v===0){furniture(p,'window');continue;}
+      const id=u===0||u===4?'wall-v':'wall';
+      drawAsset(!roof&&front?id+'-cutaway':id,x,y);
+      // Cosmetic corner posts, a part of this layout study only.
+      if((u===0||u===4)&&(v===0||v===4))block(p,-4,-4,4,4,0,!roof&&front?8:42,ink.mid,ink.shade,ink.dark);
+      continue;
+    }
+    if(u===1&&v===1)drawAsset('bed',x,y);
+    else if(u===1&&v===2)furniture(p,'shelf');
+    else if(u===3&&v===1)drawAsset('mill',x,y);
+    else if(u===3&&v===2)drawAsset('oven',x,y);
+    else if(u===2&&v===2)furniture(p,'table');
+    else if(u===2&&v===3)furniture(p,'chair');
+    else if(u===2&&v===1)drawAsset('person',x,y);
+  }
+  if(roof){
+    const p=P(cx,cy),a=62,z=42,r=66;
+    ip(p,[[-a,-a,z],[0,-a,r],[a,-a,z]],ink.shade,ink.dark);
+    ip(p,[[-a,a,z],[0,a,r],[a,a,z]],ink.mid,ink.dark);
+    ip(p,[[-a,-a,z],[0,-a,r],[0,a,r],[-a,a,z]],ink.roofHi,ink.dark);
+    ip(p,[[0,-a,r],[a,-a,z],[a,a,z],[0,a,r]],ink.roofShade,ink.dark);
+    for(let u=-a+8;u<a;u+=8){const zz=r-Math.abs(u)/a*(r-z);line(p(u,-a,zz),p(u,a,zz),u<0?ink.roof:ink.dark);}
+    for(let v=-a+8;v<a;v+=11){line(p(-a,v,z),p(0,v,r),ink.roof);line(p(0,v,r),p(a,v,z),ink.roof);}
+    line(p(0,-a,r+1),p(0,a,r+1),ink.edge);
+  }
+  return true;
+}
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';
 const pct=n=>Number.isFinite(n)?Math.round(n)+'%':'—';
@@ -39,6 +134,7 @@ const css=[
  '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}.dev-sprite-field{height:248px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:192px;height:224px}.dev-frames canvas{width:96px;height:112px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
  '.dev-face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}.dev-face-card{display:flex;flex-direction:column}.dev-face-card p{flex:1;min-height:39px}.dev-face-visual{height:130px;display:flex;align-items:center;justify-content:center;gap:12px;background:#2c4534;border:1px solid #4b6651;border-radius:4px;margin-top:5px}.dev-face-visual figure{margin:0;text-align:center}.dev-face-visual canvas{display:block;width:48px;height:56px;margin:auto;image-rendering:pixelated;cursor:default}.dev-face-visual canvas[data-head]{width:126px;height:96px}.dev-face-visual figcaption{font-size:11px;color:#c6d4c3;margin-top:4px}.dev-face-card .dev-try{margin-top:4px}.dev-face-card .dev-try button{width:100%;font-size:12px}',
  '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
+ '.dev-interior-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.dev-interior-room canvas{display:block;width:360px;height:auto;max-width:100%;image-rendering:pixelated;background:#304536;border:1px solid #455e4b;margin:auto}.dev-interior-room p{font-size:12px;color:#b7c9b7}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
  '.dev-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:5px}.dev-table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}.dev-table-wrap th{background:#293d32;color:#d6e0cb;font-weight:600}.dev-table-wrap td,.dev-table-wrap th{padding:8px 10px;border-bottom:1px solid #354b40}.dev-table-wrap tr:last-child td{border-bottom:0}.dev-table-wrap tbody tr:nth-child(even){background:#1c2c26}',
  '.dev-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.dev-metric{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:5px}.dev-metric span{font-size:12px;color:var(--muted);display:block}.dev-metric strong{font-size:23px;color:#f1e4b9;font-weight:600;font-variant-numeric:tabular-nums}.dev-info-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev-release-link{color:#d5bd84;text-decoration:underline}',
@@ -87,7 +183,7 @@ function createWorkspace(game,doc,win){
   }
   function buildingHTML(){
     return top('建物','現行ゲームの描画関数をそのまま使用したグラフィック一覧。設計図・完成状態と現在の建築状況を確認できます。')+
-      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div><section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
+      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div><section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
   }
   function infoHTML(){
     return top('各種情報','シミュレーションの現在値を読み取り専用で確認できます。画面を切り替えてもゲームを再起動しません。')+
@@ -121,6 +217,20 @@ function createWorkspace(game,doc,win){
   function drawBuildings(){
     if(active!=='buildings')return;
     for(const c of panel.querySelectorAll('canvas[data-building]'))game.renderDeveloperBuilding(c.dataset.building,c);
+    const assets=new Map();
+    function asset(id){
+      if(assets.has(id))return assets.get(id);
+      const c=doc.createElement('canvas');c.width=168;c.height=156;
+      if(!game.renderDeveloperBuilding(id,c))return null;
+      assets.set(id,c);return c;
+    }
+    for(const c of panel.querySelectorAll('canvas[data-interior-study]')){
+      const g=c.getContext('2d');
+      renderInteriorStudy(g,c.dataset.interiorStudy,c.width,c.height,(id,x,y)=>{
+        if(id==='person'){const p=art.appearanceFor('player');art.draw(g,p.faceId,x,y,'front','idle','#f4efd7',null,p.bodyId,p);return;}
+        const a=asset(id);if(a)g.drawImage(a,Math.round(x-84),Math.round(y-132));
+      });
+    }
   }
   function update(selector,html){const el=panel.querySelector(selector);if(el)el.innerHTML=html;}
   function refresh(){
@@ -136,6 +246,7 @@ function createWorkspace(game,doc,win){
       })));
       for(const e of panel.querySelectorAll('[data-applied]'))e.textContent=d.appearance[targetId]===e.dataset.applied?'この人物に適用中':'';
     }else if(active==='buildings'){
+      if(d.architecture){const a=d.architecture.scale;update('[data-architecture-live]',table(['項目','描画値'],[['タイル','48×24px（2:1）'],['人物','28 / 32 / 36px'],['壁',a.wallHeight+'px'],['扉の上端開口',a.doorClear+'px'],['寝具面',a.mattressTop+'px'],['透過表示中の壁・扉',fmt(d.architecture.cutaways.length)]].map(tr)));}
       const farm=d.farming;
       if(farm){const labels={empty:'未播種・収穫後',growing:'生育中',mature:'成熟',dead:'枯死'},names=Object.fromEntries(d.actors.map(a=>[a.id,a.name]));
         update('[data-farm-live]','<p class="dev-muted">気温 '+esc(farm.temperature)+'℃　農地 '+farm.tiles.length+'　備蓄小麦 '+esc(c.stock.grain||0)+'</p>'+table(['座標','状態','生育','担当'],farm.tiles.map(f=>tr([pos(f),labels[f.stage]||f.stage,pct(f.percent),names[f.reservedBy]||'—']))));}
@@ -201,7 +312,7 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS};
+const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
