@@ -1423,6 +1423,7 @@ function runTests(html,log,artSource=''){
   uiCleanCopy.setWorkEnabled(false);uiCleanCopy.setSpeed(6);
   for(let i=0;i<5&&uiCleanCopy.cleaningState().cleanedTiles===0;i++)uiCleanCopy.step(120);
   check(uiCleanCopy.cleaningState().cleanedTiles===1&&!uiCleanCopy.tileCleanliness(areaPair.x,areaPair.y).types.length,'manual order from actual UI completes during global work OFF');
+  {
   // Actual game UI: farm rectangle, independent priority, pause and reload.
   store.clear();const farmUI=boot(),fu=farmUI.game,fc=farmUI.doc.getElementById('game');
   const clickFarm=(x,y)=>fc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
@@ -1456,6 +1457,7 @@ function runTests(html,log,artSource=''){
   const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
   clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
   check(fu.farmingState().tiles.length===0,'actual map removal deletes rectangle and any farm claims');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
