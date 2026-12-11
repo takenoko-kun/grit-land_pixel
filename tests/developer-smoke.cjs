@@ -246,6 +246,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
   check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
+  check(panel.querySelector('[data-production-live]').innerHTML.includes('小麦粉'),'live production diagnostics in building tab');
   check(JSON.stringify(g.colonyState())===current,'catalog drawing is read-only');
   check(!g.renderDeveloperBuilding('unknown',a.doc.createElement('canvas')),'invalid building preview rejected');
   click(root.querySelector('#dev-tab-info'));
