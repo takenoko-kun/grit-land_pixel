@@ -83,6 +83,33 @@ function runVisualSmoke(html,log,artSource=''){
   const pos=g.worldToScreen(g.getState().player.x,g.getState().player.y);touch('pointerdown',1,pos.x,pos.y-24);touch('pointerup',1,pos.x,pos.y-24);
   check(g.getState().selected[0]==='player','tap selects actor');
   touch('pointerdown',1,600,360);touch('pointercancel',1,600,360);check(g.getState().player.pathLength===0,'cancelled touch cannot move player');
+  // v0.16: portrait/need/status projections and unchanged command/simulation state.
+  if(artSource){
+    const art=win.GritCharacterArt,recordingDoc={createElement(){const pixels=[];return {width:0,height:0,pixels,getContext(){return {fillStyle:'',fillRect(x,y,w,h){pixels.push([x,y,w,h,this.fillStyle]);}};}};}};
+    const icons=art.createCharacterArt(recordingDoc),faces=art.FACE_DESIGNS.map(f=>icons.portrait(f.id,{hair:'dark'}));
+    check(faces.length===10&&faces.every(c=>c.width===17&&c.height===14&&c.pixels.every(([x,y,w,h,ink])=>x>=0&&y>=0&&x+w<=17&&y+h<=14&&typeof ink==='string')),'approved ten portraits fit native head pixel cells');
+    check(new Set(faces.map(c=>JSON.stringify(c.pixels))).size===10,'ten approved faces remain individually distinct in HUD');
+    check(icons.portrait('F01',{hair:'dark'})===faces[0]&&JSON.stringify(icons.portrait('F01',{hair:'auburn'}).pixels)!==JSON.stringify(faces[0].pixels),'portrait cache reuses head/hair pair and respects hair color');
+    const portraits=()=>draws.ui.filter(d=>d.name==='drawImage'&&d.args[0]?.width===17&&d.args[0]?.height===14);
+    g.setSpeed(0);render();
+    const baseline=JSON.stringify(g.colonyState()),roster=g.colonyState().pawns;
+    check(portraits().length===roster.length,'HUD draws individual portraits for all existing residents');
+    const meterLabels=['食','水','休','健'];check(meterLabels.every(k=>draws.ui.filter(d=>d.name==='fillText'&&d.args[0]===k).length===roster.length),'HUD labels four distinct resident meters');
+    nodes.game.events.pointermove({pointerType:'mouse',clientX:70,clientY:636-(32+40*roster.length)+35});render();
+    check(draws.ui.some(d=>d.name==='fillText'&&String(d.args[0]).startsWith(roster[0].name+' / '))&&draws.ui.some(d=>d.name==='fillText'&&String(d.args[0]).startsWith('健康 ')&&String(d.args[0]).includes('心情 ')),'hover reveals actual resident needs, health and mood');
+    check(JSON.stringify(g.colonyState())===baseline,'HUD draw and hover leave all colony state unchanged');
+    click(70,636-(32+40*roster.length)+35);render();check(g.getState().colonyOpen&&portraits().length===roster.length,'existing HUD click opens resident manager with same portraits');
+    click(700,568);render();check(g.getState().workTab&&portraits().length===roster.length,'work manager identifies the same residents with portraits');
+    key('escape');render();
+    const joined=g.welcomeMigrant();check(joined.accepted,'fourth resident admitted through existing game command');render();
+    check(portraits().length===4&&draws.ui.some(d=>d.name==='fillText'&&d.args[0]==='住民  4')&&portraits().every(d=>d.args[2]>=0&&d.args[2]+d.args[4]<=636),'four-person roster remains within HUD and above bottom toolbar');
+    if(typeof g.demoInjury==='function'){
+      check(g.demoInjury(roster[0].id,'leftArm',40),'existing developer injury event for HUD verification');render();
+      const health=g.healthState().find(p=>p.id===roster[0].id),now=g.colonyState().pawns[0];
+      check(draws.ui.some(d=>d.name==='fillText'&&d.args[0]===Math.round(health.score)+'%'&&d.args[1]===336)&&draws.ui.some(d=>d.name==='fillText'&&d.args[0]===now.name&&d.fill==='#e5c080'),'injury changes visible health value and warning without changing work rules');
+    }
+    nodes.game.events.pointermove({pointerType:'mouse',clientX:700,clientY:400});render();
+  }
   // Visit the actual temple vicinity; rendering paths for architecture must not throw.
   const temple=g.map.landmarks.find(l=>l.id==='temple');
   const accepted=g.goTo(temple.x,temple.y+4);
