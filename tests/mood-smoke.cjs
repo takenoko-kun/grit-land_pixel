@@ -46,6 +46,67 @@ function runMoodTests(html,log=console.log){
  for(const edit of [s=>s.pawns[0].mood.score=101,s=>s.pawns[0].mood.type='attack',s=>s.pawns[0].mood.remaining=31,s=>s.pawns[0].mood.memories=[{kind:'unknown',remaining:10}],s=>s.social.relations[0].value=101,s=>s.social.relations.push({...s.social.relations[0]}),s=>s.social.damagedWood++]){
    const b=dc.snapshot();edit(b);check(!dc.restore(b)&&JSON.stringify(dc.snapshot())===raw,'reject malformed mood/social state atomically');
  }
+
+ // Actual close-range interaction can also reduce affinity; it is symmetric
+ // and bounded, not a command or a reason to attack another resident.
+ const unhappy=make(),us=unhappy.snapshot();stock(us,'food',0);stock(us,'water',0);
+ badNeeds(us);us.pawns[0].rest=95;us.pawns[0].mood.score=30;
+ check(unhappy.restore(us),'negative social fixture');step(unhappy,12);
+ const negative=unhappy.moodState().relations.find(r=>r.a==='settler-1'&&r.b==='settler-2');
+ check(negative.value===-4&&mood(unhappy).relationships[0].value===-4&&mood(unhappy,1).relationships[0].value===-4,'unhappy nearby interaction updates one symmetric relationship');
+ const separated=core(layout,route,(x,y)=>valid(x,y)&&Math.floor(x)!==4,()=>{},{inBounds:valid});
+ // Use legal stops on opposite sides of a wall, at distance two.
+ const sep=separated.snapshot();sep.pawns.forEach((p,i)=>{const t=i===0?{x:3.5,y:3.5}:i===1?{x:5.5,y:3.5}:{x:3.5,y:5.5};p.x=t.x;p.y=t.y;p.occupiedStop={...t};p.reservedStop=null;p.waitingStop=false;p.priorities=Object.fromEntries(Object.keys(p.priorities).map(k=>[k,0]));p.cleanEnabled=false;p.food=100;p.thirst=100;p.rest=100;});
+ check(separated.restore(sep),'separate legal positions fixture');step(separated,12);
+ check(separated.moodState().relations.find(r=>r.a==='settler-1'&&r.b==='settler-2').value===0,'wall blocks social interaction even at short distance');
+ const expire=make(),ex=expire.snapshot();ex.pawns[0].mood.memories=[{kind:'illness',remaining:.1}];
+ check(expire.restore(ex),'expiring memory fixture');step(expire,.2);check(!mood(expire).memories.some(m=>m.kind==='illness'),'expired memory removed without refresh');
+
+ const withdrawing=make(),ws=withdrawing.snapshot();badNeeds(ws);ws.pawns[0].mood.low=29.99;ws.pawns[0].rest=60;ws.social.randomState=700;stock(ws,'food',0);stock(ws,'water',0);
+ check(withdrawing.restore(ws),'withdrawal fixture');step(withdrawing,1/60);
+ check(mood(withdrawing).type==='withdraw','deterministic selection reaches withdrawal type');
+ check(until(withdrawing,()=>withdrawing.pawns[0].job?.type==='rest',5),'withdrawal actively seeks rest even with noncritical rest need');
+ check(until(withdrawing,()=>mood(withdrawing).memories.some(m=>m.kind==='groundRest'),20),'withdrawal completes rest while ordinary work remains unavailable');
+ const need=withdrawing.snapshot();stock(need,'food',3);stock(need,'water',3);check(withdrawing.restore(need),'resupply during withdrawal');
+ check(until(withdrawing,()=>mood(withdrawing).memories.some(m=>m.kind==='drink'),12),'life-maintenance drinking remains allowed during episode');
+
+ function groundWood(s,n,x,y){const id='stack-'+s.inventory.nextStackId++;s.inventory.stacks.push({id,kind:'wood',amount:n,place:'ground',owner:null,x,y});s.inventory.created.wood+=n;return id;}
+ const reserved=make(),rz=reserved.snapshot();const woodId=groundWood(rz,3,4.5,3.5);rz.pawns[1].priorities.haul=1;
+ check(reserved.restore(rz)&&until(reserved,()=>reserved.pawns[1].job?.type==='haulPickup'),'other resident reserves nearby wood');
+ const rp=reserved.snapshot();badNeeds(rp);rp.pawns[0].mood.low=29.99;rp.social.randomState=1200;
+ check(reserved.restore(rp),'reserved wood damage fixture');step(reserved,1/60);
+ check(mood(reserved).type==='damage'&&reserved.moodState().damagedWood===0&&reserved.inventoryView().stacks.find(s=>s.id===woodId)?.amount===3,'damage skips another resident reserved stack entirely');
+ const carry=make(),cs=carry.snapshot();const cargoId=groundWood(cs,3,6.5,3.5);cs.pawns[0].priorities.haul=1;
+ check(carry.restore(cs)&&until(carry,()=>carry.pawns[0].job?.type==='deliver'&&carry.pawns[0].cargo?.stackId===cargoId,25),'physical cargo before interruption');
+ const ct=carry.snapshot();badNeeds(ct);ct.pawns[0].mood.low=29.99;ct.social.randomState=0;
+ check(carry.restore(ct),'active cargo low mood fixture');step(carry,1/60);
+ check(mood(carry).type==='stop'&&!carry.pawns[0].cargo&&!carry.inventoryView().destinationReservations.some(r=>r.pawnId==='settler-1')&&carry.groundStacks().some(s=>s.id===cargoId&&s.amount===3)&&carry.pawns[0].priorities.haul===1,'breakdown interrupts transport, drops exact cargo and preserves priority');
+ const bc=copy(carry);check(JSON.stringify(bc.snapshot())===JSON.stringify(carry.snapshot()),'interrupted cargo episode saves exactly');
+ const badJob=carry.snapshot();badJob.pawns[0].job=ct.pawns[0].job;check(!carry.restore(badJob),'reject ordinary job during episode');
+
+ // Two simulated days of actual deprivation, interaction and recovery.
+ // Supply wood at start through the fixture ledger; food/water resupply is
+ // deterministic test data only, never a runtime gameplay command.
+ const run=make(),initial=run.snapshot();stock(initial,'food',0);stock(initial,'water',0);stock(initial,'wood',20);
+ for(let i=0;i<3;i++){badNeeds(initial,i);initial.pawns[i].mood.memories=[{kind:'illness',remaining:60}];initial.pawns[i].mood.low=25;initial.pawns[i].priorities.haul=1;}
+ initial.social.randomState=1200;check(run.restore(initial),'two-day mood stress fixture');
+ let replay=copy(run),audits=0,reloads=0,active=0,low=0,seen=new Set(),recovered=false;
+ function resupply(g){const s=g.snapshot(); // actual rest/drinking/eating still required
+   for(const [kind,n] of [['food',200],['water',200]]){s.inventory.created[kind]+=n;s.stock[kind]+=n;s.inventory.stacks.push({id:'stack-'+s.inventory.nextStackId++,kind,amount:n,place:'stock',owner:'camp',x:null,y:null});}
+   if(!g.restore(s))throw Error('test resupply restore');
+ }
+ for(let t=0;t<144000;t++){
+   if(t===18000){resupply(run);resupply(replay);}
+   run.update(1/60);replay.update(1/60);
+   if((t+1)%120===0){
+     const state=run.state(),v=run.moodState(),inv=state.inventory;
+     if(v.relations.length!==3||v.relations.some(r=>r.value<-100||r.value>100)||v.people.some(p=>p.score<0||p.score>100||p.low<0||p.low>=30||p.remaining<0||p.remaining>30||p.cooldown<0||p.cooldown>120||p.memories.some(m=>m.remaining<=0||m.remaining>60))||inv.consumed.wood!==v.damagedWood||inv.summary.some(row=>row.total+row.consumed!==inv.created[row.kind]))throw Error('mood invariant at '+t);
+     for(const p of v.people){if(p.type){seen.add(p.type);active++;const q=state.pawns.find(q=>q.id===p.id);if(q.job&&!['eat','drink','rest','settle'].includes(q.job.type))throw Error('nonlife job during episode');}if(p.score<25)low++;}
+     if(t>18000&&v.people.every(p=>p.score>55&&!p.type))recovered=true;audits++;
+   }
+   if((t+1)%6000===0){if(JSON.stringify(run.snapshot())!==JSON.stringify(replay.snapshot()))throw Error('mood replay at '+t);const next=make();if(!next.restore(replay.snapshot()))throw Error('mood reload at '+t);replay=next;reloads++;}
+ }
+ check(audits===1200&&reloads===24&&active>0&&low>0&&recovered&&JSON.stringify(run.snapshot())===JSON.stringify(replay.snapshot()),'two-day mood replay: '+audits+' audits / '+reloads+' reloads / '+active+' active observations / '+run.moodState().people.reduce((n,p)=>n+p.episodes,0)+' episodes / '+run.moodState().damagedWood+' wood damaged');
  log(count+' mood checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');

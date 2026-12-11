@@ -1711,7 +1711,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const c=supplyOptions(p,v.type,v.kind)[0];
       if(c)return {type:v.type,site:null,anchor:cell(stackPoint(c.s)),a:c.a,extra:{stackId:c.s.id,amount:1}};
     }
-    if(urgentOnly||(forceRest?p.rest>=95:p.rest>30))return null;
+    if(urgentOnly||(forceRest?p.rest>=85:p.rest>30))return null;
     const beds=[];
     for(const bed of plots.filter(s=>s.kind==='bed'&&s.status==='built'&&!s.demolish&&!reservations.has(s.id))){
       const a=approach(p,bed,'rest');if(a)beds.push({bed,a});
@@ -2254,7 +2254,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         const mood=v.mood;
         if(!fields(mood,['score','low','type','remaining','cooldown','memories','episodes'])||!finite(mood.score,0,100)||!finite(mood.low,0,moodRules.lowSeconds)||mood.low>=moodRules.lowSeconds||!finite(mood.remaining,0,moodRules.duration)||!finite(mood.cooldown,0,moodRules.cooldown)||!integer(mood.episodes,0,1e9)||!Array.isArray(mood.memories)||mood.memories.length>Object.keys(memoryDefs).length)reject();
         if(mood.type===null){if(mood.remaining!==0||mood.cooldown>0&&mood.low!==0||mood.score>=moodRules.threshold&&mood.low!==0||mood.cooldown>0&&!mood.episodes)reject();}
-        else if(!Object.hasOwn(breakDefs,mood.type)||mood.remaining<=0||mood.low!==0||mood.cooldown+1e-7<mood.remaining+moodRules.cooldown-moodRules.duration||!mood.episodes||v.job&&!lifeJob(v.job.type))reject();
+        else if(!Object.hasOwn(breakDefs,mood.type)||mood.remaining<=0||mood.low!==0||Math.abs(mood.cooldown-mood.remaining-moodRules.cooldown+moodRules.duration)>1e-7||!mood.episodes||v.job&&!lifeJob(v.job.type))reject();
         let lastMemory=-1;for(const m of mood.memories){const i=Object.keys(memoryDefs).indexOf(m?.kind);if(!fields(m,['kind','remaining'])||i<=lastMemory||!finite(m.remaining,0,moodRules.memorySeconds)||m.remaining<=0)reject();lastMemory=i;}
         const oc=v.occupiedStop,rs=v.reservedStop,j=v.job,c=v.cargo;
         if(oc!==null){claim(oc,p.id);if(!same(oc,v))reject();}
@@ -2803,7 +2803,7 @@ function drawMoodOverlay(){
     const y=263+i*85;rect(282,y,958,80,'#1c302e');
     pixelText(p.name+'　'+Math.round(p.score)+'%',299,y+7,17,p.score<25||p.type?'#e19b7e':color(C.gold1));
     rect(299,y+29,230,7,'#0f1c1b');if(p.score>0)rect(300,y+30,Math.max(1,Math.round(228*p.score/100)),5,p.score<25?'#c27f6c':color(C.grass2));
-    pixelText(p.type?p.label+'　残り '+Math.ceil(p.remaining)+'秒':p.label+(p.low>0?'　低心情 '+Math.floor(p.low)+'/30秒':''),299,y+42,12,'#d2d9bd','left',260);
+    pixelText(p.type?p.label+'　残り '+Math.ceil(p.remaining)+'秒':p.label+(p.cooldown>0?'　再発待ち '+Math.ceil(p.cooldown)+'秒':p.low>0?'　低心情 '+Math.floor(p.low)+'/30秒':''),299,y+42,12,'#d2d9bd','left',260);
     pixelText('環境 '+p.factors.environment.toFixed(1)+' / 性格 '+p.factors.personality+' / 交流 '+p.factors.social.toFixed(1),299,y+61,11,'#b9c7ae','left',265);
     if(!p.memories.length)pixelText('記憶なし',577,y+12,12,'#b9c7ae');
     else p.memories.forEach((m,j)=>pixelText(m.label+' '+(m.effect>0?'+':'')+m.effect+' / '+Math.ceil(m.remaining)+'秒',577+(j%2)*196,y+9+Math.floor(j/2)*21,12,m.effect<0?'#e19b7e':'#c8d7b4','left',192));

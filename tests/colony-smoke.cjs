@@ -1542,6 +1542,30 @@ function runTests(html,log,artSource=''){
   const bad=JSON.parse(raw);bad.colony.pawns[0].person.skills.farm.xp=-1;store.set(saveKey,JSON.stringify(bad));
   check(!loaded.load()&&JSON.stringify(loaded.personState())===before,'game rejects bad XP without modifying profile');
   }
+
+  {
+  // Real mood UI navigation, locked controls, and paused save.
+  store.clear();const moodUI=boot(),mu=moodUI.game,canvas=moodUI.doc.getElementById('game');
+  const clickMood=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  mu.setSpeed(0);const initialMood=JSON.stringify(mu.moodState()),tick=mu.getState().simTick;
+  mu.input('c');mu.step(0);clickMood(810,292);mu.step(0);clickMood(1100,183);mu.step(0);
+  check(mu.getState().personTab&&mu.getState().moodTab,'actual person screen opens mood and relationships');
+  mu.step(120);check(JSON.stringify(mu.moodState())===initialMood&&mu.getState().simTick===tick,'paused mood UI is read-only');
+  clickMood(1100,183);mu.step(0);check(mu.getState().personTab&&!mu.getState().moodTab,'mood screen returns to skill screen');
+  check(mu.save(),'full game mood save');
+  const saved=JSON.parse(store.get(saveKey)),p=saved.colony.pawns[0];
+  p.mood={score:10,low:0,type:'stop',remaining:30,cooldown:120,memories:[{kind:'illness',remaining:60}],episodes:1};
+  store.set(saveKey,JSON.stringify(saved));check(mu.load(),'full game restores active breakdown fixture');
+  const before=JSON.stringify(mu.moodState());mu.input('c');mu.step(0);clickMood(700,565);mu.step(0);
+  const oldPriority=mu.workState().residents[0].priorities.build;clickMood(438,327);mu.step(0);
+  check(mu.workState().residents[0].priorities.build===oldPriority&&mu.workState().residents[0].breakdown==='stop','actual disabled work cell does not change prior setting');
+  check(mu.moveResidents('settler-1',p.x+1,p.y)[0].reason==='BREAKDOWN','full-game movement API refuses affected resident');
+  mu.step(0);check(mu.getState().moveNotices.some(n=>n.failures.some(f=>f.reason==='BREAKDOWN')),'rejected move produces actual notice');
+  check(mu.save(),'active episode root save');const raw=store.get(saveKey),restored=boot().game;
+  check(restored.save()&&store.get(saveKey)===raw&&JSON.stringify(restored.moodState())===before,'full game preserves active mood and timer exactly');
+  const malformed=JSON.parse(raw);malformed.colony.pawns[0].mood.remaining=0;store.set(saveKey,JSON.stringify(malformed));
+  check(!restored.load()&&JSON.stringify(restored.moodState())===before,'full game rejects inconsistent episode timer');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
