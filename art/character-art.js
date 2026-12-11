@@ -192,13 +192,16 @@ const ACTIONS=Object.freeze([
  {id:'sleep',label:'寝床で睡眠',tool:'寝具'},
  {id:'rest',label:'地面で休息',tool:'なし'},
  {id:'sow',label:'種まき',tool:'種袋・手'},
- {id:'harvest',label:'小麦収穫',tool:'鎌・麦束'}
+ {id:'harvest',label:'小麦収穫',tool:'鎌・麦束'},
+ {id:'mill',label:'製粉',tool:'石臼の取っ手'},
+ {id:'bake',label:'製パン',tool:'木のパン窯用へら'}
 ]);
 const ACTION_IDS=new Set(ACTIONS.map(a=>a.id));
 function actionFor(job,siteKind){
  if(job?.phase!=='working')return null;
  if(job.type==='gather')return ({wood:'chop',stone:'mine',food:'forage',water:'draw-water'})[siteKind]||null;
  if(job.type==='construct')return Object.hasOwn(job,'cleanWork')?'sweep':'hammer';
+ if(job.type==='produce')return siteKind==='mill'?'mill':siteKind==='oven'?'bake':null;
  return ({demolish:'demolish',clean:'sweep',eat:'eat',drink:'drink',rest:job.siteId?'sleep':'rest',sow:'sow',harvest:'harvest'})[job.type]||null;
 }
 function activityPose(actor,siteKind,now){
@@ -257,6 +260,10 @@ const cargoBack=mask('..oooooo.. .oMNNMMMo. oMMMMMMMo oMbMbMbMo oMMMMMMMo .ooooo
 const grainFront=mask('..N..N..N.. .NM.NM.NM.. .MNNMNNMN.. ..M.N.M.N.. ..MMMMMM... ..oBBBBBo.. ...MMMMM... ...mbmbm... ....mmm....');
 const grainSide=mask('...N.N.N... ..NMNMNM... ..MNMNMN... ...MMMN.... ...oBBBo... ...MMMM.... ....mmm....');
 const grainBack=mask('..N.N.N.. .NMNMNM.. .MMMMMM.. ..oBBBo.. ..MMMM... ...mmm...');
+// Tied cloth sack with a folded lip. Distinct silhouette from grain and crates.
+const flourFront=mask('...oNNo... ...oBBo... ..oNNNMo.. .oNNMMMMo. .oNNMMMMo. oNNMMmMMMo oNMMMMMMmo .oMMMMMmo. ..oooooo..');
+const flourSide=mask('..oNNo.. ..oBBo.. .oNNMMo. .oNMMMo. oNNMMmMo oNMMMMmo .oMMMmo. ..oooo..');
+const flourBack=mask('..oNNo.. ..oBBo.. .oNMMMo. oNMMMMMo oMMMMMmo .oMMMmo. ..oooo..');
 function toneOf(light){
  if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
@@ -269,7 +276,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(!DIRECTIONS.includes(face))face='front';
  pose=normalizePose(pose);
  const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
- const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water','grain'].includes(cargo)?cargo:'wood';
+ const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water','grain','flour'].includes(cargo)?cargo:'wood';
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
  const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
  if(cache.has(key))return cache.get(key);
@@ -279,6 +286,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
   if(kind==='water')Object.assign(p,{m:'#3d6a79',M:'#75a9b7',N:'#b0d7d6'});
   if(kind==='grain')Object.assign(p,{m:'#956b36',M:'#cfa254',N:'#efd28a'});
+  if(kind==='flour')Object.assign(p,{m:'#938972',M:'#d5c6a5',N:'#f0e5c6'});
  }
  const px=new Array(FW*FH).fill(null);
  function dot(x,y,k,override=null){const ink=override?.[k]??p[k];if(!ink)throw Error('unknown pixel symbol '+k);x=Math.round(x)+ANCHOR_X;y=Math.round(y)+ANCHOR_Y;if(mirror)x=2*ANCHOR_X-x;
@@ -347,6 +355,13 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  }else if(action==='harvest'){
   arms[0]={x:near-3,y:bottom-4-[0,0,1,2,3,3,2,1][phase]};
   arms[1]={x:near+[-1,1,4,6,4,1,-1,-2][phase],y:bottom-3+[-2,-1,0,1,2,1,0,-1][phase]};
+ }else if(action==='mill'){
+  // Hands circle a mill crank; no extra equipment is stored on the pawn.
+  arms[1]={x:near+[1,3,4,3,1,-1,-2,-1][phase],y:armY+6+[0,-2,-3,-2,0,2,3,2][phase]};
+  arms[0]={x:arms[1].x-4,y:arms[1].y+2};
+ }else if(action==='bake'){
+  arms[1]={x:near+[0,2,4,6,5,3,1,-1][phase],y:armY+6+[0,0,-1,-2,-2,0,1,1][phase]};
+  arms[0]={x:arms[1].x-5,y:arms[1].y+1};
  }else if(action==='eat'||action==='drink'){
   const rise=[0,3,6,8,8,6,3,1][phase];
   arms[1]={x:side?7:back?near:4+(phase===0?2:0),y:armY+5-rise};
@@ -387,6 +402,16 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
    toolLine(x,y,tx,ty,'B');
    for(const [dx,dy,k] of [[0,-1,'T'],[1,-2,'T'],[2,-2,'U'],[3,-1,'U'],[3,0,'V'],[2,1,'V'],[1,1,'T']])toolDot(tx+dx,ty+dy,k);
    if(phase>=4){const a=arms[0];for(let j=0;j<3;j++){toolLine(a.x+j-1,a.y+2,a.x+j-2,a.y-5,'W');toolDot(a.x+j-2,a.y-6,'X');}toolDot(a.x,a.y-1,'b');}
+  }else if(action==='mill'){
+   toolLine(x-2,y+1,x+3,y-1,'B');toolLine(x+3,y-1,x+3,y-4,'b');
+   toolDot(x+3,y-4,'W');toolDot(x+4,y-4,'W');
+   if(phase===2||phase===5){toolDot(x+5,y-2,'U');toolDot(x+7,y,'U');}
+  }else if(action==='bake'){
+   // Wooden peel, with a flattened dough shape during insertion/removal.
+   const tx=Math.min(18,x+5),ty=y-1;
+   toolLine(x-4,y+1,tx,ty,'b');toolLine(x-3,y,tx,ty-1,'B');
+   for(let j=-1;j<=1;j++)for(let i=0;i<4;i++)toolDot(tx+i,ty+j,j===-1?'W':'J');
+   if(phase<4){toolDot(tx+1,ty-1,'U');toolDot(tx+2,ty-1,'U');}
   }else if(action==='forage'&&phase>=3){
    toolDot(x+2,y-2,'G');toolDot(x+1,y-3,'G');toolDot(x+3,y-3,'G');toolDot(x+2,y-4,'r');
   }
@@ -401,12 +426,12 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  };
  // Far arm underneath clothing. Front and back both keep their arm tips visible.
  arm(0,!carrying);
- if(carrying&&back)stamp(kind==='grain'?grainBack:cargoBack,loadX+4,loadY);
+ if(carrying&&back)stamp(kind==='grain'?grainBack:kind==='flour'?flourBack:cargoBack,loadX+4,loadY);
  stamp(body,0,bodyY);
  if(!carrying)arm(1);
  else{
   arm(1,false);
-  if(!back){stamp(kind==='grain'?(side?grainSide:grainFront):(side?cargoSide:cargoFront),loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
+  if(!back){stamp(kind==='grain'?(side?grainSide:grainFront):kind==='flour'?(side?flourSide:flourFront):(side?cargoSide:cargoFront),loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
   else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
  }
  stamp(head,side?2:diagonal?1:0,headY,false,headPalette);
