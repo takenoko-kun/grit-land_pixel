@@ -13,7 +13,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -462,9 +462,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -508,7 +508,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1086,8 +1086,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v9'));legacy.version=8;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v8',legacyText);store.delete('grit-land-pixel-save-v9');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v8')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v10'));legacy.version=9;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v9',legacyText);store.delete('grit-land-pixel-save-v10');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v9')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1198,10 +1198,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v9';
-  check(safe.getState().saveStatus.version===9&&safe.getState().saveStatus.colonyVersion===11&&safe.save(),'new root v9 and colony v11 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v10';
+  check(safe.getState().saveStatus.version===10&&safe.getState().saveStatus.colonyVersion===12&&safe.save(),'new root v10 and colony v12 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===9&&good.colony.version===11&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===10&&good.colony.version===12&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1423,6 +1423,41 @@ function runTests(html,log,artSource=''){
   uiCleanCopy.setWorkEnabled(false);uiCleanCopy.setSpeed(6);
   for(let i=0;i<5&&uiCleanCopy.cleaningState().cleanedTiles===0;i++)uiCleanCopy.step(120);
   check(uiCleanCopy.cleaningState().cleanedTiles===1&&!uiCleanCopy.tileCleanliness(areaPair.x,areaPair.y).types.length,'manual order from actual UI completes during global work OFF');
+  {
+  // Actual game UI: farm rectangle, independent priority, pause and reload.
+  store.clear();const farmUI=boot(),fu=farmUI.game,fc=farmUI.doc.getElementById('game');
+  const clickFarm=(x,y)=>fc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  fu.setSpeed(0);fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);
+  check(fu.getState().buildMode==='farm-add','building palette opens wheat field tool');
+  let farmPair=null;const fp=fu.getState().player;
+  for(let y=Math.floor(fp.y)-7;y<=Math.floor(fp.y)+7&&!farmPair;y++)for(let x=Math.floor(fp.x)-7;x<=Math.floor(fp.x)+6&&!farmPair;x++){
+    const a=fu.worldToScreen(x+.5,y+.5),b=fu.worldToScreen(x+1.5,y+.5),visible=q=>q.x>360&&q.x<1050&&q.y>240&&q.y<480;
+    if(visible(a)&&visible(b)&&fu.canPlaceFarm(x,y).accepted&&fu.canPlaceFarm(x+1,y).accepted)farmPair={x,y,a,b};
+  }
+  check(!!farmPair,'visible valid farm pair exists');
+  clickFarm(farmPair.a.x,farmPair.a.y);fu.step(0);
+  check(fu.getState().zoneAnchor?.x===farmPair.x&&fu.farmingState().tiles.length===0,'first farm corner changes no biological state');
+  clickFarm(farmPair.b.x,farmPair.b.y);fu.step(0);
+  check(fu.farmingState().counts.empty===2&&fu.getState().zoneAnchor===null,'second farm corner creates two fields');
+  fu.input('escape');fu.input('c');fu.step(0);clickFarm(700,565);fu.step(0);
+  clickFarm(1131,327);fu.step(0);
+  check(fu.workState().residents[0].priorities.farm===1&&fu.workState().residents[1].priorities.farm===0,'actual work cell changes only selected farmer');
+  fu.input('c');fu.setSpeed(6);
+  for(let i=0;i<20&&fu.farmingState().counts.growing===0;i++)fu.step(120);
+  check(fu.farmingState().counts.growing>0,'UI-designated fields are sown by enabled resident');
+  fu.setSpeed(0);const frozenFarm=JSON.stringify(fu.farmingState());fu.step(1200);
+  check(JSON.stringify(fu.farmingState())===frozenFarm,'game pause freezes crop growth and jobs');
+  check(fu.save(),'full game saves farms and live crop state');
+  const farmRaw=store.get(saveKey),farmReload=boot().game;
+  check(farmReload.save()&&store.get(saveKey)===farmRaw,'root save restores farmland and worker priorities exactly');
+  const corrupt=JSON.parse(farmRaw);corrupt.colony.farming.tiles[0].exposure=45;store.set(saveKey,JSON.stringify(corrupt));
+  check(!farmReload.load()&&JSON.stringify(farmReload.farmingState())===frozenFarm,'full game rejects invalid farm exposure atomically');
+  fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);clickFarm(590,110);fu.step(0);
+  check(fu.getState().buildMode==='farm-remove','farm palette opens removal tool');
+  const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
+  clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
+  check(fu.farmingState().tiles.length===0,'actual map removal deletes rectangle and any farm claims');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
