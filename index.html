@@ -1040,10 +1040,15 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const {starvation:s,dehydration:d,exhaustion:e}=p.conditions;
     return cap(1-(.25*s+.35*d+.35*e+.35*(foodborne[p.id]||0))/100,.35,1)*bodyCapability(p,'work');
   }
+  function healthScore(p){
+    if(dead(p))return 0;
+    const {starvation:s,dehydration:d,exhaustion:e}=p.conditions,a=p.body.parts;
+    const injury=(partDamage(a.head)+partDamage(a.torso)+partDamage(a.leftArm)+partDamage(a.rightArm)+partDamage(a.leftLeg)+partDamage(a.rightLeg))/600;
+    return cap(100-.30*s-.35*d-.15*e-(foodborne[p.id]||0),20,100)*(1-injury);
+  }
   function healthOf(p){
-    const {starvation:s,dehydration:d,exhaustion:e}=p.conditions;
-    const body=bodyView(p),injury=body.parts.reduce((n,q)=>n+q.severity,0)/6;
-    return {score:dead(p)?0:cap(100-.30*s-.35*d-.15*e-(foodborne[p.id]||0),20,100)*(1-injury/100),body,
+    const body=bodyView(p);
+    return {score:healthScore(p),body,
       moveFactor:moveFactor(p),workFactor:workFactor(p),
       conditions:{...p.conditions},
       symptoms:[...body.parts.filter(q=>q.severity>0).map(q=>({id:q.id,label:q.label+(q.missing?'欠損':q.wound>0?'負傷':'後遺症'),severity:q.severity})),...Object.keys(conditionRules).filter(k=>p.conditions[k]>0).map(k=>({id:k,label:conditionRules[k].label,severity:p.conditions[k]})),...((foodborne[p.id]||0)>0?[{id:'foodborne',label:'食中毒',severity:foodborne[p.id]}]:[])]};
@@ -1209,7 +1214,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const q=pawns.find(v=>v.id===id);
       if(q&&!dead(q)&&!down(q)&&socialNear(p,q)){nearby++;total+=rel.value;}
     }
-    return {base:12,food:p.food*.23,water:p.thirst*.20,rest:p.rest*.18,health:healthOf(p).score*.24,
+    return {base:12,food:p.food*.23,water:p.thirst*.20,rest:p.rest*.18,health:healthScore(p)*.24,
       environment:cap(cleanliness*(p.person.trait==='tidy'?9:5),-12,4),personality:p.person.trait==='calm'?4:0,
       memories:cap(p.mood.memories.reduce((n,m)=>n+memoryDefs[m.kind].effect,0),-16,16),social:nearby?total/nearby*.05:0};
   }
