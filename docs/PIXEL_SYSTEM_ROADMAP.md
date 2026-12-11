@@ -2,11 +2,11 @@
 
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
-確認対象: [f1dd312](https://github.com/takenoko-kun/grit-land_pixel/commit/f1dd312473ec79bc95042fa46dac819a48b25905)（M4統合・保存検証強化）、全1,317項目合格（12種の試験、うちM4統合は4日/40日モード。研究中断・加入境界14項目を追加）。
-現在地: **M0〜M4の基本実装・統合モック検証済み。次はM5身体部位・負傷・健康・医療・戦闘。**  
-次の着手項目: **SYS-500 身体部位・負傷・欠損/後遺症・健康と能力・死亡時の予約処理 → SYS-501 医療・治療**
+確認対象: [3138acd](https://github.com/takenoko-kun/grit-land_pixel/commit/3138acdc77d5080c161b125bc48f64305099b1d4)（SYS-500身体・負傷・死亡基礎）、全1,358項目合格（既存1,317＋身体41）。
+現在地: **M0〜M4基本実装・統合モック検証済み。M5身体・負傷・死亡処理の基礎実装済み。**  
+次の着手項目: **SYS-501 医療・治療・救助搬送・義肢**
 
-[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md)
+[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md)
 
 ## 1. この文書の役割
 
@@ -38,7 +38,7 @@
 | M2 | 住民AI・生活・物流・建築 | 基本実装・長時間モック検証済 | 初期4資源・現行6職種・4種建築の範囲。恒常的な供給・製品バランス・実機品質は後続 |
 | M3 | 清掃・農業・生産 | 基本実装・長時間モック検証済 | 小麦栽培→製粉→乾燥パン、清潔度による食品リスク、温度による成長停止/枯死。動的温度・部屋・腐敗・実機は残件 |
 | M4 | 住民の個性・研究・発展 | 基本完了・4日統合/40日自律検証済み | 技能・心情・加入制限・技術解放・保存 |
-| M5 | 医療・戦闘・襲撃 | 未着手 | 防衛・負傷・治療の循環、襲撃時自動停止 |
+| M5 | 医療・戦闘・襲撃 | 一部実装（身体・負傷の基礎） | 防衛・負傷・治療の循環、襲撃時自動停止 |
 | M6 | 世界・交易・外交・複数拠点 | 未着手 | 人員・物資の重複なし、往復・交易・共通時計 |
 | M7 | 生活拡充・家畜・信仰 | 未着手 | 出生・育児・家畜等の採用済み仕様を長期運営に接続 |
 | M8 | 攻城戦・終盤・継続 | 未着手 | 攻城戦、勝利・敗北・スコア・再出発 |
@@ -52,8 +52,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 優先順 | ID | 次に作る内容 | 確認すること |
 | --- | --- | --- | --- |
 | 並行残件 | SYS-111 | 経路の厳密化・多数通知・性能 | 複雑障害物の厳密最短経路、身体幅、10件以上の通知閲覧、実機負荷 |
-| 1 | SYS-500 | 身体・負傷・死亡処理 | 身体部位、傷/欠損/後遺症、健康と能力、死亡時の物資・予約整理 |
-| 2 | SYS-501 | 医療・治療 | 医療担当、治療資材、搬送、簡易手術と義肢 |
+| 1 | SYS-501 | 医療・治療 | 医療担当、治療資材、搬送、簡易手術と義肢 |
+| 2 | SYS-502 | 戦闘・防衛 | 徴兵・防衛位置・近接/弓と負傷の接続 |
 
 一つの作業で上記すべてを完了させる前提にしない。依存を満たす小さな変更ごとにテスト・統合し、本書を更新する。
 
@@ -105,7 +105,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### M5 — 医療・戦闘・襲撃
 
-- [ ] **SYS-500** 主要身体部位、負傷・欠損・後遺症、移動/作業能力と健康の連動、死亡時の予約処理。
+- [x] **SYS-500（基礎完了）** 主要6部位、傷・欠損・後遺症、自然回復、部位別能力補正、行動不能・死亡、Job/物資/停止予約整理、状態表示、開発版試験入力、保存v16／集落v18。41専用項目＋既存回帰合格。戦闘等からの負傷入力・医療・遺体/埋葬は後続。[詳細](PIXEL_SYSTEM_M5_BODY_PROGRESS.md)
 - [ ] **SYS-501** 医療担当優先度1〜4/OFF、治療・搬送、採用済みの簡易手術/木製義肢、医療資源と中断。
 - [ ] **SYS-502** 徴兵・解除、防衛位置指定、近接/弓、自動攻撃、通常矢の味方保護、未徴兵時の反撃/逃走/無視。
 - [ ] **SYS-503** 難易度、経過時間による敵の強化、襲撃発生と即時自動停止、徴兵人数の常時通知。
@@ -143,7 +143,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 現在のモック自動テスト全788項目合格（2026-12-11、清掃67項目＋長時間専用1項目増）。長時間混合操作で74タイル清掃完了、実行中清掃予約934回の監査、17回の掃除設定変更と5件の有効手動指示を確認。
+- [x] **SYS-Q00** 現在のモック自動テスト全1,358項目合格（2026-12-11、身体41項目追加）。40日自然自律試験も再合格。
 - [ ] **SYS-Q01** 各変更の正常・異常・競合・取消・保存往復の回帰テストを継続追加。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** 60FPS目標の実測、シミュレーションTick時間・長時間メモリ・10〜20住民＋戦闘/動物/複数拠点の負荷測定。
@@ -155,38 +155,36 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - 木壁: 木材4・施工10秒、寝床: 木材6・施工12秒。飲水初期12、採集地点24、欲求/回復速度はPROVISIONAL。
 - 建築は探索済み有効タイルに木壁/寝床/木床/木扉を自由配置。既存2区画は試作枠。床と上部設備は別レイヤーで各1件まで。解体の全量回収・時間・レシピ・2048件上限は仮値。扉は手動開閉。矩形備蓄区域の容量24個/タイル、1区域128タイル・全512タイル・64区域上限は仮値。区域の空き容量を優先し、満杯/到達不能時は野営地に搬入（容量制限なし）。既存備蓄の自動再配分、品目/優先度設定、倉庫設備、水質/腐敗は後続。
 - 仕事は現行6列の数値設定と掃除専用ON/OFF、全体ON/OFF。列順は建築→運搬→木材→石材→食料→採水→掃除（清掃区域の順位を使用）、初期値・取消後3秒の再選択猶予は仮値。排他停止枠・連続区間移動・壁完成前の全経路検証・指示別通知は基本実装済。代替停止先各軸±8タイル、壁完成待ち再検証0.5秒は仮値。極端な密集時の停止、厳密な連続最短経路/身体幅、通知10件以上の個別閲覧は残件。
-- 生活欲求と飢餓・脱水・疲労の蓄積/回復を独立管理。健康指標20〜100、移動・通常作業倍率の下限35%は非致死の暫定モデル。係数、回復速度、優先閾値と供給バランスは仮値。身体部位、治療、死亡/行動不能、温度・水質疾患は未接続。
+- 生活欲求と飢餓・脱水・疲労の蓄積/回復を独立管理。健康指標20〜100、移動・通常作業倍率の下限35%は非致死の暫定モデル。係数、回復速度、優先閾値と供給バランスは仮値。身体部位・負傷による能力低下と死亡/行動不能はSYS-500で別途接続済み。治療、温度・水質疾患、生活欲求からの死亡は未接続。
 - 長時間検証では、実生成マップで1日目終了時までに水36個を使い切り、2日目に全住民が脱水最大・健康65となった。食料の採集・消費は継続。恒常水源・採水/浄化・供給バランスはSYS-E02等で扱う。検証用給水はテストデータのみで、製品の資源生成や回復係数を変更していない。
 - 汚れの種類係数/量・雨洗浄速度/床材の基礎清潔度・初期ホームA=2/B=3・1回の区域指定上限512タイルは仮値。清掃区域は既知の有効地面に明示指定し、建築で自動追加しない。現時点の雨洗浄は屋根未実装のため屋外扱い。嘔吐物データは対応済みだが食品反応・動物・血液のイベントは後続。
 - 清掃作業は通常作業能力倍率×(0.5＋休息度/200)で進行（仮値）。掃除初期ON、全体仕事OFFでも有効な手動清掃を維持、危機的食料/水分または実行中生活Jobで新規手動指示を拒否する仮判断。汚れを踏む直接減速/発症はなし。寝床前の清掃は建築担当の仕事として処理し、掃除OFF/区域外でも実行する。
-- 保存形式はゲームv9／集落snapshot v11。従来の建築・区域・在庫・健康・時計・汚れ/区域状態に加え、住民別掃除ON/OFF、清掃Jobの方式・開始状態・既作業量、家具前清掃量、完了タイル数を保持する。排他清掃予約をJobから導出し、不正な権限・対象・重複予約・進捗を候補検証で拒否。旧v1〜v8キーは削除せず移行しないため新規開始が必要（GL-14-04）。
+- 保存形式は現在ゲームv16／集落snapshot v18（身体・死亡状態を追加）。旧v15以下は別キーに保持し、新規開始が必要。旧ゲームv9／集落snapshot v11では従来の建築・区域・在庫・健康・時計・汚れ/区域状態に加え、住民別掃除ON/OFF、清掃Jobの方式・開始状態・既作業量、家具前清掃量、完了タイル数を保持する。排他清掃予約をJobから導出し、不正な権限・対象・重複予約・進捗を候補検証で拒否。旧v1〜v8キーは削除せず移行しないため新規開始が必要（GL-14-04）。
 - 既存の探索/描画機能は維持しつつ、追加仕様の最終的な見た目・操作の配置は担当間で調整する。
 
 ## 6. テスト記録
 
-最新確認日: 2026-12-11（JST）。対象: [ef9af0f](https://github.com/takenoko-kun/grit-land_pixel/commit/ef9af0f9cbdaff3591653904e5c290037bd20d86)。
+最新確認日: 2026-12-11（JST）。対象: [3138acd](https://github.com/takenoko-kun/grit-land_pixel/commit/3138acdc77d5080c161b125bc48f64305099b1d4)。
 
-| テスト | 最新結果 | 検証方法 |
-| --- | --- | --- |
-| `tests/colony-smoke.cjs` | 627/627 合格 | GitHub取得のHTML/キャラクターJSをJS実行環境で起動。清掃順位・位置・予約・中断・動的必要量・家具前清掃・保存/UI等67項目増 |
-| `tests/visual-smoke.cjs` | 44/44 合格 | 同上。描画・HUD・探索・ズーム・タッチ・神殿到達の回帰 |
-| `tests/developer-smoke.cjs` | 102/102 合格 | 最新v0.11描画・キャラクター・開発者ビュー・単一HTMLリリースの回帰。保存キー更新に対応 |
-| `tests/system-long-run.cjs` | 15/15 合格 | 2種類の2日間実行、対照再現・2,520回の定期監査・92回の復元。清掃予約934回の監査、35回の区域編集、17回の掃除設定変更、有効手動指示5件、74タイル清掃を確認 |
-| 合計 | **788/788 合格** | 上記4スイートの合計。定期監査回数は別集計 |
-| Windows Chrome実画面・実音声 | 今回未実施 | 既存[ブラウザ検証Actions](../.github/workflows/design-browser-review.yml)の結果・Windows実機は別途確認 |
-| 60FPS・長時間負荷 | 実機未計測 | 長時間の論理整合のみ専用モックテストで確認。ブラウザ負荷・FPSは別途測定 |
-| リリースHTMLの出力 | モック44項目合格（別枠） | 開発者用スクリプト除去・構文・既存描画操作を確認。合計へ重複加算なし |
+| テスト | 合格項目 |
+| --- | ---: |
+| colony-smoke | 713 |
+| visual-smoke | 44 |
+| developer-smoke | 196 |
+| system-long-run | 15 |
+| farming-smoke | 26 |
+| production-smoke | 66 |
+| person-smoke | 41 |
+| mood-smoke | 62 |
+| accession-smoke | 43 |
+| development-smoke | 56 |
+| m4-integration（4日） | 37 |
+| m4-integration --year（40日） | 4 |
+| m4-transitions | 14 |
+| body-smoke | 41 |
+| **合計** | **1,358/1,358** |
 
-ローカルでの再実行コマンド（Node.js、外部パッケージ不要）:
-
-```sh
-node tests/colony-smoke.cjs
-node tests/visual-smoke.cjs
-node tests/developer-smoke.cjs
-node tests/system-long-run.cjs
-```
-
-今回はテスト関数をJS実行環境で呼び出して再検証した。上記Nodeコマンドそのものを今回実行したとは扱わない。合格数は現在の検証項目の数であり、全機能完成や視覚品質の証明ではない。
+取得した本体とテスト関数をJS実行環境で実行。Canvas/DOMはモック。Node CLI、GitHub Actionsの結果、Windows Chrome実機、FPSは未確認。再実行コマンド: `node tests/body-smoke.cjs` 等、[CI定義](../.github/workflows/system-long-run.yml)参照。40日試験は有限補給を用いる既存の健常者試験であり、負傷者の40日運営を証明するものではない。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -281,3 +279,5 @@ node tests/system-long-run.cjs
 - [旧版の要件追跡](specs/grit-land/16_TRACEABILITY_AND_ROADMAP.md)
 
 本書のSYS-IDはPixel版の作業追跡IDであり、旧版のGL-FEAT等の採用決定IDを置き換えるものではない。詳細仕様や個別要件の取り込み漏れは対象章を読む際に本書へ追加する。
+
+| 2026-12-11 | SYS-500（基礎完了） | 6部位負傷・後遺症・欠損・能力・行動不能/死亡、Job/物資/停止予約解放、保存v16/集落v18。既存1,317＋身体41＝1,358合格。旧セーブ保管・新規開始。[詳細](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) | [3138acd](https://github.com/takenoko-kun/grit-land_pixel/commit/3138acdc77d5080c161b125bc48f64305099b1d4) |
