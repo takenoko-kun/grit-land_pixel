@@ -226,11 +226,18 @@ const WARDROBE_HEADS=Object.freeze([
  {id:'brim',name:'つば広の帽子',detail:'褐色・革の帽子',palette:['#44352b','#806044','#b48b59','#e2bd7d']},
  {id:'helmet',name:'開放型鉄兜',detail:'鉄色・顔を隠さない',palette:['#333d42','#64757c','#96a8ac','#d4ded6']}
 ].map(s=>Object.freeze({...s,palette:s.palette?Object.freeze(s.palette):null})));
+const WARDROBE_ARMORS=Object.freeze([
+ ['none','胴防具なし','衣服のみ',null],['quilt','布の胸当て','縫い目のある布防具',['#4e4534','#80714f','#b6a479','#dfcfa1']],['plate','鉄の胸甲','鉄の面・革の留め具',['#3b474b','#65797e','#a2b2b0','#dce2d5']]
+].map(([id,name,detail,palette])=>Object.freeze({id,name,detail,palette:palette&&Object.freeze(palette)})));
+const WARDROBE_CLOAKS=Object.freeze([
+ ['none','外套なし','元の輪郭',null],['mantle','短い肩掛け','暖色の肩掛け',['#4e392d','#74543e','#a07855','#c9a879']],['travel','旅の外套','青灰色の外套',['#303e43','#4f666d','#789197','#a9bdb6']]
+].map(([id,name,detail,palette])=>Object.freeze({id,name,detail,palette:palette&&Object.freeze(palette)})));
+function wardrobeKey(body,head,armor='none',cloak='none'){return armor==='none'&&cloak==='none'?body+'/'+head:[body,head,armor,cloak].join('/');}
 function wardrobeLayer(key){
  if(typeof key!=='string')return null;
- const parts=key.split('/');if(parts.length!==2)return null;
- const body=WARDROBE_BODIES.find(v=>v.id===parts[0]),hat=WARDROBE_HEADS.find(v=>v.id===parts[1]);
- if(!body||!hat)return null;
+ const parts=key.split('/');if(parts.length!==2&&parts.length!==4)return null;
+ const body=WARDROBE_BODIES.find(v=>v.id===parts[0]),hat=WARDROBE_HEADS.find(v=>v.id===parts[1]),armor=WARDROBE_ARMORS.find(v=>v.id===(parts[2]??'none')),cloak=WARDROBE_CLOAKS.find(v=>v.id===(parts[3]??'none'));
+ if(!body||!hat||!armor||!cloak)return null;
  const layer={};
  if(body.palette){
   const [edge,shade,base,hi]=body.palette;
@@ -257,6 +264,30 @@ function wardrobeLayer(key){
    return ink;
   };
  }
+ // Armor is above the cloth on the native torso, leaving its hem visible.
+ if(armor.palette||cloak.palette){
+  const clothColor=layer.bodyColor;
+  layer.bodyColor=(k,y,x,w,h,view)=>{
+   const u=(x+.5)/w,v=(y+.5)/h,original=clothColor?.(k,y,x,w,h,view)||null;
+   if(cloak.palette&&view.back&&v>.13&&v<(cloak.id==='travel'?.78:.48)&&u>.10&&u<.90)
+    return cloak.palette[k==='o'?0:x%4===0?1:y===1?3:2];
+   if(!armor.palette||k==='o'||u<.17||u>.83||v<.20||v>.72)return original;
+   const [edge,shade,base,hi]=armor.palette,rim=y===Math.ceil(h*.2)||y===Math.floor(h*.72)||u<.28||u>.72;
+   return rim?edge:armor.id==='quilt'?((x+y)%4===0?shade:(x-y)%4===0?hi:base):(y===2||Math.abs(u-.43)<.1?hi:u>.65?shade:base);
+  };
+ }
+ if(cloak.palette)layer.behind=({bodyY,bottom,bodyWidth,side,diagonal,phase,moving,reclining,paint})=>{
+  if(reclining)return;
+  const [edge,shade,base,hi]=cloak.palette,top=bodyY+1,end=Math.min(-6,cloak.id==='travel'?bottom+2:top+5),span=Math.max(3,Math.floor(bodyWidth/2));
+  const sway=moving?[0,1,1,2,1,0,-1,-1][phase]:0;
+  for(let y=top;y<=end;y++){
+   const f=(y-top)/Math.max(1,end-top),half=span+Math.floor(f*2)+1,offset=side?-2-Math.round(f*(1+sway)):diagonal?-1-Math.round(f*sway):Math.round(f*sway);
+   for(let x=-half;x<=half;x++){
+    if(y===top&&Math.abs(x)>span||y===end&&Math.abs(x)===half)continue;
+    paint(x+offset,y,Math.abs(x)===half||y===end?edge:x<0?shade:(x+y)%6===0?hi:base);
+   }
+  }
+ };
  if(hat.palette){
   const [o,s,m,h]=hat.palette,palette={o,s,m,h};
   layer.head=({headX,headY,side,back,diagonal,paint})=>{
@@ -479,7 +510,7 @@ function createWorkspace(game,doc,win){
   const art=createCharacterArt(doc,win.GritCharacterArt);win.__devCharacterArt=art;
   let active='game',live=false,targetId='player',face='front',previewPose='idle',animTick=0,headerHeight=52;
   const animalArt=createAnimalArt(doc);let animalId='deer',animalDirection='front-right',animalAction='move';
-  const wardrobeArt=createWardrobeArt(doc,win.GritCharacterArt);let wardrobeBody='wool',wardrobeHead='cap',wardrobeDir='front-right',wardrobeMotion='walk';
+  const wardrobeArt=createWardrobeArt(doc,win.GritCharacterArt);let wardrobeBody='wool',wardrobeHead='cap',wardrobeArmor='none',wardrobeCloak='none',wardrobeDir='front-right',wardrobeMotion='walk';
   const root=doc.createElement('div');root.id='developer-tools';
   const style=doc.createElement('style');style.textContent=css;doc.head.appendChild(style);
   root.innerHTML='<header id="dev-header"><div class="dev-brand">GRIT-LAND <small>DEV</small></div><nav id="dev-tabs" role="tablist" aria-label="開発専用タブ">'+TABS.map(([id,label])=>'<button id="dev-tab-'+id+'" class="dev-tab" type="button" data-tab="'+id+'" role="tab" aria-controls="dev-panel" aria-selected="'+(id==='game')+'" tabindex="'+(id==='game'?'0':'-1')+'">'+label+'</button>').join('')+'</nav><span class="dev-head-note">開発専用 · 製品版では非表示</span></header><section id="dev-panel" role="tabpanel" aria-label="開発情報" hidden></section>';
@@ -537,17 +568,17 @@ function createWorkspace(game,doc,win){
   function wardrobeHTML(){
     const opts=(arr,val)=>arr.map(([id,n])=>'<option value="'+id+'" '+(id===val?'selected':'')+'>'+esc(n)+'</option>').join('');
     const cell=(attr,v,label)=>'<canvas width="48" height="56" '+attr+'="'+esc(v)+'" aria-label="'+esc(label)+'"></canvas>';
-    const card=(slot,s)=>'<article class="dev-card dev-wardrobe-card"><h3>'+esc(s.name)+'</h3>'+cell('data-wardrobe-card',slot==='body'?s.id+'/none':'none/'+s.id,s.name)+'<p>'+esc(s.detail)+'</p></article>';
-    return '<section class="dev-section" id="wardrobe-studies"><h2>衣服・帽子・防具の試着（ゲーム未連動）</h2><p class="dev-muted">上の人物選択と同じ住民を使います。衣服・帽子は別レイヤー。顔・髪色・身長・体型・棒状の手足・歩行を維持します。装備品の所持・防御・保温・作業速度・セーブは変更しません。</p>'+
-    '<div class="dev-controls"><label>衣服 <select data-wardrobe-body>'+opts(WARDROBE_BODIES.map(s=>[s.id,s.name]),wardrobeBody)+'</select></label><label>帽子・兜 <select data-wardrobe-head>'+opts(WARDROBE_HEADS.map(s=>[s.id,s.name]),wardrobeHead)+'</select></label><label>向き <select data-wardrobe-dir>'+opts(ANIMAL_DIRECTIONS,wardrobeDir)+'</select></label><label>動作 <select data-wardrobe-motion>'+opts(WARDROBE_MOTIONS,wardrobeMotion)+'</select></label><button data-action="wardrobe-reset">元の服・帽子なし</button></div>'+
+    const card=(slot,s)=>'<article class="dev-card dev-wardrobe-card"><h3>'+esc(s.name)+'</h3>'+cell('data-wardrobe-card',slot==='body'?s.id+'/none':slot==='head'?'none/'+s.id:slot==='armor'?wardrobeKey('linen','none',s.id):wardrobeKey('none','none','none',s.id),s.name)+'<p>'+esc(s.detail)+'</p></article>';
+    return '<section class="dev-section" id="wardrobe-studies"><h2>衣服・帽子・防具の試着（ゲーム未連動）</h2><p class="dev-muted">上の人物選択と同じ住民を使います。衣服・胴防具・帽子・外套を独立して重ねます。顔・髪色・身長・体型・棒状の手足・歩行を維持します。装備品の所持・防御・保温・作業速度・セーブは変更しません。</p>'+
+    '<div class="dev-controls"><label>衣服 <select data-wardrobe-body>'+opts(WARDROBE_BODIES.map(s=>[s.id,s.name]),wardrobeBody)+'</select></label><label>帽子・兜 <select data-wardrobe-head>'+opts(WARDROBE_HEADS.map(s=>[s.id,s.name]),wardrobeHead)+'</select></label><label>胴防具 <select data-wardrobe-armor>'+opts(WARDROBE_ARMORS.map(s=>[s.id,s.name]),wardrobeArmor)+'</select></label><label>外套 <select data-wardrobe-cloak>'+opts(WARDROBE_CLOAKS.map(s=>[s.id,s.name]),wardrobeCloak)+'</select></label><label>向き <select data-wardrobe-dir>'+opts(ANIMAL_DIRECTIONS,wardrobeDir)+'</select></label><label>動作 <select data-wardrobe-motion>'+opts(WARDROBE_MOTIONS,wardrobeMotion)+'</select></label><button data-action="wardrobe-reset">すべて外す</button></div>'+
     '<p class="dev-muted" data-wardrobe-label></p><div class="dev-wardrobe-compare"><figure>'+cell('data-wardrobe-main','base','元の服')+'<figcaption>元の服</figcaption></figure><figure>'+cell('data-wardrobe-main','styled','試着した服')+'<figcaption>試着（比較専用）</figcaption></figure></div>'+
     '<h3>8方向・8位相</h3><div class="dev-motion-grid">'+ANIMAL_DIRECTIONS.map(([d,n])=>'<figure>'+cell('data-wardrobe-direction',d,n)+'<figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid">'+Array.from({length:8},(_,i)=>'<figure>'+cell('data-wardrobe-phase',String(i),'コマ '+(i+1))+'<figcaption>コマ '+(i+1)+'</figcaption></figure>').join('')+'</div>'+
-    '<h3>衣服4案・帽子/兜3案（2倍表示）</h3><div class="dev-wardrobe-grid">'+WARDROBE_BODIES.filter(s=>s.id!=='none').map(s=>card('body',s)).join('')+WARDROBE_HEADS.filter(s=>s.id!=='none').map(s=>card('head',s)).join('')+'</div></section>';
+    '<h3>衣服4案・帽子/兜3案・胴防具2案・外套2案（2倍表示）</h3><div class="dev-wardrobe-grid">'+WARDROBE_BODIES.filter(s=>s.id!=='none').map(s=>card('body',s)).join('')+WARDROBE_HEADS.filter(s=>s.id!=='none').map(s=>card('head',s)).join('')+WARDROBE_ARMORS.filter(s=>s.id!=='none').map(s=>card('armor',s)).join('')+WARDROBE_CLOAKS.filter(s=>s.id!=='none').map(s=>card('cloak',s)).join('')+'</div></section>';
   }
   function drawWardrobe(){
     if(active!=='characters')return;
     const d=game.developerInfo(),person=d.actors.find(a=>a.id===targetId)||d.actors[0],p=person?.profile;if(!p)return;
-    const id=d.appearance[person.id]||p.faceId,style=wardrobeBody+'/'+wardrobeHead,phase=animTick%8;
+    const id=d.appearance[person.id]||p.faceId,style=wardrobeKey(wardrobeBody,wardrobeHead,wardrobeArmor,wardrobeCloak),phase=animTick%8;
     function draw(c,dir,motion,ph,layer){
       const pose=wardrobePose(motion,ph),key=[id,p.bodyId,p.height,p.build,p.hair,dir,pose,layer].join('|');
       if(c.dataset.wardrobeDrawn===key)return;
@@ -558,7 +589,7 @@ function createWorkspace(game,doc,win){
     for(const c of panel.querySelectorAll('canvas[data-wardrobe-direction]'))draw(c,c.dataset.wardrobeDirection,wardrobeMotion,phase,style);
     for(const c of panel.querySelectorAll('canvas[data-wardrobe-phase]'))draw(c,wardrobeDir,wardrobeMotion,Number(c.dataset.wardrobePhase),style);
     for(const c of panel.querySelectorAll('canvas[data-wardrobe-card]'))draw(c,'front-right','idle',0,c.dataset.wardrobeCard);
-    const label=panel.querySelector('[data-wardrobe-label]');if(label)label.textContent=person.name+' / '+WARDROBE_BODIES.find(s=>s.id===wardrobeBody).name+' / '+WARDROBE_HEADS.find(s=>s.id===wardrobeHead).name;
+    const label=panel.querySelector('[data-wardrobe-label]');if(label)label.textContent=person.name+' / '+WARDROBE_BODIES.find(s=>s.id===wardrobeBody).name+' / '+WARDROBE_HEADS.find(s=>s.id===wardrobeHead).name+' / '+WARDROBE_ARMORS.find(s=>s.id===wardrobeArmor).name+' / '+WARDROBE_CLOAKS.find(s=>s.id===wardrobeCloak).name;
   }
   function characterHTML(){
     const people=game.developerInfo().actors;
@@ -697,7 +728,7 @@ function createWorkspace(game,doc,win){
     if(b.dataset.action==='reset-all'||b.dataset.action==='reset-look')drawCharacters();
     if(b.dataset.action==='preview-life'&&art.actions.some(a=>a.id===b.dataset.id)){previewPose=b.dataset.id;const select=panel.querySelector('[data-preview-pose]');if(select)select.value=previewPose;drawCharacters();}
     if(b.dataset.action==='animal-select'){selectAnimal(b.dataset.id);panel.querySelector('#animal-studies')?.scrollIntoView?.({block:'start'});}
-    if(b.dataset.action==='wardrobe-reset'){wardrobeBody='none';wardrobeHead='none';const body=panel.querySelector('[data-wardrobe-body]'),head=panel.querySelector('[data-wardrobe-head]');if(body)body.value=wardrobeBody;if(head)head.value=wardrobeHead;drawWardrobe();}
+    if(b.dataset.action==='wardrobe-reset'){wardrobeBody=wardrobeHead=wardrobeArmor=wardrobeCloak='none';for(const slot of ['body','head','armor','cloak']){const el=panel.querySelector('[data-wardrobe-'+slot+']');if(el)el.value='none';}drawWardrobe();}
     if(b.dataset.action==='refresh-buildings')drawBuildings();
     refresh();
   });
@@ -709,6 +740,8 @@ function createWorkspace(game,doc,win){
     else if(el.hasAttribute('data-preview-pose')){previewPose=el.value;drawCharacters();}
     else if(el.hasAttribute('data-wardrobe-body')&&WARDROBE_BODIES.some(s=>s.id===el.value)){wardrobeBody=el.value;drawWardrobe();}
     else if(el.hasAttribute('data-wardrobe-head')&&WARDROBE_HEADS.some(s=>s.id===el.value)){wardrobeHead=el.value;drawWardrobe();}
+    else if(el.hasAttribute('data-wardrobe-armor')&&WARDROBE_ARMORS.some(s=>s.id===el.value)){wardrobeArmor=el.value;drawWardrobe();}
+    else if(el.hasAttribute('data-wardrobe-cloak')&&WARDROBE_CLOAKS.some(s=>s.id===el.value)){wardrobeCloak=el.value;drawWardrobe();}
     else if(el.hasAttribute('data-wardrobe-dir')&&ANIMAL_DIRECTIONS.some(s=>s[0]===el.value)){wardrobeDir=el.value;drawWardrobe();}
     else if(el.hasAttribute('data-wardrobe-motion')&&WARDROBE_MOTIONS.some(s=>s[0]===el.value)){wardrobeMotion=el.value;drawWardrobe();}
     else if(el.hasAttribute('data-animal-choice'))selectAnimal(el.value);
@@ -727,7 +760,7 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy,ANIMAL_STUDIES,ANIMAL_DIRECTIONS,ANIMAL_ACTIONS,ANIMAL_W,ANIMAL_H,ANIMAL_X,ANIMAL_Y,animalPixels,renderAnimalStudy,createAnimalArt,WARDROBE_BODIES,WARDROBE_HEADS,WARDROBE_MOTIONS,wardrobeLayer,wardrobePose,createWardrobeArt};
+const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy,ANIMAL_STUDIES,ANIMAL_DIRECTIONS,ANIMAL_ACTIONS,ANIMAL_W,ANIMAL_H,ANIMAL_X,ANIMAL_Y,animalPixels,renderAnimalStudy,createAnimalArt,WARDROBE_BODIES,WARDROBE_HEADS,WARDROBE_ARMORS,WARDROBE_CLOAKS,WARDROBE_MOTIONS,wardrobeKey,wardrobeLayer,wardrobePose,createWardrobeArt};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);

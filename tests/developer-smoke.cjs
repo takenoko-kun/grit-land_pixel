@@ -136,7 +136,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   // v0.17.2: independently resolved body/head display layers only.
   {
     const before=JSON.stringify(g.colonyState()),tick=g.getState().simTick,styles=dev.createWardrobeArt(a.doc,runtime);
-    check(dev.WARDROBE_BODIES.length===5&&dev.WARDROBE_HEADS.length===4&&panel.querySelectorAll('canvas[data-wardrobe-card]').length===7,'four clothing and three headpiece candidates plus original options');
+    check(dev.WARDROBE_BODIES.length===5&&dev.WARDROBE_HEADS.length===4&&panel.querySelectorAll('canvas[data-wardrobe-card]').length===11,'eleven clothing, headpiece, chest and cloak candidates');
     check(panel.querySelectorAll('canvas[data-wardrobe-main]').length===2&&panel.querySelectorAll('canvas[data-wardrobe-direction]').length===8&&panel.querySelectorAll('canvas[data-wardrobe-phase]').length===8,'wardrobe before/after, eight views and eight phases');
     const pairs=dev.WARDROBE_BODIES.flatMap(b=>dev.WARDROBE_HEADS.map(h=>b.id+'/'+h.id));
     const poses=['idle','walk-0','walk-3','carry-4','chop-2','sleep-3','rest-6'];
@@ -180,6 +180,30 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     check(live.dataset.wardrobeDrawn.endsWith('|mail/helmet'),'invalid selection ignored');
     click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='wardrobe-reset'));
     check(bodySelect.value==='none'&&headSelect.value==='none'&&live.dataset.wardrobeDrawn.endsWith('|none/none'),'wardrobe reset returns original appearance');
+    const armorSelect=panel.querySelector('[data-wardrobe-armor]'),cloakSelect=panel.querySelector('[data-wardrobe-cloak]');
+    bodySelect.value='linen';root.events.change({target:bodySelect});armorSelect.value='plate';root.events.change({target:armorSelect});cloakSelect.value='travel';root.events.change({target:cloakSelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|linen/none/plate/travel'),'independent armor and cloak controls compose on clothing');
+    let layered=0,motionFrames=0;
+    for(const prof of profiles)for(const dir of runtime.DIRECTIONS){
+      const baseline=pixelMap(styles.frame(prof.faceId,dir,'idle','#f4efd7','wood',prof.bodyId,prof,'none/none'));
+      for(const b of dev.WARDROBE_BODIES)for(const h of dev.WARDROBE_HEADS)for(const a of dev.WARDROBE_ARMORS)for(const c of dev.WARDROBE_CLOAKS){
+        const key=dev.wardrobeKey(b.id,h.id,a.id,c.id),spr=styles.frame(prof.faceId,dir,'idle','#f4efd7','wood',prof.bodyId,prof,key),pix=pixelMap(spr);
+        if(spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56))||JSON.stringify(pix.slice(49*48))!==JSON.stringify(baseline.slice(49*48)))throw Error('layered bounds/feet '+prof.id+'/'+dir+'/'+key);
+        layered++;
+      }
+      for(const motion of ['walk','carry','chop','sleep','rest'])for(let i=0;i<8;i++){
+        const pose=motion+'-'+i,base=pixelMap(styles.frame(prof.faceId,dir,pose,'#f4efd7','wood',prof.bodyId,prof,'none/none')),spr=styles.frame(prof.faceId,dir,pose,'#f4efd7','wood',prof.bodyId,prof,'linen/helmet/plate/travel'),pix=pixelMap(spr);
+        if(spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56))||!runtime.isReclining(pose)&&JSON.stringify(base.slice(53*48))!==JSON.stringify(pix.slice(53*48)))throw Error('layered action bounds/foot contact '+prof.id+'/'+dir+'/'+pose);
+        motionFrames++;
+      }
+    }
+    check(layered===5760,'180 four-layer selections across four profiles and eight directions retain native bounds and feet');
+    check(motionFrames===1280,'1280 stacked action frames retain bounds and foot contact');
+    const tunic=pixelMap(frame('linen/none')),plate=pixelMap(frame('linen/none/plate/none')),cloak=pixelMap(frame('linen/none/none/travel')),stacked=pixelMap(frame('linen/helmet/plate/travel'));
+    check(new Set([tunic,plate,cloak,stacked].map(v=>v.join('|'))).size===4,'armor and cloak independently change the same outfit');
+    check(frame('linen/cap/unknown/travel')===null&&frame('linen/cap/plate/unknown')===null,'unknown armor or cloak rejected');
+    click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='wardrobe-reset'));
+    check(armorSelect.value==='none'&&cloakSelect.value==='none'&&live.dataset.wardrobeDrawn.endsWith('|none/none'),'reset removes all four layers');
     check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'wardrobe previews do not alter colony state or time');
   }
 
@@ -447,7 +471,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
-  check(!built.includes('const WARDROBE_BODIES=')&&!built.includes('function wardrobeLayer(')&&!built.includes('data-wardrobe-body'),'provisional wardrobe assets and controls excluded from standalone release');
+  check(!built.includes('const WARDROBE_BODIES=')&&!built.includes('const WARDROBE_ARMORS=')&&!built.includes('const WARDROBE_CLOAKS=')&&!built.includes('function wardrobeLayer(')&&!built.includes('data-wardrobe-body'),'provisional wardrobe assets and controls excluded from standalone release');
   check(!built.includes('const ANIMAL_STUDIES=')&&!built.includes('function animalPixels(')&&!built.includes('data-animal-study'),'unimplemented animal studies are absent from standalone product');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');

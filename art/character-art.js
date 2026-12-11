@@ -316,6 +316,8 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const bend=['forage','draw-water','sow','harvest'].includes(action)?2:action==='sweep'?1:0;
  const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
  const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
+ // Optional rear art layer, before the original limbs and torso.
+ if(layer?.behind)layer.behind({bodyY,bottom,bodyWidth:Math.max(...body.map(r=>r.length)),side,back,diagonal,phase,moving,reclining:isReclining(pose),paint:(x,y,color)=>dot(x,y,'o',{o:color})});
  const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
  const spread=build?Math.max(2,Math.round(width/4)):3;
  const stride=moving?Math.round(step*(side?5:diagonal?4:1)):0;
@@ -450,7 +452,14 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const headX=side?2:diagonal?1:0;
  stamp(head,headX,headY,false,headPalette);
  // Head decoration shares the original pose, mirror, lighting and reclining transform.
- if(layer?.head)layer.head({headX,headY,side,back,diagonal,view,paint:(x,y,color)=>dot(x,y,'o',{o:color})});
+ if(layer?.head){
+  // Protect the actual face mask, even where individual hairlines differ.
+  const protectedFace=new Set(),w=Math.max(...head.map(r=>r.length));
+  for(let i=0;i<head.length;i++){const row=head[i],left=headX-Math.floor(w/2)+Math.floor((w-row.length)/2);
+   for(let j=0;j<row.length;j++)if('sStre'.includes(row[j]))protectedFace.add((left+j)+','+(headY+i));
+  }
+  layer.head({headX,headY,side,back,diagonal,view,paint:(x,y,color)=>{if(!protectedFace.has(Math.round(x)+','+Math.round(y)))dot(x,y,'o',{o:color});}});
+ }
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(!faceDesign&&id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
