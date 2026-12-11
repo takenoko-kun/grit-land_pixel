@@ -353,6 +353,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
+  check(prod.game.renderDiagnostics()===null&&!prod.game.setRenderOptimization(false),'release always uses optimized renderer and hides A/B controls');
   prod.nodes.start.events.click();prod.advance(100);
   check(prod.game.getState().simTick>0&&prod.nodes.stage.style.top==='50%','release game remains playable without dev tools');
   check(prod.worldDraws.some(c=>c.width===48&&c.height===56),'standalone release renders adopted stick limbs');
