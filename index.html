@@ -896,7 +896,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(add&&farmland.size+cells.filter(t=>!farmAt(t.x,t.y)).length>FARM_TOTAL_LIMIT)return {accepted:false,reason:'LIMIT'};
     let changed=0;
     for(const t of cells){
-      const k=farmKey(t.x,t.y),old=fields.get(k);
+      const k=farmKey(t.x,t.y),old=farmland.get(k);
       if(add&&!old){farmland.set(k,{id:farmId(t.x,t.y),...t,stage:'empty',growth:0,exposure:0});changed++;}
       else if(!add&&old){
         for(const p of ordered())if(p.job?.siteId===old.id){release(p);p.retry=0;}
