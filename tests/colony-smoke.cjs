@@ -1505,9 +1505,10 @@ function runTests(html,log,artSource=''){
   check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
   pu.input('c');pu.setSpeed(6);
   // Inspect the live visual state while the already validated production fixture runs.
-  const seenMotions=new Set();let pausedMill=false,flourCargo=false;
+  const seenMotions=new Set();let pausedMill=false,flourCargo=false,litOven=false;
   const initialViews=pu.developerInfo().productionArt;
   check(Object.values(initialViews).length===2&&Object.values(initialViews).every(v=>v.mode==='materials'&&!v.active),'queued stations display material waiting, not active equipment');
+  check(!pu.developerInfo().lighting.sources.some(s=>s.kind==='oven'),'idle and material-waiting ovens emit no local light');
   for(let i=0;i<420&&pu.productionState().completed.bake===0;i++){
     pu.step(10);const info=pu.developerInfo(),state=pu.colonyState(),views=info.productionArt;
     for(const p of state.pawns){
@@ -1519,6 +1520,7 @@ function runTests(html,log,artSource=''){
       if(p.job.phase==='working'){
         if(!pose.startsWith(b.recipe+'-')||views[b.plotId]?.mode!=='active')throw Error('active production mismatch '+b.recipe);
         seenMotions.add(b.recipe);
+        if(b.recipe==='bake'){if(!info.lighting.sources.some(s=>s.kind==='oven'))throw Error('working oven missing light');litOven=true;}
         if(b.recipe==='mill'&&!pausedMill&&b.progress>.6){
           const ratio=views[b.plotId].progress;
           pu.setWorkEnabled(false);pu.step(1);
@@ -1530,6 +1532,7 @@ function runTests(html,log,artSource=''){
     }
   }
   check(seenMotions.has('mill')&&seenMotions.has('bake')&&flourCargo&&pausedMill,'actual mill, bake, flour transport and pause visuals observed');
+  check(litOven&&!pu.developerInfo().lighting.sources.some(s=>s.kind==='oven'),'real oven emits local light only during processing');
   const beforeProductionDraw=JSON.stringify(pu.colonyState()),productionTick=pu.getState().simTick;
   pu.step(0);check(JSON.stringify(pu.colonyState())===beforeProductionDraw&&pu.getState().simTick===productionTick,'production drawing does not advance or mutate state');
   check(pu.productionState().completed.mill===1&&pu.productionState().completed.bake===1,'UI-created batches complete grain to flour to bread in generated world');
