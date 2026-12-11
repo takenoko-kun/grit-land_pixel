@@ -189,6 +189,36 @@ def review(browser, url, out):
         check(page.locator("[data-preview-pose]").input_value() == "sweep", "life animation selection")
         page.locator("[data-life-action=sweep]").scroll_into_view_if_needed()
         screenshot(page, "17-life-animations")
+
+        # v0.17.2: compare wardrobe rendering without mutating gameplay.
+        wardrobe_state = page.evaluate("JSON.stringify(window.__game.colonyState())")
+        wardrobe_tick = page.evaluate("window.__game.getState().simTick")
+        wardrobe = page.locator("#wardrobe-studies")
+        check(wardrobe.locator("canvas[data-wardrobe-card]").count() == 7 and
+              wardrobe.locator("canvas[data-wardrobe-direction]").count() == 8 and
+              wardrobe.locator("canvas[data-wardrobe-phase]").count() == 8,
+              "seven wardrobe studies and direction/phase previews")
+        wardrobe.locator("[data-wardrobe-body]").select_option("mail")
+        wardrobe.locator("[data-wardrobe-head]").select_option("helmet")
+        wardrobe.locator("[data-wardrobe-dir]").select_option("front-right")
+        wardrobe.locator("[data-wardrobe-motion]").select_option("walk")
+        check(wardrobe.locator("canvas[data-wardrobe-phase]").evaluate_all(
+              "(els)=>new Set(els.map(c=>c.toDataURL())).size===8"),
+              "styled walk retains eight actual pixel phases")
+        check(wardrobe.locator("canvas[data-wardrobe-main]").evaluate_all(
+              "(els)=>els.length===2&&els[0].toDataURL()!==els[1].toDataURL()"),
+              "original and layered sprites visibly differ")
+        wardrobe.locator("[data-wardrobe-motion]").select_option("idle")
+        wardrobe.locator("[data-wardrobe-main=styled]").scroll_into_view_if_needed()
+        screenshot(page, "28-wardrobe-comparison")
+        wardrobe.locator("[data-action=wardrobe-reset]").click()
+        check(wardrobe.locator("canvas[data-wardrobe-main]").evaluate_all(
+              "(els)=>els[0].toDataURL()===els[1].toDataURL()"),
+              "wardrobe reset exactly restores original pixels")
+        check(page.evaluate("JSON.stringify(window.__game.colonyState())") == wardrobe_state and
+              page.evaluate("window.__game.getState().simTick") == wardrobe_tick,
+              "wardrobe controls do not alter colony state or time")
+
         # v0.17.1: provisional animal studies; compare the actual preview canvases.
         animal_state = page.evaluate("JSON.stringify(window.__game.colonyState())")
         animal_tick = page.evaluate("window.__game.getState().simTick")

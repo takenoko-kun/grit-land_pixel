@@ -132,6 +132,57 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
   check(panel.querySelectorAll('canvas[data-life-action]').length===15,'fifteen life and work preview cards');
   check(runtime.ACTIONS.length===15&&new Set(runtime.ACTIONS.map(a=>a.id)).size===15,'fifteen named life poses');
+
+  // v0.17.2: independently resolved body/head display layers only.
+  {
+    const before=JSON.stringify(g.colonyState()),tick=g.getState().simTick,styles=dev.createWardrobeArt(a.doc,runtime);
+    check(dev.WARDROBE_BODIES.length===5&&dev.WARDROBE_HEADS.length===4&&panel.querySelectorAll('canvas[data-wardrobe-card]').length===7,'four clothing and three headpiece candidates plus original options');
+    check(panel.querySelectorAll('canvas[data-wardrobe-main]').length===2&&panel.querySelectorAll('canvas[data-wardrobe-direction]').length===8&&panel.querySelectorAll('canvas[data-wardrobe-phase]').length===8,'wardrobe before/after, eight views and eight phases');
+    const pairs=dev.WARDROBE_BODIES.flatMap(b=>dev.WARDROBE_HEADS.map(h=>b.id+'/'+h.id));
+    const poses=['idle','walk-0','walk-3','carry-4','chop-2','sleep-3','rest-6'];
+    let frames=0,variants=new Set();
+    for(const p of profiles)for(const dir of runtime.DIRECTIONS)for(const pose of poses){
+      const base=art.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p),basePixels=pixelMap(base);
+      const none=styles.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p,'none/none');
+      if(JSON.stringify(pixelMap(none))!==JSON.stringify(basePixels))throw Error('none layer alters base pixels');
+      for(const key of pairs){
+        const spr=styles.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p,key),pix=pixelMap(spr);
+        if(spr.width!==48||spr.height!==56||!pix.some(Boolean)||spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56)))throw Error('invalid styled frame '+[p.id,dir,pose,key].join('/'));
+        if(!runtime.isReclining(pose)&&(!pix.slice(53*48,54*48).some(Boolean)||pix.slice(54*48).some(Boolean)||JSON.stringify(pix.slice(49*48))!==JSON.stringify(basePixels.slice(49*48))))throw Error('styled frame alters foot anchor '+[p.id,dir,pose,key].join('/'));
+        if(p.id==='player'&&dir==='front-right'&&pose==='idle')variants.add(pix.join('|'));
+        frames++;
+      }
+    }
+    check(frames===4480&&variants.size===20,'4480 combinations render in bounds, all 20 layer combinations distinct; original foot anchors preserved');
+    const p=profiles[0],frame=(key,dir='front',pose='idle',light='#f4efd7')=>styles.frame(p.faceId,dir,pose,light,'wood',p.bodyId,p,key);
+    const base=pixelMap(frame('none/none')),body=pixelMap(frame('mail/none')),hat=pixelMap(frame('none/helmet')),both=pixelMap(frame('mail/helmet'));
+    check(body.some((v,i)=>v!==base[i])&&hat.some((v,i)=>v!==base[i]),'body and head layers each independently alter pixels');
+    check(base.every((v,i)=>both[i]===(hat[i]!==v?hat[i]:body[i])),'head and body layers compose without unintended overlap');
+    const facePixels=pixelMap(art.portrait(p.faceId,p));
+    check(JSON.stringify(pixelMap(styles.portrait(p.faceId,p)))===JSON.stringify(facePixels),'wardrobe keeps approved portrait pixels unchanged');
+    check(frame('wool/cap')===frame('wool/cap')&&frame('wool/cap')!==frame('mail/cap')&&frame('wool/cap','front','idle','#8490aa')!==frame('wool/cap'),'wardrobe cache distinguishes layers and lighting');
+    check(frame('unknown/cap')===null&&frame('wool/unknown')===null&&frame('none/none/none')===null&&art.frame(p.faceId,'front','idle','#f4efd7',null,p.bodyId,p,'mail/helmet')===null,'unknown styles and style requests to normal renderer rejected');
+    let phases=0;
+    for(const prof of profiles)for(const dir of runtime.DIRECTIONS)for(const motion of ['walk','carry','hammer','eat','sleep','rest']){
+      const sig=new Set();
+      for(let i=0;i<8;i++){const spr=styles.frame(prof.faceId,dir,motion+'-'+i,'#f4efd7','wood',prof.bodyId,prof,'mail/helmet');sig.add(pixelMap(spr).join('|'));phases++;}
+      if((motion==='walk'||motion==='carry')&&sig.size!==8)throw Error('styled motion lost distinct phases '+prof.id+'/'+dir+'/'+motion);
+    }
+    check(phases===1536,'1536 full motion phase combinations preserve eight distinct walk and carry frames');
+    const live=panel.querySelector('canvas[data-wardrobe-main="styled"]'),fixed=panel.querySelectorAll('canvas[data-wardrobe-phase]')[4];
+    const bodySelect=panel.querySelector('[data-wardrobe-body]'),headSelect=panel.querySelector('[data-wardrobe-head]'),dirSelect=panel.querySelector('[data-wardrobe-dir]'),motionSelect=panel.querySelector('[data-wardrobe-motion]');
+    bodySelect.value='mail';root.events.change({target:bodySelect});headSelect.value='helmet';root.events.change({target:headSelect});
+    dirSelect.value='back-left';root.events.change({target:dirSelect});motionSelect.value='carry';root.events.change({target:motionSelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|mail/helmet')&&fixed.dataset.wardrobeDrawn.includes('|back-left|carry-4|'),'wardrobe selectors update native composed preview and fixed phases');
+    const staticOps=fixed.ops.length,movingOps=live.ops.length;a.intervals[1]();
+    check(staticOps===fixed.ops.length&&live.ops.length>movingOps,'fixed wardrobe phase is reused while live preview animates');
+    bodySelect.value='invalid';root.events.change({target:bodySelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|mail/helmet'),'invalid selection ignored');
+    click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='wardrobe-reset'));
+    check(bodySelect.value==='none'&&headSelect.value==='none'&&live.dataset.wardrobeDrawn.endsWith('|none/none'),'wardrobe reset returns original appearance');
+    check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'wardrobe previews do not alter colony state or time');
+  }
+
   // v0.17.1: strictly developer-only animal studies, native pixel geometry.
   const animals=dev.ANIMAL_STUDIES,animalArt=dev.createAnimalArt(a.doc),animalState=JSON.stringify(g.colonyState()),animalTick=g.getState().simTick;
   check(animals.length===10&&new Set(animals.map(s=>s.id)).size===10,'ten distinct real animal design candidates');
@@ -396,6 +447,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
+  check(!built.includes('const WARDROBE_BODIES=')&&!built.includes('function wardrobeLayer(')&&!built.includes('data-wardrobe-body'),'provisional wardrobe assets and controls excluded from standalone release');
   check(!built.includes('const ANIMAL_STUDIES=')&&!built.includes('function animalPixels(')&&!built.includes('data-animal-study'),'unimplemented animal studies are absent from standalone product');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');

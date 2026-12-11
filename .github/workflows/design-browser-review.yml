@@ -12,6 +12,8 @@ on:
       - 'scripts/export-world-preview.cjs'
       - 'scripts/export-animal-preview.cjs'
       - 'docs/images/animal-studies.svg'
+      - 'scripts/export-wardrobe-preview.cjs'
+      - 'docs/images/wardrobe-studies.svg'
       - 'tests/*-smoke.cjs'
       - 'tests/browser-review.py'
       - '.github/workflows/design-browser-review.yml'
@@ -26,6 +28,8 @@ on:
       - 'scripts/export-world-preview.cjs'
       - 'scripts/export-animal-preview.cjs'
       - 'docs/images/animal-studies.svg'
+      - 'scripts/export-wardrobe-preview.cjs'
+      - 'docs/images/wardrobe-studies.svg'
       - 'tests/*-smoke.cjs'
       - 'tests/browser-review.py'
       - '.github/workflows/design-browser-review.yml'
@@ -49,6 +53,7 @@ jobs:
           node tests/developer-smoke.cjs
           node scripts/export-world-preview.cjs --check
           node scripts/export-animal-preview.cjs --check
+          node scripts/export-wardrobe-preview.cjs --check
           node scripts/build-release.cjs
       - uses: actions/setup-python@v5
         with:

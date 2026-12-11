@@ -269,7 +269,7 @@ function toneOf(light){
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
 }
 function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
-function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
+function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layer=null,layerId=''){
  const faceDesign=Object.hasOwn(faceById,id)?faceById[id]:null;
  if(!Object.hasOwn(designById,id)&&!faceDesign)return null;
  const requested=id;if(faceDesign)id=Object.hasOwn(designById,bodyId)?bodyId:'A';
@@ -278,7 +278,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
  const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water','grain','flour'].includes(cargo)?cargo:'wood';
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
- const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
+ const t=toneOf(light),baseKey=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|'),key=layer?baseKey+'|layer:'+layerId:baseKey;
  if(cache.has(key))return cache.get(key);
  const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29',T:'#b4bdb5',U:'#e0dfc4',V:'#7b8682',W:'#b99a5d',X:'#d9be80',Y:'#527e8d',Z:'#a8d2d3',J:'#b9824c',E:'#e1b974',G:'#7d9b60'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
  if(carrying){
@@ -427,19 +427,35 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  // Far arm underneath clothing. Front and back both keep their arm tips visible.
  arm(0,!carrying);
  if(carrying&&back)stamp(kind==='grain'?grainBack:kind==='flour'?flourBack:cargoBack,loadX+4,loadY);
- stamp(body,0,bodyY);
+ // Optional renderer-only decoration is applied at the same depth as the body.
+ // The regular game never supplies a layer resolver. The original mask and limbs
+ // stay untouched, and the near arm, carried item and tools are still drawn over it.
+ if(layer?.bodyColor){
+  const w=Math.max(...body.map(row=>row.length));
+  for(let i=0;i<body.length;i++){
+   const row=body[i],left=-Math.floor(w/2)+Math.floor((w-row.length)/2);
+   for(let j=0;j<row.length;j++){
+    const k=row[j];if(k==='.')continue;
+    const color=layer.bodyColor(k,i,j,row.length,body.length,{side,back,diagonal,view,bodyId:id});
+    dot(left+j,bodyY+i,k,color?{[k]:color}:null);
+   }
+  }
+ }else stamp(body,0,bodyY);
  if(!carrying)arm(1);
  else{
   arm(1,false);
   if(!back){stamp(kind==='grain'?(side?grainSide:grainFront):kind==='flour'?(side?flourSide:flourFront):(side?cargoSide:cargoFront),loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
   else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
  }
- stamp(head,side?2:diagonal?1:0,headY,false,headPalette);
+ const headX=side?2:diagonal?1:0;
+ stamp(head,headX,headY,false,headPalette);
+ // Head decoration shares the original pose, mirror, lighting and reclining transform.
+ if(layer?.head)layer.head({headX,headY,side,back,diagonal,view,paint:(x,y,color)=>dot(x,y,'o',{o:color})});
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(!faceDesign&&id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
- if(id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
- if(id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
+ if(!layer?.bodyColor&&id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
+ if(!layer?.bodyColor&&id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
  if(action&&!isReclining(pose))drawTool();
  if(isReclining(pose)){
   // Reproject the approved head/body pixels onto an isometric reclining axis.
@@ -468,7 +484,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  }
  if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
-function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
+function createCharacterArt(doc,faceDesigns=FACE_DESIGNS,resolveLayer=null){
  const cache=new Map(),portraitCache=new Map(),faceById=Object.create(null);
  for(const f of faceDesigns){
   if(!/^F\d\d$/.test(f.id)||Object.hasOwn(faceById,f.id))throw Error('invalid face design '+f.id);
@@ -476,7 +492,13 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
   faceById[f.id]=f;
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
- const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
+ // Layers are optional display input supplied by an independent renderer instance.
+ // Unknown keys are rejected. No prototype assets or equipment rules live here.
+ const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layerId=null)=>{
+  const layer=layerId===null?null:resolveLayer?.(layerId);
+  if(layerId!==null&&!layer)return null;
+  return makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile,layer,layerId);
+ };
  // Stable UI portrait, using the very same approved head mask and hair palette.
  // Native head pixels (no scene illumination, limb pose or simulation state).
  function portrait(id,profile=null){
@@ -502,8 +524,8 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
   frame,portrait,
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
-   const sprite=frame(id,face,pose,light,cargo,bodyId,profile);if(!sprite)return false;
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layerId=null){
+   const sprite=frame(id,face,pose,light,cargo,bodyId,profile,layerId);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
   }
  };
