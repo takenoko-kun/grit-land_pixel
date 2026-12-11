@@ -162,6 +162,9 @@
 
 **検証：** 開発用DOM/Canvasモック 211/211 項目合格（既存197件に今回14件追加）。対応動作×8方向×8位相＝2,496組合せを検証。種/方向/動作差、キャッシュ上限384、操作・ゲーム状態不変、製品版除外を確認。 対象コード：[動物描画](https://github.com/takenoko-kun/grit-land_pixel/commit/1476cdfad798cde83afb9a04920a191e35b4c215)・[シルエット改良](https://github.com/takenoko-kun/grit-land_pixel/commit/6daa963f5e4fc9a451dd87c9e662ec5d83c3ad1c)・[検証](https://github.com/takenoko-kun/grit-land_pixel/commit/cefc7b6d725462466bc0996b8b15a87aaa000337)。今回の実Chromium/実機目視と公開確認は未確認。寸法・動物種・配色・動作速度は暫定であり、SYS-701の正式データ接続、採用判断、衣服/帽子/防具、素材アイコン、実画面検証が残る。
 
+
+**比較シート・統合回帰：** [動物10候補の実描画比較](images/animal-studies.svg)（再生成：`node scripts/export-animal-preview.cjs`、`--check`で一致検証）。同じ2倍表示、人物の尺度見本、各種の待機・移動/飛翔・採食等。実際の描画コードから出力し、ブラウザのスクリーンショットではない。関連モック **1,130/1,130 合格**（colony 726、visual 135、developer 211、medical 58）。2,496フレームは組合せ数であり、待機・採食・休息は一部の位相を意図的に保持する。新規の動物UI検証と比較シート検証を[ブラウザCI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48828245758)に追加。実Chromiumの新規動物UI検証は確認時点でin_progress。最終合否は未確定。 [システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48828245773)：成功。対象：[2b16165](https://github.com/takenoko-kun/grit-land_pixel/commit/2b161655b95fc0a3911ff1a9c07ecb12167bd115)。目視評価はドット出力の確認のみで、実端末・公開確認は未実施。main・システム・保存形式・通常ゲームの描画器は変更しない。
+
 ## 更新・検証ルール
 
 - デザイン変更はdesign/専用ブランチとPRで行い、mainの差分・他担当の変更を確認して統合する。ゲームルール・保存形式の変更はシステム担当へ依頼する。
