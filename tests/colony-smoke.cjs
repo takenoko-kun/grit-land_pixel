@@ -762,9 +762,9 @@ function runTests(html,log,artSource=''){
     if(!until(f.c,()=>f.c.pawns[0].job?.type==='construct'&&f.c.pawns[0].job.phase==='working',15))throw Error('measured construction did not start');
   }
   beginMeasuredBuild(freshBuild,0);beginMeasuredBuild(slowBuild,80);
-  const progressHealthy=freshBuild.c.plots[0].progress,progressSlow=slowBuild.c.plots[0].progress,workId=slowBuild.c.pawns[0].job.jobId;
+  const progressHealthy=freshBuild.c.plots[0].progress,progressSlow=slowBuild.c.plots[0].progress,workId=slowBuild.c.pawns[0].job.jobId,rate=freshBuild.c.personState()[0].skills.find(s=>s.id==='build').rate;
   run(freshBuild.c,1);run(slowBuild.c,1);
-  check(Math.abs(freshBuild.c.plots[0].progress-progressHealthy-1)<1e-7&&Math.abs(slowBuild.c.plots[0].progress-progressSlow-.72)<1e-7,'fatigue scales future construction work rate and preserves previous progress');
+  check(Math.abs(freshBuild.c.plots[0].progress-progressHealthy-rate)<1e-7&&Math.abs(slowBuild.c.plots[0].progress-progressSlow-.72*rate)<1e-7,'fatigue scales future construction work rate and preserves previous progress');
   check(slowBuild.c.pawns[0].job.jobId===workId&&slowBuild.c.plots[0].materials===4&&ledgerOK(slowBuild.c),'nonzero capability reduction retains current job and reserved materials');
 
   const isolation={...lifeLayout,blocks:Array.from({length:16},(_,y)=>'7,'+y),sites:[{id:'wood-1',kind:'wood',x:4.5,y:3.5}]};
@@ -1086,8 +1086,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v11'));legacy.version=10;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v10',legacyText);store.delete('grit-land-pixel-save-v11');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v10')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v12'));legacy.version=11;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v11',legacyText);store.delete('grit-land-pixel-save-v12');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v11')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1198,10 +1198,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v11';
-  check(safe.getState().saveStatus.version===11&&safe.getState().saveStatus.colonyVersion===13&&safe.save(),'new root v11 and colony v13 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v12';
+  check(safe.getState().saveStatus.version===12&&safe.getState().saveStatus.colonyVersion===14&&safe.save(),'new root v12 and colony v14 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===11&&good.colony.version===13&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===12&&good.colony.version===14&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1523,6 +1523,24 @@ function runTests(html,log,artSource=''){
   check(productionReload.save()&&store.get(saveKey)===productionRaw,'full-game production and risk state restore exactly');
   const corruptProd=JSON.parse(productionRaw);corruptProd.colony.production.completed.bake++;store.set(saveKey,JSON.stringify(corruptProd));
   check(!productionReload.load(),'full game rejects forged production completion counter');
+  }
+
+  {
+  // Actual resident-detail / work navigation and immutable profiles at pause.
+  store.clear();const personalUI=boot(),pg=personalUI.game,canvas=personalUI.doc.getElementById('game');
+  const clickPerson=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  pg.setSpeed(0);const before=JSON.stringify(pg.personState()),tick=pg.getState().simTick;
+  pg.input('c');pg.step(0);clickPerson(810,292);pg.step(0);
+  check(pg.getState().personTab&&pg.getState().colonyOpen,'resident management opens real individual skills tab');
+  check(pg.personState().every(p=>p.skills.length===4&&p.backgroundLabel&&p.traitLabel),'person view exposes four skill rows, background and trait');
+  pg.step(120);check(JSON.stringify(pg.personState())===before&&pg.getState().simTick===tick,'viewing profiles while paused cannot grant XP');
+  clickPerson(535,566);pg.step(0);check(pg.getState().workTab&&!pg.getState().personTab,'person tab navigates back to work matrix');
+  clickPerson(1100,183);pg.step(0);check(pg.getState().personTab&&!pg.getState().workTab,'work matrix opens person details');
+  check(pg.save(),'game saves resident attributes');
+  const raw=store.get(saveKey),loaded=boot().game;
+  check(loaded.save()&&store.get(saveKey)===raw&&JSON.stringify(loaded.personState())===before,'game restores exact resident attributes');
+  const bad=JSON.parse(raw);bad.colony.pawns[0].person.skills.farm.xp=-1;store.set(saveKey,JSON.stringify(bad));
+  check(!loaded.load()&&JSON.stringify(loaded.personState())===before,'game rejects bad XP without modifying profile');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
