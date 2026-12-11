@@ -179,6 +179,36 @@ const DIRECTIONS=Object.freeze(['front','front-right','right','back-right','back
 const DIR_BY_WORLD=Object.freeze(['back-left','back','back-right','right','front-right','front','front-left','left']);
 function directionFor(dir){return DIR_BY_WORLD[((Number.isInteger(dir)?dir:5)%8+8)%8];}
 const WALK_FRAMES=8;
+const ACTIONS=Object.freeze([
+ {id:'chop',label:'木材採集',tool:'斧'},
+ {id:'mine',label:'石材採集',tool:'つるはし'},
+ {id:'forage',label:'食料採集',tool:'手・草実'},
+ {id:'draw-water',label:'水採集',tool:'水容器'},
+ {id:'hammer',label:'施工',tool:'ハンマー'},
+ {id:'demolish',label:'解体',tool:'木槌'},
+ {id:'sweep',label:'清掃',tool:'ほうき'},
+ {id:'eat',label:'食事',tool:'食べ物'},
+ {id:'drink',label:'飲水',tool:'コップ'},
+ {id:'sleep',label:'寝床で睡眠',tool:'寝具'},
+ {id:'rest',label:'地面で休息',tool:'なし'}
+]);
+const ACTION_IDS=new Set(ACTIONS.map(a=>a.id));
+function actionFor(job,siteKind){
+ if(job?.phase!=='working')return null;
+ if(job.type==='gather')return ({wood:'chop',stone:'mine',food:'forage',water:'draw-water'})[siteKind]||null;
+ if(job.type==='construct')return Object.hasOwn(job,'cleanWork')?'sweep':'hammer';
+ return ({demolish:'demolish',clean:'sweep',eat:'eat',drink:'drink',rest:job.siteId?'sleep':'rest'})[job.type]||null;
+}
+function activityPose(actor,siteKind,now){
+ if(actor?.walking)return animationPose(true,actor.step,!!actor.cargo);
+ const action=actionFor(actor?.job,siteKind);
+ if(!action)return animationPose(false,0,!!actor?.cargo);
+ const f=action==='sleep'||action==='rest'?4:8;
+ const clock=Number.isFinite(now)?Math.max(0,now):0;
+ return action+'-'+Math.floor(clock*f)%8;
+}
+function isReclining(pose){return /^(sleep|rest)-[0-7]$/.test(pose);}
+
 function animationPose(walking,phase,carrying=false){
  if(!walking)return carrying?'carry':'idle';
  const n=Number.isFinite(phase)?phase:0,tau=Math.PI*2;
@@ -187,7 +217,7 @@ function animationPose(walking,phase,carrying=false){
 function normalizePose(p){
  if(p==='walk-a')return 'walk-0';if(p==='walk-b')return 'walk-4';
  if(p==='carry-a')return 'carry-0';if(p==='carry-b')return 'carry-4';
- return p==='idle'||p==='carry'||/^(walk|carry)-[0-7]$/.test(p)?p:'idle';
+ return typeof p==='string'&&(p==='idle'||p==='carry'||/^(walk|carry)-[0-7]$/.test(p)||ACTION_IDS.has(p.slice(0,-2))&&/-[0-7]$/.test(p))?p:'idle';
 }
 function fitRows(rows,width){
  const w=Math.max(...rows.map(r=>r.length));
@@ -233,11 +263,11 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(!DIRECTIONS.includes(face))face='front';
  pose=normalizePose(pose);
  const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
- const moving=pose.includes('-'),phase=moving?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
+ const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water'].includes(cargo)?cargo:'wood';
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
  const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
  if(cache.has(key))return cache.get(key);
- const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
+ const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29',T:'#b4bdb5',U:'#e0dfc4',V:'#7b8682',W:'#b99a5d',X:'#d9be80',Y:'#527e8d',Z:'#a8d2d3',J:'#b9824c',E:'#e1b974',G:'#7d9b60'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
  if(carrying){
   if(kind==='stone')Object.assign(p,{m:'#687778',M:'#a4b2a9',N:'#c9d1c4'});
   if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
@@ -268,7 +298,8 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  // Height changes leg length, not head size or pixel scaling. Keep at least five leg pixels.
  let leg=height?HEIGHTS[height].pixels-body.length-head.length+3:d.leg;
  if(leg<5&&height){const n=5-leg;body=body.filter((_,i)=>i<body.length-2-n||i>=body.length-2);leg=5;}
- const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):0;
+ const bend=action==='forage'||action==='draw-water'?2:action==='sweep'?1:0;
+ const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
  const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
  const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
  const spread=build?Math.max(2,Math.round(width/4)):3;
@@ -289,6 +320,56 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(side||diagonal){arms[0].x=-4+Math.round(step*4);arms[1].x=5-Math.round(step*4);}
  const loadX=side?7:diagonal?4:0,loadY=bodyY+Math.min(4,body.length-2);
  if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
+ // Work gestures use independently articulated one-pixel arms.
+ // The tool handle starts at the moving hand; the object never becomes inventory.
+ const striking=['chop','mine','hammer','demolish'].includes(action);
+ const near=side?5:diagonal?7:Math.round(width/2)+1;
+ const swingX=[2,3,5,6,7,6,4,2][phase],swingY=[-6,-9,-11,-5,5,7,3,-2][phase];
+ if(striking){
+  arms[1]={x:Math.min(15,near+swingX-2),y:armY+swingY};
+  arms[0]={x:Math.max(-8,arms[1].x-4),y:arms[1].y+3};
+ }else if(action==='sweep'){
+  arms[1]={x:near+[0,1,3,4,3,1,-1,-2][phase],y:bottom-3+[0,0,1,1,2,1,0,-1][phase]};
+  arms[0]={x:arms[1].x-4,y:arms[1].y-4};
+ }else if(action==='forage'||action==='draw-water'){
+  arms[1]={x:near+[0,2,3,3,2,1,0,-1][phase],y:Math.min(-5,bottom+[-1,0,1,2,1,-1,-3,-2][phase])};
+  arms[0]={x:arms[1].x-5,y:arms[1].y-1};
+ }else if(action==='eat'||action==='drink'){
+  const rise=[0,3,6,8,8,6,3,1][phase];
+  arms[1]={x:side?7:back?near:4+(phase===0?2:0),y:armY+5-rise};
+ }
+ function toolDot(x,y,k){if(x>=-23&&x<=23&&y>=-54&&y<=-1)dot(x,y,k);}
+ function toolLine(x0,y0,x1,y1,k){ // integer raster, clipped to the sprite bounds
+  const n=Math.max(1,Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0))));
+  for(let i=0;i<=n;i++)toolDot(Math.round(x0+(x1-x0)*i/n),Math.round(y0+(y1-y0)*i/n),k);
+ }
+ function drawTool(){
+  const hand=arms[1],x=hand.x,y=hand.y;
+  if(striking){
+   const ax=[-3,-1,3,6,6,5,2,-2][phase],ay=[-7,-9,-8,-4,2,5,5,0][phase];
+   const tx=Math.min(19,x+ax),ty=Math.min(-4,y+ay);
+   toolLine(x,y,tx,ty,'b');toolLine(x,y-1,tx,ty-1,'B');
+   const n=Math.hypot(ax,ay)||1,ux=ax/n,uy=ay/n,vx=-uy,vy=ux;
+   const pt=(u,v,k)=>toolDot(Math.round(tx+u*ux+v*vx),Math.round(ty+u*uy+v*vy),k);
+   if(action==='mine'){for(let i=-3;i<=3;i++){pt(-Math.abs(i)*.5,i,'T');if(Math.abs(i)<2)pt(1,i,'V');}pt(-2,3,'U');}
+   else if(action==='chop'){for(let i=-2;i<=2;i++){pt(0,i,'V');pt(1,i,'T');if(i>=-1)pt(2,i,'U');}}
+   else{for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++)pt(j,i,action==='demolish'?(j===1?'B':'b'):(j===1?'T':'V'));pt(0,-2,action==='demolish'?'W':'U');}
+  }else if(action==='sweep'){
+   const tx=Math.min(20,x+[-5,-3,0,4,6,3,0,-4][phase]),ty=-3;
+   toolLine(x,y,tx,ty,'B');toolLine(x,y-1,tx,ty-1,'b');
+   for(let i=-2;i<=2;i++){toolDot(tx+i,-3,'W');toolDot(tx+i,-2,'X');}
+  }else if(action==='eat'){
+   for(let j=-1;j<=1;j++)for(let i=0;i<=3;i++)toolDot(x+i,y+j-1,j===-1?'E':'J');
+   toolDot(x+3,y-1,'E');
+  }else if(action==='drink'||action==='draw-water'){
+   const w=action==='drink'?3:4,hh=action==='drink'?4:5;
+   for(let j=0;j<hh;j++)for(let i=0;i<w;i++)toolDot(x+i,y+j-2,j===0?'Z':i===0?'V':'Y');
+   toolDot(x+w,y-1,'T');toolDot(x+w,y+1,'T');
+  }else if(action==='forage'&&phase>=3){
+   toolDot(x+2,y-2,'G');toolDot(x+1,y-3,'G');toolDot(x+3,y-3,'G');toolDot(x+2,y-4,'r');
+  }
+ }
+
  const arm=(i,tip=true)=>{
   const sign=i===0?-1:1,f=arms[i],sx=side?(i===0?-2:3):sign*Math.max(3,Math.round(width/2)-1);
   const elbowX=Math.round((sx+f.x)/2)+(side?0:sign),elbowY=Math.round((armY+f.y)/2);
@@ -312,6 +393,27 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
  if(id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
  if(id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
+ if(action&&!isReclining(pose))drawTool();
+ if(isReclining(pose)){
+  // Reproject the approved head/body pixels onto an isometric reclining axis.
+  // The center, rather than the standing foot, is the resting anchor.
+  const src=px.slice();px.fill(null);
+  const minY=headY,mid=minY/2,breath=phase===2||phase===3||phase===6||phase===7?1:0;
+  for(let yy=0;yy<FH;yy++)for(let xx=0;xx<FW;xx++){
+   const ink=src[yy*FW+xx];if(!ink)continue;
+   const rx=xx-ANCHOR_X,ry=yy-ANCHOR_Y;
+   const u=(ry-mid)*.59,v=rx*.72;
+   const x=Math.round(u-v)+ANCHOR_X,y=Math.round((u+v)*.5-2-(ry>headY+head.length?breath:0))+ANCHOR_Y;
+   if(x>=0&&x<FW&&y>=0&&y<FH)px[y*FW+x]=ink;
+  }
+  // Sleep has a blanket over the body, retaining the original visible face.
+  if(action==='sleep'){
+   for(let u=-3;u<=9;u++)for(let v=-4;v<=4;v++){
+    const xx=Math.round(u-v)+ANCHOR_X,yy=Math.round((u+v)*.5-3-breath)+ANCHOR_Y;
+    if(xx>=0&&xx<FW&&yy>=0&&yy<FH)px[yy*FW+xx]=p[v===-4?'C':v===4?'v':u===-3?'C':'c'];
+   }
+  }
+ }
  const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
  const colors=new Map();
  for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
@@ -329,11 +431,12 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
  const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
  return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
-  getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,
-  bounds(id,bodyId='A',profile=null){
+  getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
+  bounds(id,bodyId='A',profile=null,pose='idle'){
    const d=getDesign(id);if(!d)return null;
    const b=Object.hasOwn(faceById,id)?(Object.hasOwn(designById,bodyId)?designById[bodyId]:designById.A):d;
-   return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+5};
+   if(isReclining(pose))return {halfWidth:18,height:12,bottom:9};
+   return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
   frame,
   draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
@@ -342,7 +445,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
   }
  };
 }
-const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose};
+const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
 if(global?.document)global.GritCharacterArt=exported;
 else if(typeof module==='object'&&module.exports)module.exports=exported;
 })(typeof window==='undefined'?null:window);
