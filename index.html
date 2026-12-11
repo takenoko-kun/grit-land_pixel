@@ -1408,7 +1408,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(deficit>0){
         const amount=Math.min(4,deficit,woodFree());
         if(amount>0&&supply(p,'buildFetch','wood',plan,amount))return true;
-      }else if(!inventory.stacks.some(s=>s.place==='ground'&&same(s,plan))&&begin(p,'construct',a.target,plan,{},a.target))return true;
+      }else if(!inventory.stacks.some(s=>s.place==='ground'&&same(s,plan))&&!(plan.kind==='bed'&&dirt.has(cleanKey(plan.x,plan.y))&&cleanHolder(plan,p))&&begin(p,'construct',a.target,plan,{},a.target))return true;
     }
     return false;
   }
