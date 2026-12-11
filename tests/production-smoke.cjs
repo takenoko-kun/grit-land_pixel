@@ -26,8 +26,8 @@ function runProductionTests(html,log=console.log){
   check(until(g,()=>g.pawns.some(p=>p.job?.type==='productionFetch')),'production source reservation');
   check(g.pawns.filter(p=>p.job?.siteId==='mill-1').length===1,'exclusive station claim');
   let c=copy(g);check(JSON.stringify(c.snapshot())===JSON.stringify(g.snapshot()),'source claim restores exactly');
-  check(until(g,()=>g.pawns.some(p=>p.job?.type==='productionDeliver')),'physical ingredient transport');c=copy(g);
-  const cargo=g.pawns.find(p=>p.job?.type==='productionDeliver').cargo;
+  check(until(g,()=>g.pawns.some(p=>p.job?.type==='productionDeliver'&&p.job.batchId===m1.id)),'physical ingredient transport');c=copy(g);
+  const cargo=g.pawns.find(p=>p.job?.type==='productionDeliver'&&p.job.batchId===m1.id).cargo;
   check(g.cancelProduction(m1.id)&&g.groundStacks().some(s=>s.id===cargo.stackId)&&ledger(g),'cancel in transit drops exact carried stack');
   check(until(c,()=>c.productionState().batches.find(b=>b.id===m1.id)?.progress>1),'delivered ingredients precede labour');
   check(c.inventoryView().stacks.some(s=>s.owner===m1.id&&s.place==='order'&&s.kind==='grain')&&c.inventoryView().consumed.grain===0,'batch owns delivered material, not prematurely consumed');
