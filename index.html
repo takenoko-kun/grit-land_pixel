@@ -2190,8 +2190,11 @@ function cropVisualStage(f){
   const p=clamp(f.percent??0,0,100);
   return p<8?'sown':p<28?'sprout':p<68?'growing':'ripening';
 }
+let cropInkCache=null,cropInkKey='';
 function cropInks(){
-  return {soil:mixHex(color(C.soil0),'#77513b',.25),furrow:mixHex(color(C.soil0),color(C.deep),.30),ridge:mixHex(color(C.soil1),color(C.wood3),.22),
+  if(cropInkCache&&cropInkKey===paletteKey)return cropInkCache;
+  cropInkKey=paletteKey;
+  return cropInkCache={soil:mixHex(color(C.soil0),color(C.wood1),.25),furrow:mixHex(color(C.soil0),color(C.deep),.30),ridge:mixHex(color(C.soil1),color(C.wood3),.22),
     stem:color(C.leaf1),leaf:color(C.grass2),young:color(C.leaf3),gold:mixHex(color(C.gold1),color(C.wood3),.22),
     husk:color(C.gold0),pale:mixHex(color(C.gold1),color(C.white),.42),dry:mixHex(color(C.wood2),color(C.stone1),.50)};
 }
