@@ -5,6 +5,21 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const check=(condition,label)=>{if(!condition)throw Error('FAIL '+label);passed++;log('PASS: '+label);};
   function compileModule(source){const m={exports:{}};new Function('module','require',source)(m,()=>{throw Error('unexpected require');});return m.exports;}
   const runtime=compileModule(artSource),dev=compileModule(devSource),release=compileModule(releaseSource);
+  // Use real Base64 round trips, including when running in the isolated test runner.
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function b64encode(raw){
+    let out='';for(let i=0;i<raw.length;i+=3){
+      const n=(raw.charCodeAt(i)<<16)|((raw.charCodeAt(i+1)||0)<<8)|(raw.charCodeAt(i+2)||0);
+      out+=alphabet[(n>>18)&63]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');
+    }return out;
+  }
+  function b64decode(raw){
+    let out='';for(let i=0;i<raw.length;i+=4){
+      const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));
+      out+=String.fromCharCode((n>>16)&255);
+      if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);
+    }return out;
+  }
   function boot(source,withTools=true,query='',initialStorage=null){
     const events={},nodes={},storage=new Map(initialStorage||[]),intervals=[],worldDraws=[],actorDraws=[];let scheduled=null,now=0;
     function element(tag='div',attrs={}){
@@ -34,7 +49,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
       win.GritCharacterArt.createCharacterArt=(...args)=>{const art=factory(...args),draw=art.draw;art.draw=function(...a){actorDraws.push(a.slice(1));return draw.apply(this,a);};return art;};
     }
     const sourceJS=source.split('<script>')[1].split('</script>')[0];
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},s=>s,s=>s);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},b64encode,b64decode);
     if(withTools){const params=class{constructor(s){this.s=s;}has(k){return this.s.replace(/^\?/,'').split('&').some(p=>p.split('=')[0]===k);}};
       new Function('window','URLSearchParams','module',devSource)(win,params,undefined);
     }
@@ -256,11 +271,62 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const person={x:0,y:0,depth:1,height:36,halfWidth:10,bottom:5};
   check(overlap({x:0,y:16,depth:2},person)&&!overlap({x:0,y:16,depth:0},person)&&!overlap({x:80,y:16,depth:2},person)&&!overlap({x:0,y:100,depth:2},person),'cutaway only for a foreground structure with overlapping projected actor bounds');
   check(g.developerInfo().architecture.scale.doorClear>=36&&g.developerInfo().architecture.scale.wallHeight===42,'longest character fits the shared door lintel scale');
+  {
+    check(dev.LIGHT_STUDIES.length===5&&panel.querySelectorAll('canvas[data-light-preview]').length===10,'five lighting conditions show identical wall and character subjects');
+    check(dev.SEASON_STUDIES.length===4&&panel.querySelectorAll('canvas[data-season-study]').length===4&&!g.developerInfo().lighting.seasonLinked,'four season studies explicitly disconnected from simulation');
+    const seasonCards=panel.querySelectorAll('canvas[data-season-study]');
+    check(seasonCards.every(c=>c.ops.some(o=>o.k==='fillRect'))&&new Set(seasonCards.map(c=>JSON.stringify(c.ops))).size===4,'four distinct procedural season samples draw pixel detail');
+    const lightCode=new Function(js.slice(js.indexOf('function lightTileKey('),js.indexOf('// Quantized palette cache'))+'\nreturn {sampleLocalLight,makeLightBlockers};')();
+    const source={x:.5,y:.5,radius:4,strength:.8,tone:'warm'},clear=new Set();
+    const near=lightCode.sampleLocalLight(1.5,.5,[source],clear),far=lightCode.sampleLocalLight(3.5,.5,[source],clear);
+    check(near.warm>far.warm&&far.warm>0&&lightCode.sampleLocalLight(4.5,.5,[source],clear).warm===0,'local light falls off smoothly and ends at radius');
+    const wall={x:1.5,y:.5,kind:'wall',status:'built'},door={...wall,kind:'door',closed:true};
+    const blocked=lightCode.makeLightBlockers([wall,door,{...wall,status:'planned'},{...wall,kind:'door',closed:false}]);
+    check(blocked.size===1&&lightCode.sampleLocalLight(2.5,.5,[source],blocked).warm===0&&lightCode.sampleLocalLight(1.5,.5,[source],blocked).warm>0,'wall blocks beyond itself but its own face remains illuminated');
+    check(lightCode.sampleLocalLight(2.5,.5,[source],lightCode.makeLightBlockers([door])).warm===0&&lightCode.sampleLocalLight(2.5,.5,[source],lightCode.makeLightBlockers([{...door,closed:false},{...wall,status:'planned'}])).warm>0,'closed door occludes and open door or blueprint passes light');
+    const mixed=lightCode.sampleLocalLight(.5,.5,[source,{...source,tone:'cool'},source],clear);
+    check(mixed.warm>0&&mixed.cool>0&&mixed.warm+mixed.cool<=.900001,'mixed warm and cool sources have a bounded intensity');
+    const tg=boot(html,false),lg=tg.game;
+    lg.setTime('night');lg.setWeather('晴れ');tg.actorDraws.length=0;lg.step(0);
+    const liveLight=lg.developerInfo(),litActor=liveLight.lighting.actors.find(x=>x.warm>0.08);
+    check(liveLight.lighting.sources.some(s=>s.kind==='camp')&&!!litActor,'real explored camp illuminates nearby starting residents');
+    check(tg.actorDraws.some(x=>x[0]===liveLight.actors.find(a=>a.id===litActor.id).profile.faceId&&x[5]===litActor.tone),'actual world actor uses computed night local-light tint');
+    const before=lg.getState(),lightBefore=JSON.stringify(lg.developerInfo().lighting);
+    const canvas=tg.doc.createElement('canvas');canvas.width=120;canvas.height=112;const tones=[];
+    for(const [mode] of dev.LIGHT_STUDIES){
+      tg.actorDraws.length=0;check(lg.renderDeveloperBuilding('person',canvas,mode),'shared character renderer lighting preview '+mode);
+      tones.push(tg.actorDraws.at(-1)[5]);
+    }
+    check(new Set(tones).size===5,'five distinct character light tones');
+    const afterPreview=lg.getState();
+    check(before.simTick===afterPreview.simTick&&before.timeMode===afterPreview.timeMode&&before.weather===afterPreview.weather&&JSON.stringify(lg.developerInfo().lighting)===lightBefore,'lighting preview restores ambient state and diagnostics');
+    check(!lg.renderDeveloperBuilding('person',canvas,'invalid'),'invalid lighting mode rejected');
+    const startPos=lg.getState().player,terrain=lg.map.terrain;
+    let moved=false;
+    for(let dy=-4;dy<=4&&!moved;dy++)for(let dx=-4;dx<=4&&!moved;dx++){
+      if(Math.abs(dx)+Math.abs(dy)<3)continue;
+      const x=Math.floor(startPos.x)+dx,y=Math.floor(startPos.y)+dy,kind=terrain[y*lg.map.width+x];
+      if(kind!==undefined&&kind!==3&&kind!==4&&lg.isWalkable(x+.5,y+.5)&&lg.goTo(x+.5,y+.5).accepted)moved=true;
+    }
+    check(moved,'reachable ground route for footprint integration');
+    lg.setSpeed(6);
+    for(let i=0;i<20&&!lg.developerInfo().lighting.footprintsByActor.player;i++)lg.step(6);
+    const traces=lg.developerInfo().lighting;
+    check(traces.footprintsByActor.player>0&&traces.footprints<=traces.trailLimit,'actual movement produces bounded player footprints');
+    lg.setSpeed(0);const traceState=JSON.stringify(lg.colonyState()),traceTick=lg.getState().simTick;
+    lg.step(60);
+    check(lg.developerInfo().lighting.footprints===traces.footprints&&JSON.stringify(lg.colonyState())===traceState&&lg.getState().simTick===traceTick,'paused rendering preserves footprint count and simulation state');
+    const currentPos=lg.getState().player;lg.goTo(currentPos.x,currentPos.y);lg.setWeather('雨');lg.setSpeed(1);lg.step(180);
+    check(!lg.developerInfo().lighting.footprintsByActor.player,'rain removes old player footprints within three simulated seconds');
+    const saved=lg.save(),restored=saved&&lg.load();
+    check(restored&&lg.developerInfo().lighting.footprints===0,'cosmetic trail history resets on save restore');
+  }
   check(panel.querySelector('[data-production-live]').innerHTML.includes('小麦粉'),'live production diagnostics in building tab');
   check(JSON.stringify(g.colonyState())===current,'catalog drawing is read-only');
   check(!g.renderDeveloperBuilding('unknown',a.doc.createElement('canvas')),'invalid building preview rejected');
   click(root.querySelector('#dev-tab-info'));
   check(panel.querySelector('[data-info-metrics]').innerHTML.includes('シミュレーションTick')&&panel.querySelector('[data-info-stock]').innerHTML.includes('木材')&&panel.querySelector('[data-info-landmarks]').innerHTML.includes('古代神殿'),'live diagnostics show actual metrics, stock and landmarks');
+  check(panel.querySelector('[data-info-lighting]').innerHTML.includes('季節：未連動'),'live lighting and season dependency diagnostics');
   const paused=g.getState().simTick;const camera=JSON.stringify(g.getState().camera);
   a.events.keydown({key:'w',repeat:false,preventDefault(){}});a.advance(100);
   check(g.getState().simTick===paused&&JSON.stringify(g.getState().camera)===camera,'game hotkeys are inactive on debug tabs');
@@ -279,6 +345,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
+  check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
