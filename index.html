@@ -3514,7 +3514,7 @@ function developerInfo(){
       ...colony.pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,action:colonyStatus(p),dir:p.dir,profile:actorAppearance(p),health:colony.healthOf(p),visual:actorVisual(p)}))],
     camp:{...colony.camp},
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
-    inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),
+    inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),
     plots:colony.state().plots,
     defs:Object.fromEntries(Object.entries(colony.defs).map(([k,v])=>[k,{...v}])),
     objects:objects.reduce((out,o)=>(out[o.kind]=(out[o.kind]||0)+1,out),{}),
