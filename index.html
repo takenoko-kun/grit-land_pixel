@@ -832,11 +832,18 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     dehydration:{need:'thirst',low:10,recovered:35,gain:2.4,heal:3.2,label:'脱水'},
     exhaustion:{need:'rest',low:10,recovered:45,gain:1.8,heal:3,label:'疲労'}
   };
+  function moveFactor(p){
+    const {starvation:s,dehydration:d,exhaustion:e}=p.conditions;
+    return cap(1-(.20*s+.30*d+.30*e)/100,.35,1);
+  }
+  function workFactor(p){
+    const {starvation:s,dehydration:d,exhaustion:e}=p.conditions;
+    return cap(1-(.25*s+.35*d+.35*e)/100,.35,1);
+  }
   function healthOf(p){
     const {starvation:s,dehydration:d,exhaustion:e}=p.conditions;
-    return {score:100-.30*s-.35*d-.15*e,
-      moveFactor:cap(1-(.20*s+.30*d+.30*e)/100,.35,1),
-      workFactor:cap(1-(.25*s+.35*d+.35*e)/100,.35,1),
+    return {score:cap(100-.30*s-.35*d-.15*e,20,100),
+      moveFactor:moveFactor(p),workFactor:workFactor(p),
       conditions:{...p.conditions},
       symptoms:Object.keys(conditionRules).filter(k=>p.conditions[k]>0).map(k=>({id:k,label:conditionRules[k].label,severity:p.conditions[k]}))};
   }
@@ -1291,7 +1298,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(!replan(p)||p.job?.phase!=='moving')return;
     }
     const t=p.path[0];if(!t)return;
-    const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),factor=healthOf(p).moveFactor,step=2.5*factor*dt;
+    const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),factor=moveFactor(p),step=2.5*factor*dt;
     // The old occupancy ends at actual movement, not merely at order admission.
     if(d>.001)p.occupiedStop=null;
     if(d<=step+.001){
@@ -1328,6 +1335,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(!valid(q.x,q.y))return false;
         if(q.job){
           const site=sites.find(s=>s.id===q.job.siteId)||getPlot(q.job.siteId)||null;
+          if(q.job.type==='rest'&&!site&&!valid(q.job.anchor.x,q.job.anchor.y))return false;
           if(!workPosition(q.job.type,site,q.job.target,valid,q.job.anchor))return false;
         }
         if(!q.path?.length)continue;
@@ -1353,7 +1361,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(j.type==='rest'){
       p.rest=cap(p.rest+dt*(j.siteId?20:13),0,100);if(p.rest>=95)release(p);return;
     }
-    if(regular(j.type))dt*=healthOf(p).workFactor;
+    if(regular(j.type))dt*=workFactor(p);
     if(j.type==='demolish'){
       const plan=getPlot(j.siteId);
       if(!plan||plan.status!=='built'||!plan.demolish){release(p);return;}
