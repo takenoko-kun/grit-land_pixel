@@ -132,6 +132,53 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
   check(panel.querySelectorAll('canvas[data-life-action]').length===15,'fifteen life and work preview cards');
   check(runtime.ACTIONS.length===15&&new Set(runtime.ACTIONS.map(a=>a.id)).size===15,'fifteen named life poses');
+  // v0.17.1: strictly developer-only animal studies, native pixel geometry.
+  const animals=dev.ANIMAL_STUDIES,animalArt=dev.createAnimalArt(a.doc),animalState=JSON.stringify(g.colonyState()),animalTick=g.getState().simTick;
+  check(animals.length===10&&new Set(animals.map(s=>s.id)).size===10,'ten distinct real animal design candidates');
+  check(panel.querySelectorAll('canvas[data-animal-study]').length===10&&panel.querySelectorAll('canvas[data-animal-direction]').length===8&&panel.querySelectorAll('canvas[data-animal-phase]').length===8,'animal catalog, eight directions and eight phase previews');
+  check(panel.querySelectorAll('canvas[data-animal-live]').length===1&&panel.querySelectorAll('canvas[data-animal-scale]').length===1,'animal live preview and human scale reference');
+  let animalFrames=0;const speciesSignatures=new Set();
+  for(const s of animals){
+    const dirSignatures=new Set();
+    for(const [dir] of dev.ANIMAL_DIRECTIONS){
+      const standing=dev.animalPixels(s.id,dir,'idle',0);dirSignatures.add(standing.join('|'));
+      for(const action of s.actions){
+        const phases=new Set();
+        for(let p=0;p<8;p++){
+          const px=dev.animalPixels(s.id,dir,action,p);
+          if(px.length!==dev.ANIMAL_W*dev.ANIMAL_H||!px.some(Boolean)||px.some(c=>c!==null&&!/^#[0-9a-f]{6}$/i.test(c)))throw Error('invalid animal frame '+[s.id,dir,action,p].join('/'));
+          if(px.slice(0,dev.ANIMAL_W).some(Boolean)||px.slice(-dev.ANIMAL_W).some(Boolean))throw Error('animal reaches cell edge');
+          phases.add(px.join('|'));animalFrames++;
+        }
+        if((action==='move'||action==='fly')&&phases.size<5)throw Error('too few animated poses '+s.id+'/'+dir+'/'+action+'/'+phases.size);
+      }
+      const sprite=animalArt.frame(s.id,dir,'idle',0);
+      if(JSON.stringify(pixelMap(sprite))!==JSON.stringify(standing))throw Error('animal pixel raster diverges '+s.id+'/'+dir);
+    }
+    if(dirSignatures.size!==8)throw Error('animal directions not distinct '+s.id+'/'+dirSignatures.size);
+    speciesSignatures.add(dev.animalPixels(s.id,'front-right','idle',0).join('|'));
+  }
+  check(animalFrames===2496,'2496 valid animal species-direction-action-phase combinations');
+  check(speciesSignatures.size===10,'ten distinct animal silhouettes');
+  check(true,'all eight idle directions differ per species and native canvas matches exact pixel masks');
+  const cached=animalArt.frame('deer','front-right','move',0);
+  check(cached===animalArt.frame('deer','front-right','move',0),'animal frame cache reuses identical sprite');
+  check(animalArt.frame('unknown','front','idle',0)===null&&animalArt.frame('dog','front','fly',0)===null&&animalArt.frame('deer','bad','idle',0)===null&&animalArt.frame('deer','front','idle',8)===null,'unknown species, direction, action and phase rejected');
+  let cacheFrames=0;
+  outer:for(const s of animals)for(const [dir] of dev.ANIMAL_DIRECTIONS)for(const action of s.actions)for(let p=0;p<8;p++){
+    animalArt.frame(s.id,dir,action,p);if(++cacheFrames>animalArt.limit+20)break outer;
+  }
+  check(animalArt.size===animalArt.limit&&animalArt.limit===384,'animal preview sprite cache is bounded');
+  const animalSelect=panel.querySelector('[data-animal-choice]'),animalAction=panel.querySelector('[data-animal-action]'),animalDir=panel.querySelector('[data-animal-direction-select]');
+  animalSelect.value='butterfly';root.events.change({target:animalSelect});
+  check(animalAction.value==='fly'&&animalAction.innerHTML.includes('飛翔')&&!animalAction.innerHTML.includes('採食'),'species change only offers supported animation actions');
+  animalDir.value='back-left';root.events.change({target:animalDir});ws.drawCharacters();
+  check(panel.querySelector('canvas[data-animal-live]').dataset.animalDrawn.startsWith('butterfly|back-left|fly|'),'live animal direction and flight update');
+  animalAction.value='rest';root.events.change({target:animalAction});
+  check(panel.querySelector('canvas[data-animal-live]').dataset.animalDrawn.startsWith('butterfly|back-left|rest|'),'animal action preview changes without gameplay');
+  check(JSON.stringify(g.colonyState())===animalState&&g.getState().simTick===animalTick,'animal preview leaves simulation and save data unchanged');
+  animalSelect.value='deer';root.events.change({target:animalSelect});
+
   const jobCases=[
     ['gather','wood','chop'],['gather','stone','mine'],['gather','food','forage'],['gather','water','draw-water'],
     ['construct',null,'hammer'],['demolish',null,'demolish'],['clean',null,'sweep'],['eat',null,'eat'],['drink',null,'drink'],['rest',null,'rest'],['sow',null,'sow'],['harvest',null,'harvest'],['produce','mill','mill'],['produce','oven','bake']
@@ -349,6 +396,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
+  check(!built.includes('const ANIMAL_STUDIES=')&&!built.includes('function animalPixels(')&&!built.includes('data-animal-study'),'unimplemented animal studies are absent from standalone product');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
