@@ -1458,6 +1458,45 @@ function runTests(html,log,artSource=''){
   clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
   check(fu.farmingState().tiles.length===0,'actual map removal deletes rectangle and any farm claims');
   }
+
+  {
+  // Real palette, order clicks, personal production priority, and root save.
+  store.clear();const productionUI=boot(),pu=productionUI.game,pc=productionUI.doc.getElementById('game');
+  const clickProd=(x,y)=>pc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  pu.setSpeed(0);pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  check(pu.getState().buildMode==='prod-menu','construction palette opens food production tools');
+  const pp=pu.getState().player,cells=[];
+  for(let y=Math.floor(pp.y)-7;y<=Math.floor(pp.y)+7&&cells.length<2;y++)for(let x=Math.floor(pp.x)-7;x<=Math.floor(pp.x)+7&&cells.length<2;x++){
+    const p=pu.worldToScreen(x+.5,y+.5);
+    if(p.x>365&&p.x<1030&&p.y>260&&p.y<475&&pu.canPlaceBuild('mill',x,y).accepted&&cells.every(c=>Math.abs(c.x-x)+Math.abs(c.y-y)>=2))cells.push({x,y,p});
+  }
+  check(cells.length===2,'two visible legal production locations');
+  clickProd(360,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  clickProd(473,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
+  check(pu.productionState().stations.length===2&&pu.productionState().stations.every(p=>p.status==='planned'),'actual map places two construction blueprints');
+  check(pu.save(),'production blueprint save');
+  const ps=JSON.parse(store.get(saveKey));fixtureStock(ps.colony,'grain',8);fixtureStock(ps.colony,'wood',10);
+  for(const p of ps.colony.plots.filter(p=>['mill','oven'].includes(p.kind))){const cost=p.kind==='mill'?6:8;p.status='built';p.progress=p.kind==='mill'?12:16;ps.colony.inventory.created.wood+=cost;ps.colony.inventory.consumed.wood+=cost;}
+  store.set(saveKey,JSON.stringify(ps));check(pu.load(),'built station fixture uses paid construction ledger');
+  pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  clickProd(690,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
+  check(pu.productionState().batches.length===2&&pu.productionState().batches.map(b=>b.recipe).join(',')==='mill,bake','actual map queues one batch at each station');
+  clickProd(807,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  check(pu.productionState().batches.length===1&&pu.productionState().batches[0].recipe==='bake','actual cancel tool removes station head only');
+  clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  pu.input('escape');for(const p of pu.colonyState().pawns)pu.setColonyPriority(p.id,'off');
+  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1220,327);pu.step(0);
+  check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
+  pu.input('c');pu.setSpeed(6);
+  for(let i=0;i<35&&pu.productionState().completed.bake===0;i++)pu.step(120);
+  check(pu.productionState().completed.mill===1&&pu.productionState().completed.bake===1,'UI-created batches complete grain to flour to bread in generated world');
+  pu.setSpeed(0);check(pu.save(),'full-game production save');
+  const productionRaw=store.get(saveKey),productionReload=boot().game;
+  check(productionReload.save()&&store.get(saveKey)===productionRaw,'full-game production and risk state restore exactly');
+  const corruptProd=JSON.parse(productionRaw);corruptProd.colony.production.completed.bake++;store.set(saveKey,JSON.stringify(corruptProd));
+  check(!productionReload.load(),'full game rejects forged production completion counter');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }

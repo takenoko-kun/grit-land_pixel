@@ -1239,7 +1239,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const availableKind=k=>inventory.stacks.reduce((n,s)=>n+(s.kind===k?available(s):0),0);
   const mealsReserved=()=>pawns.reduce((n,p)=>n+(p.job?.type==='eat'?p.job.amount:0),0);
   const drinksReserved=()=>pawns.reduce((n,p)=>n+(p.job?.type==='drink'?p.job.amount:0),0);
-  const woodReserved=()=>pawns.reduce((n,p)=>n+(p.job?.type==='buildFetch'?p.job.amount:0),0);
+  const woodReserved=()=>pawns.reduce((n,p)=>n+(p.job?.type==='buildFetch'||p.job?.type==='productionFetch'&&stackById(p.job.stackId)?.kind==='wood'?p.job.amount:0),0);
   const foodFree=()=>availableKind('food'),waterFree=()=>availableKind('water'),woodFree=()=>availableKind('wood');
   function transfer(s,amount,place,owner,point=null,claim=null){
     if(!s||stackById(s.id)!==s||!Number.isSafeInteger(amount)||amount<1||amount>s.amount-reservedAmount(s.id,claim))return null;
@@ -2311,7 +2311,7 @@ function drawGroundStack(s){
   }else{
     for(let i=0;i<n;i++){const q=P(-4+i*4,0,0),xx=q[0],yy=q[1];poly([[xx-4,yy-7],[xx-2,yy-10],[xx+2,yy-10],[xx+4,yy-7],[xx+5,yy-1],[xx+2,yy+1],[xx-4,yy]],color(C.water1),color(C.deep));rect(xx-2,yy-8,3,2,color(C.waterHi));rect(xx-2,yy-11,4,2,color(C.wood3));}
   }
-  if(s.reserved){rect(x-2,y+5,4,2,color(C.gold1));}
+  if(s.risk){rect(x-2,y-14,4,3,'#b68959');}if(s.reserved){rect(x-2,y+5,4,2,color(C.gold1));}
 }
 // Render-only occupancy lookup, rebuilt once per frame. It never changes simulation occupancy.
 let artPlots=new Map();
@@ -2444,7 +2444,7 @@ function drawColonyOverlay(){
   if(stockTab){drawStockOverlay();return;}
   if(buildTab){drawBuildOverlay();return;}
   panel(350,115,580,490,C.gold1);pixelText('集落管理 · 住民の暮らし',640,134,20,color(C.gold1),'center');
-  pixelText('備蓄　木材 '+colony.stock.wood+'　石材 '+colony.stock.stone+'　食料 '+colony.stock.food+'　水 '+colony.stock.water+'　小麦 '+colony.stock.grain,375,172,15,'#e8dfbd');
+  pixelText('備蓄　木材 '+colony.stock.wood+'　石材 '+colony.stock.stone+'　食料 '+colony.stock.food+'　水 '+colony.stock.water+'　小麦 '+colony.stock.grain+'　粉 '+colony.stock.flour,375,172,14,'#e8dfbd');
   pixelText('住民 / 行動・症状　　生活欲求・健康　　担当作業',375,208,14,'#a4b6a3');
   for(let i=0;i<colony.pawns.length;i++){
     const p=colony.pawns[i],y=236+i*88;
