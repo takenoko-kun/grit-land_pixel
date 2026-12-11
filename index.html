@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.13.1</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.14</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -2429,7 +2429,31 @@ function drawGroundStack(s){
   if(s.risk>0){poly([[x,y-19],[x+5,y-12],[x-5,y-12]],'#bd9055','#554738');rect(x,y-17,1,3,'#fff0c8');rect(x,y-13,1,1,'#fff0c8');}if(s.reserved){rect(x-2,y+5,4,2,color(C.gold1));}
 }
 // Render-only occupancy lookup, rebuilt once per frame. It never changes simulation occupancy.
+// ARCHITECTURE_ART: native pixel dimensions, not collision/room rules.
+const ARCHITECTURE_ART=Object.freeze({tile:24,wallHeight:42,wallHalf:4,doorClear:38,doorHalf:8,cutawayHeight:8,bedLength:24,bedWidth:18,mattressTop:10,bedHead:19,millTop:26,ovenTop:34});
 let artPlots=new Map();
+function architectureOverlap(w,a){
+  return w.depth>a.depth+.00001&&Math.abs(w.x-a.x)<24+a.halfWidth&&
+    a.y+a.bottom>=w.y-ARCHITECTURE_ART.wallHeight-8&&a.y-a.height<=w.y+8;
+}
+function architectureCutaways(now=elapsed){
+  const actors=[player,...colony.pawns].map(actor=>{
+    const v=actorVisual(actor,now),p=screenPos(v.x,v.y),profile=actorAppearance(actor);
+    const bounds=profile&&characterArt?.bounds(profile.faceId,profile.bodyId,profile,v.pose);
+    return {x:p.x,y:p.y-v.z,depth:v.x+v.y+(v.bed?.001:0),height:bounds?.height??40,halfWidth:bounds?.halfWidth??14,bottom:bounds?.bottom??5};
+  });
+  const ids=new Set();
+  for(const p of colony.plots){
+    if(p.status!=='built'||!['wall','door'].includes(p.kind)||!isExploredPoint(p))continue;
+    const q=screenPos(p.x,p.y);
+    if(onScreen(q,60)&&actors.some(a=>architectureOverlap({...q,depth:p.x+p.y},a)))ids.add(p.id);
+  }
+  return ids;
+}
+function buildingArtHeight(p){
+  if(p.status!=='built')return 15;
+  return ({wall:ARCHITECTURE_ART.wallHeight+8,door:ARCHITECTURE_ART.wallHeight+8,bed:ARCHITECTURE_ART.bedHead+8,mill:ARCHITECTURE_ART.millTop+8,oven:ARCHITECTURE_ART.ovenTop+9,floor:12})[p.kind]??15;
+}
 function plotArtKey(x,y){return Math.floor(x)+','+Math.floor(y);}
 function wallLinks(p){
   if(p.artLinks)return p.artLinks;
@@ -2447,9 +2471,11 @@ function wallBeam(P,u0,v0,u1,v1,h){
     isoLine(P,[u0,v1,z],[u1,v1,z],color(C.wood0));isoLine(P,[u1,v0,z],[u1,v1,z],color(C.wood0));
     if(z+1<h)isoLine(P,[u0+1,v1,z+1],[u1-1,v1,z+1],color(C.wood3));
   }
-  for(let u=u0+4;u<u1-2;u+=9){const z=3+Math.floor(artHash(u,Math.round(v1),31)*Math.max(1,h-5));isoLine(P,[u,v1,z],[Math.min(u+3,u1),v1,z],color(C.wood1));}
+  for(let u=u0+4;u<u1-2;u+=9){const z=Math.min(h-1,3+Math.floor(artHash(u,Math.round(v1),31)*Math.max(1,h-5)));if(z>0)isoLine(P,[u,v1,z],[Math.min(u+3,u1),v1,z],color(C.wood1));}
+  const base=Math.min(2,h);isoPoly(P,[[u0,v1,0],[u1,v1,0],[u1,v1,base],[u0,v1,base]],color(C.wood1));isoLine(P,[u0,v1,h],[u1,v1,h],color(C.wood3));
+  if(h>=12)for(const z of [4,h-4]){const q=P(u1-1,v1,z);rect(q[0],q[1],1,2,color(C.ink));}
 }
-function drawTimberWall(P,p,h=29){
+function drawTimberWall(P,p,h=ARCHITECTURE_ART.wallHeight){
   const a=wallLinks(p),u=a.u0||a.u1,v=a.v0||a.v1;
   if(!u&&!v){wallBeam(P,-12,-4,12,4,h);return;}
   const pieces=[];
@@ -2458,44 +2484,69 @@ function drawTimberWall(P,p,h=29){
   pieces.sort((a,b)=>a[2]+a[3]-b[2]-b[3]);
   for(const q of pieces)wallBeam(P,...q,h);
 }
-function drawWoodFloor(P){
+function drawWoodFloor(P,p={}){
+  const ix=Math.floor(p.x||0),iy=Math.floor(p.y||0);
   isoPoly(P,[[-12,-12,0],[12,-12,0],[12,12,0],[-12,12,0]],color(C.wood1));
   for(let v=-12;v<12;v+=4){
-    isoPoly(P,[[-12,v,.2],[12,v,.2],[12,v+3.8,.2],[-12,v+3.8,.2]],color(v%3===0?C.wood3:C.wood2));
-    isoLine(P,[-12,v+3.7,.3],[12,v+3.7,.3],color(C.wood0));
-    const u=v%8===0?-3:4;isoLine(P,[u,v,.3],[u,v+3.7,.3],color(C.wood1));
-    isoLine(P,[-10,v+1,.3],[-3,v+1,.3],color(C.wood3));
+    const row=(v+12)/4,seed=artHash(ix,iy*6+row,343);
+    const face=mixHex(color(C.wood2),color(C.wood3),.24+seed*.42);
+    isoPoly(P,[[-12,v,.15],[12,v,.15],[12,v+3.85,.15],[-12,v+3.85,.15]],face);
+    isoLine(P,[-12,v+3.7,.25],[12,v+3.7,.25],color(C.wood0));
+    const u=((ix+iy+row)%3+3)%3*6-6;
+    isoLine(P,[u,v+.2,.25],[u,v+3.7,.25],color(C.wood1));
+    const lo=-10+Math.round(seed*5);
+    isoLine(P,[lo,v+1,.25],[lo+5,v+1,.25],mixHex(face,color(C.wood3),.42));
+    if(seed>.62)isoLine(P,[u+2,v+2.7,.25],[Math.min(11,u+5),v+2.7,.25],color(C.wood1));
   }
 }
 function drawBed(P,progress=1){
-  for(const u of [-10,8])for(const v of [-8,6])timberBlock(P,u,v,u+3,v+3,0,5,C.wood2,C.wood1,C.wood0);
-  timberBlock(P,-11,-9,11,9,4,8,C.wood3,C.wood2,C.wood1);
+  const h=Math.max(2,Math.round(5*progress));
+  for(const u of [-12,9])for(const v of [-9,6])timberBlock(P,u,v,u+3,v+3,0,h,C.wood3,C.wood2,C.wood1);
+  if(progress<.30)return;
+  timberBlock(P,-12,-9,12,9,4,8,C.wood3,C.wood2,C.wood1);
   if(progress<.70)return;
-  timberBlock(P,-11,-9,-8,9,8,17,C.wood3,C.wood2,C.wood1);
-  isoPoly(P,[[-8,-7,9],[9,-7,9],[9,7,9],[-8,7,9]],color(C.cloth1),color(C.deep));
-  isoPoly(P,[[-8,7,9],[9,7,9],[9,7,6],[-8,7,6]],color(C.cloth0));
-  isoPoly(P,[[-7,-6,10],[-2,-6,10],[-2,6,10],[-7,6,10]],color(C.white),color(C.stone1));
-  isoPoly(P,[[0,-7,9.4],[2,-7,9.4],[2,7,9.4],[0,7,9.4]],color(C.gold0));
-  for(let u=3;u<9;u+=3)isoLine(P,[u,-6,9.4],[u+1,5,9.4],color(C.cloth0));
+  timberBlock(P,-12,-9,-9,9,8,ARCHITECTURE_ART.bedHead,C.wood3,C.wood2,C.wood1);
+  timberBlock(P,9,-9,12,9,8,12,C.wood3,C.wood2,C.wood1);
+  isoPoly(P,[[-9,-7.5,10],[9,-7.5,10],[9,7.5,10],[-9,7.5,10]],mixHex(color(C.cloth1),color(C.white),.16),color(C.deep));
+  isoPoly(P,[[-9,7.5,8],[9,7.5,8],[9,7.5,10],[-9,7.5,10]],color(C.cloth0));
+  isoPoly(P,[[-8,-6,11],[-2,-6,11],[-1,-5,11],[-1,5,11],[-2,6,11],[-8,6,11]],color(C.white),color(C.stone1));
+  isoLine(P,[-7,-5,11.2],[-2,-5,11.2],mixHex(color(C.white),color(C.cloth1),.28));
+  isoPoly(P,[[-.5,-7.5,10.5],[8.8,-7.5,10.5],[8.8,7.5,10.5],[-.5,7.5,10.5]],color(C.cloth1));
+  isoPoly(P,[[-.5,7.5,10.5],[8.8,7.5,10.5],[8.8,7.5,8],[-.5,7.5,8]],color(C.cloth0));
+  for(const u of [0,1.5,7.2])isoLine(P,[u,-7,10.6],[u,7,10.6],color(u===0?C.gold0:C.cloth0));
+  for(const v of [-5,0,5])isoLine(P,[4,v,10.6],[6,v+.6,10.6],mixHex(color(C.cloth1),color(C.white),.22));
 }
-function drawWoodDoor(P,p,progress=1){
+function drawWoodDoor(P,p,progress=1,limit=ARCHITECTURE_ART.wallHeight){
   P=along(P,wallAxis(p));
-  timberBlock(P,-12,-4,12,4,0,2,C.wood2,C.wood1,C.wood0);
-  const h=Math.max(4,Math.round(29*progress));
-  for(const u of [-12,8])timberBlock(P,u,-4,u+4,4,2,h,C.wood3,C.wood2,C.wood1);
-  if(progress<.8)return;
-  timberBlock(P,-12,-4,12,4,26,30,C.wood3,C.wood2,C.wood1);
-  if(p.closed){
-    wallBeam(P,-8,-2,8,2,26);
-    for(let u=-5;u<8;u+=4)isoLine(P,[u,2.1,3],[u,2.1,25],color(C.wood0));
-    const knob=P(5,2.4,14);rect(knob[0]-1,knob[1]-1,3,2,color(C.gold1));
-  }else{
-    // Hinged along the post, with the crossing left visibly empty.
-    timberBlock(P,-8,-2,-6,10,2,25,C.wood3,C.wood2,C.wood1);
-    for(let v=1;v<10;v+=3)isoLine(P,[-5.9,v,3],[-5.9,v,24],color(C.wood0));
-    const knob=P(-5.8,8,14);rect(knob[0],knob[1],2,2,color(C.gold1));
+  const h=Math.min(limit,Math.max(2,Math.round(ARCHITECTURE_ART.wallHeight*progress))),top=Math.min(h,ARCHITECTURE_ART.doorClear);
+  timberBlock(P,-12,-4,12,4,0,Math.min(2,h),C.wood2,C.wood1,C.wood0);
+  if(h<=2)return;
+  if(progress>=.55){
+    if(p.closed){
+      timberBlock(P,-8,-2,8,2,2,top,C.wood3,C.wood2,C.wood1);
+      if(top>4)for(let u=-4;u<8;u+=4)isoLine(P,[u,2.1,3],[u,2.1,top-1],color(C.wood0));
+      for(const zz of [6,top-6])if(zz>2&&zz+2<top)isoPoly(P,[[-7,2.2,zz],[7,2.2,zz],[7,2.2,zz+2],[-7,2.2,zz+2]],color(C.wood1));
+      if(top>=16){const q=P(5,2.4,Math.min(17,top-4));rect(q[0]-1,q[1]-1,3,2,color(C.gold1));}
+    }else{
+      timberBlock(P,-8,-2,-6,10,2,top,C.wood3,C.wood2,C.wood1);
+      if(top>4)for(let v=1;v<10;v+=3)isoLine(P,[-5.9,v,3],[-5.9,v,top-1],color(C.wood0));
+      for(const zz of [6,top-6])if(zz>2&&zz+2<top)isoPoly(P,[[-5.8,-1,zz],[-5.8,9,zz],[-5.8,9,zz+2],[-5.8,-1,zz+2]],color(C.wood1));
+      if(top>=16){const q=P(-5.8,8,Math.min(17,top-4));rect(q[0],q[1],2,2,color(C.gold1));}
+    }
   }
+  for(const u of [-12,8])timberBlock(P,u,-4,u+4,4,2,h,C.wood3,C.wood2,C.wood1);
+  if(h>ARCHITECTURE_ART.doorClear)timberBlock(P,-12,-4,12,4,ARCHITECTURE_ART.doorClear,h,C.wood3,C.wood2,C.wood1);
 }
+function drawCutawayStructure(P,p){
+  const alpha=ctx.globalAlpha??1;
+  ctx.globalAlpha=alpha*.24;
+  if(p.kind==='wall')drawTimberWall(P,p);else drawWoodDoor(P,p);
+  ctx.globalAlpha=alpha;
+  if(p.kind==='wall')drawTimberWall(P,p,ARCHITECTURE_ART.cutawayHeight);
+  else drawWoodDoor(P,p,1,ARCHITECTURE_ART.cutawayHeight);
+  if(p.kind==='door'){const Q=along(P,wallAxis(p));isoLine(Q,[-7,0,2.2],[7,0,2.2],p.closed?'#b98562':'#a8bd83',2);}
+}
+
 // A station's visual state is a read-only projection of its FIFO head and actual worker.
 function productionVisuals(){
   const state=colony.productionState(),out=new Map(),workers=new Map();
@@ -2577,7 +2628,7 @@ function drawProductionStation(P,kind,progress=1,view=null,now=elapsed){
     if(view.queued>1)rect(q[0]+8,q[1]+5,Math.min(3,view.queued-1),2,inks.ready);
   }
 }
-function drawBuildPlot(p,now=elapsed,productionView=null){
+function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
   if(p.status==='empty')return;
   const {x,y}=screenPos(p.x,p.y),P=isoLocal(x,y),def=colony.defs[p.kind];if(!def)return;
   if(p.status==='planned'){
@@ -2585,13 +2636,14 @@ function drawBuildPlot(p,now=elapsed,productionView=null){
     diamond(x,y,'#607c7438','#9dc7bc');
     for(const [u,v] of [[-10,-10],[-10,10],[10,-10],[10,10]]){const q=P(u,v,0);rect(q[0],q[1]-5,2,6,color(C.wood2));rect(q[0],q[1]-5,2,1,color(C.white));}
     const a=ctx.globalAlpha??1;ctx.globalAlpha=a*.70;
-    if(progress>0){if(p.kind==='wall')drawTimberWall(P,p,Math.max(2,Math.floor(progress*29)));else if(p.kind==='floor'){ctx.globalAlpha=a*progress;drawWoodFloor(P);}else if(p.kind==='door')drawWoodDoor(P,p,progress);else if(p.kind==='mill'||p.kind==='oven')drawProductionStation(P,p.kind,progress);else drawBed(P,progress);}
+    if(progress>0){if(p.kind==='wall')drawTimberWall(P,p,Math.max(2,Math.floor(progress*ARCHITECTURE_ART.wallHeight)));else if(p.kind==='floor'){ctx.globalAlpha=a*progress;drawWoodFloor(P,p);}else if(p.kind==='door')drawWoodDoor(P,p,progress);else if(p.kind==='mill'||p.kind==='oven')drawProductionStation(P,p.kind,progress);else drawBed(P,progress);}
     else if(materials>0){for(let i=0;i<Math.ceil(materials*3);i++)timberBlock(P,-7,-6+i*4,7,-3+i*4,0,3,C.wood3,C.wood2,C.wood1);}
     ctx.globalAlpha=a;
     rect(x-12,y+8,24,5,color(C.deep));if(materials>0)rect(x-11,y+9,Math.max(1,Math.round(22*materials)),1,'#a7c7b7');if(progress>0)rect(x-11,y+11,Math.max(1,Math.round(22*progress)),1,color(C.gold1));return;
   }
-  if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
-  else if(p.kind==='floor')drawWoodFloor(P);
+  if(cutaway&&['wall','door'].includes(p.kind)){drawShadow(x,y,8);drawCutawayStructure(P,p);}
+  else if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
+  else if(p.kind==='floor')drawWoodFloor(P,p);
   else if(p.kind==='door'){drawShadow(x,y,10);drawWoodDoor(P,p);}
   else if(p.kind==='mill'||p.kind==='oven'){drawShadow(x,y,12);drawProductionStation(P,p.kind,1,productionView,now);}
   else{drawShadow(x,y,12);drawBed(P);}
@@ -3088,7 +3140,7 @@ function drawWorld(now){
       }else{const p=tilePoint(x,y),reason=buildMode&&colony.defs[buildMode]?colony.placementReason(buildMode,x,y):null;diamond(p.x,p.y,buildMode?(reason?'#a74b3c44':'#9ebc6944'):null,buildMode?(reason?'#e19b7e':'#c8df9d'):walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
     }
   }
-  const stationViews=productionVisuals(),drawables=[];
+  const stationViews=productionVisuals(),cutaways=architectureCutaways(now),drawables=[];
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(const o of objects){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3||!onScreen(screenPos(o.x,o.y),150))continue;
@@ -3099,7 +3151,7 @@ function drawWorld(now){
   for(const p of pickups){if(!p.taken&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),25))drawables.push({depth:p.x+p.y,kind:'pickup',p});}
   for(const s of [{...colony.camp,kind:'camp'},...colony.sites])if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),35))drawables.push({depth:s.x+s.y,kind:'colonySite',s});
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))for(const item of s.items)drawables.push({depth:s.x+s.y+.0004,kind:'groundStack',s:{...item,x:s.x,y:s.y}});
-  for(const p of colony.plots)if(p.kind!=='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),48))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
+  for(const p of colony.plots)if(p.kind!=='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),60))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
   for(const s of colony.groundStacks())if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))drawables.push({depth:s.x+s.y+.0005,kind:'groundStack',s});
   for(const p of colony.pawns){const v=actorVisual(p,now);if(onScreen(screenPos(v.x,v.y),56))drawables.push({depth:v.x+v.y+(v.bed?.001:0),kind:'settler',p});}
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
@@ -3109,7 +3161,7 @@ function drawWorld(now){
     else if(d.kind==='colonySite')drawColonySite(d.s,now);
     else if(d.kind==='groundStack')drawGroundStack(d.s);
     else if(d.kind==='farmCrop')drawFarmCrop(d.f,now);
-    else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null);
+    else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null,cutaways.has(d.p.id));
     else if(d.kind==='settler')drawPlayer(now,d.p);
     else if(d.kind==='pickup')drawPickup(d.p,now);
     else{
@@ -3398,7 +3450,7 @@ function pickScene(x,y){
   for(const s of colony.groundStacks()){if(!isExploredPoint(s))continue;const q=groundStackPos(s);if(Math.abs(x-q.x)<=10&&y>=q.y-15&&y<=q.y+6)hits.push({id:s.id,depth:s.x+s.y+.0005,actor:false});}
   for(const f of colony.farmTiles()){if(!isExploredPoint(f))continue;const q=screenPos(f.x,f.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.05)hits.push({id:f.id,depth:f.x+f.y-.0003,actor:false});}
   for(const s of colony.storageCells()){if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.2)hits.push({id:s.id,depth:s.x+s.y+.0003,actor:false});}
-  for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-(p.kind==='wall'&&p.status==='built'?38:15)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
+  for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-buildingArtHeight(p)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
   for(const o of objects){
     if(!isExploredPoint(o))continue;const q=screenPos(o.x,o.y);
     const width=o.kind==='tree'?55:o.kind==='temple'?75:['ruins','waterfall','plaza','crystalGarden'].includes(o.kind)?60:o.kind==='shrine'?35:20;
@@ -3592,6 +3644,7 @@ function developerInfo(){
     camp:{...colony.camp},
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
     inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),people:colony.personState(),
+    architecture:{scale:{...ARCHITECTURE_ART},cutaways:[...architectureCutaways()]},
     plots:colony.state().plots,
     defs:Object.fromEntries(Object.entries(colony.defs).map(([k,v])=>[k,{...v}])),
     objects:objects.reduce((out,o)=>(out[o.kind]=(out[o.kind]||0)+1,out),{}),
@@ -3600,7 +3653,7 @@ function developerInfo(){
 }
 function renderDeveloperBuilding(kind,target){
   if(!DEVELOPER_TOOLS||!target?.getContext)return false;
-  const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused'];
+  const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused','wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'];
   if(!known.includes(kind))return false;
   const old=ctx,g=target.getContext('2d');if(!g)return false;
   ctx=g;g.save();
@@ -3609,7 +3662,11 @@ function renderDeveloperBuilding(kind,target){
     g.translate(Math.floor(target.width/2)-W/2,target.height-24-H/2);
     const at={x:cam.x,y:cam.y,kind,variant:0,phase:0,amount:12,max:24};
     const links={u0:false,u1:false,v0:false,v1:false};
-    if(['wall','bed','floor','door','door-closed','wall-corner','wall-demolish'].includes(kind))drawBuildPlot({...at,kind:kind.split('-')[0],status:'built',progress:0,closed:kind==='door-closed',demolish:kind==='wall-demolish',demolishProgress:2,artLinks:kind==='wall-corner'?{...links,u0:true,v1:true}:links});
+    if(['wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'].includes(kind)){
+      const vertical=kind==='wall-v'||kind==='wall-v-cutaway'||kind==='door-v';
+      drawBuildPlot({...at,kind:kind.split('-')[0],status:'built',closed:kind.startsWith('door'),progress:0,artLinks:vertical?{...links,v0:true,v1:true}:links},elapsed,null,kind.endsWith('cutaway'));
+    }
+    else if(['wall','bed','floor','door','door-closed','wall-corner','wall-demolish'].includes(kind))drawBuildPlot({...at,kind:kind.split('-')[0],status:'built',progress:0,closed:kind==='door-closed',demolish:kind==='wall-demolish',demolishProgress:2,artLinks:kind==='wall-corner'?{...links,u0:true,v1:true}:links});
     else if(kind.endsWith('-plan')||kind==='wall-materials'||kind==='wall-progress')drawBuildPlot({...at,kind:kind.split('-')[0],status:'planned',materials:kind==='wall-materials'?3:kind==='wall-progress'?4:0,progress:kind==='wall-progress'?5:0,artLinks:links});
     else if(/^(mill|oven)(-(materials|ready|active|paused))?$/.test(kind)){
       const [station,mode]=kind.split('-'),view=mode?{mode,active:mode==='active',queued:1,progress:['active','paused'].includes(mode)?.55:0,delivered:station==='mill'?{grain:mode==='materials'?1:2}:{flour:2,wood:mode==='materials'?0:1}}:null;
