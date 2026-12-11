@@ -57,7 +57,10 @@ def review(browser, url, out):
         response = page.goto(url, wait_until="load")
         check(response is not None and response.ok, f"HTTP success: {width}x{height}")
         page.wait_for_function("!!window.__game")
-        page.locator("#start").click()
+        if page.locator("#compact-start").is_visible():
+            page.locator("#compact-start").click()
+        else:
+            page.locator("#start").click()
         page.evaluate("""() => {
             const g=window.__game;
             g.setSpeed(0);
@@ -203,8 +206,58 @@ def review(browser, url, out):
         page.touchscreen.tap(*game_point(page, 1180, 300))
         page.wait_for_function("!window.__game.getState().camera.touchMoveMode")
         check(True, "real touchscreen tap restores selection mode")
+        check(page.locator("#compact-ui").get_attribute("data-layout") == "landscape", "landscape compact menu available")
+        check(page.locator("#compact-body").is_hidden(), "landscape drawer initially folded")
+        page.locator("#compact-toggle").tap()
+        check(page.locator("#compact-body").is_visible(), "landscape native touch drawer opens")
+        check(page.locator("#compact-residents p").count() == 3, "landscape resident details available")
+        screenshot(page, "20-compact-landscape")
+        page.locator("#compact-toggle").tap()
+        check(page.locator("#compact-body").is_hidden(), "landscape drawer can fold again")
     finally:
         context.close()
+    # Native CSS-pixel controls on portrait phones: no scaled-down Canvas text.
+    for width, height in [(390, 844), (320, 568)]:
+        context, page = start(width, height, mobile=True)
+        try:
+            page.wait_for_function("document.querySelector('#compact-ui').dataset.layout==='portrait'")
+            check(page.locator("#compact-body").is_visible(), f"portrait controls visible: {width}x{height}")
+            canvas = page.locator("#game").bounding_box()
+            compact = page.locator("#compact-ui").bounding_box()
+            check(compact["y"] >= canvas["y"] + canvas["height"] - 1 and
+                  compact["x"] >= 0 and compact["x"] + compact["width"] <= width + 1 and
+                  compact["y"] + compact["height"] <= height + 1,
+                  f"portrait panel fits below game: {width}x{height}")
+            check(page.locator("#compact-ui button:visible").evaluate_all(
+                "(els)=>els.every(e=>e.getBoundingClientRect().height>=44)"),
+                "native visible buttons have 44px touch targets")
+            check(page.locator("#compact-residents p").count() == 3, "portrait reads all actual residents")
+            check("健康" in page.locator("#compact-residents").inner_text(), "portrait health detail is text")
+            check("飲水" in page.locator("#compact-stock").inner_text(), "portrait stock detail is text")
+            stable = page.evaluate("JSON.stringify(window.__game.colonyState())")
+            page.locator("#compact-zoom-in").tap()
+            check(page.evaluate("window.__game.getState().camera.zoom") == 1.25, "native zoom action")
+            page.locator("#compact-zoom-reset").tap()
+            page.locator("#compact-touch-mode").tap()
+            check(page.evaluate("window.__game.getState().camera.touchMoveMode"), "native touch mode action")
+            page.locator("#compact-touch-mode").tap()
+            page.locator("#compact-colony").tap()
+            check(page.evaluate("window.__game.getState().colonyOpen"), "native colony navigation")
+            page.locator("#compact-close-view").tap()
+            check(not page.evaluate("window.__game.getState().colonyOpen"), "native modal close")
+            check(page.evaluate("JSON.stringify(window.__game.colonyState())") == stable,
+                  "native zoom, navigation and inspection do not mutate colony while stopped")
+            page.locator("#compact-resident-details summary").scroll_into_view_if_needed()
+            screenshot(page, f"21-compact-portrait-{width}")
+            page.locator("#compact-toggle").tap()
+            check(page.locator("#compact-body").is_hidden(), "portrait drawer folds")
+            page.locator("#compact-toggle").tap()
+            page.locator("#dev-tab-characters").tap()
+            check(page.locator("#compact-ui").is_hidden(), "compact controls hidden on development tab")
+            page.locator("#dev-tab-game").tap()
+            check(page.locator("#compact-ui").is_visible(), "compact controls return on game tab")
+        finally:
+            context.close()
     # Preview URL hides the development console; standalone export is tested separately by Node.
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     try:
