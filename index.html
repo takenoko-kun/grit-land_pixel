@@ -463,7 +463,7 @@ function updateFootprints(){
     if(d>1.9)continue;
     const x=a.x-dy/d*.09*side,y=a.y+dx/d*.09*side,t=terrainAt(Math.floor(x),Math.floor(y));
     if(t<0||t===TERR.water||t===TERR.stone||!isExploredPoint({x,y})||colony.plotAt(x,y,'floor')?.status==='built')continue;
-    footprints.push({x,y,dx:dx/d,dy:dy/d,born:elapsed,wet:weather==='雨'});
+    footprints.push({actorId:id,x,y,dx:dx/d,dy:dy/d,born:elapsed,wet:weather==='雨'});
     if(footprints.length>TRAIL_LIMIT)footprints.shift();
   }
   for(const id of trailSamples.keys())if(!seen.has(id))trailSamples.delete(id);
@@ -3934,7 +3934,7 @@ function developerInfo(){
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
     inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),people:colony.personState(),mood:colony.moodState(),
     architecture:{scale:{...ARCHITECTURE_ART},cutaways:[...architectureCutaways()]},
-    lighting:{sources:lights,actors:lightActors,footprints:footprints.length,trailLimit:TRAIL_LIMIT,seasonLinked:false,blockers:blockers.size},
+    lighting:{sources:lights,actors:lightActors,footprints:footprints.length,footprintsByActor:footprints.reduce((m,f)=>(m[f.actorId]=(m[f.actorId]||0)+1,m),{}),trailLimit:TRAIL_LIMIT,seasonLinked:false,blockers:blockers.size},
     plots:colony.state().plots,
     defs:Object.fromEntries(Object.entries(colony.defs).map(([k,v])=>[k,{...v}])),
     objects:objects.reduce((out,o)=>(out[o.kind]=(out[o.kind]||0)+1,out),{}),
