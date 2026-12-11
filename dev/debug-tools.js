@@ -113,6 +113,67 @@ function renderInteriorStudy(g,kind,w,h,drawAsset){
   }
   return true;
 }
+// Fixed lighting comparisons call the production renderer. Seasonal samples
+// are developer-only art prototypes: no calendar, crop or temperature changes.
+const LIGHT_STUDIES=Object.freeze([
+ ['night','月明かり・局所光なし'],['camp','焚き火・暖色'],['lantern','ランタン・暖色'],['crystal','水晶・寒色'],['oven','稼働中かまど・暖色']
+]);
+const SEASON_STUDIES=Object.freeze([['spring','春・若葉と花'],['summer','夏・深い緑'],['autumn','秋・紅葉と落ち葉'],['winter','冬・積雪と枯れ枝']]);
+function renderSeasonStudy(g,kind,w,h){
+  if(!SEASON_STUDIES.some(s=>s[0]===kind))return false;
+  const pal={
+    spring:{ground:['#8eaa67','#9cb675','#829e60'],grass:'#668c55',leaf:['#4b7049','#729b5a','#9ebe73','#c7d694'],bark:'#6f5541',accent:'#e4bdc7'},
+    summer:{ground:['#718f55','#7f9d5c','#69874f'],grass:'#4a7346',leaf:['#294c3c','#416e42','#699749','#98b462'],bark:'#68503b',accent:'#e2d091'},
+    autumn:{ground:['#a5945f','#b3a16a','#918651'],grass:'#8a774e',leaf:['#734a39','#a3603d','#c78d4c','#e5b562'],bark:'#72513c',accent:'#c56e40'},
+    winter:{ground:['#b5c7c3','#c6d5d0','#9fbbb8'],grass:'#839b99',leaf:['#536b66','#6d8780','#a3b9b3','#e2ece5'],bark:'#746b62',accent:'#e7efeb'}
+  }[kind];
+  const cx=w/2,cy=h-47;
+  const hash=(x,y,s)=>{let a=Math.imul(x+71,374761393)^Math.imul(y+113,668265263)^Math.imul(s+13,1274126177);a=Math.imul(a^(a>>>13),1274126177);return ((a^(a>>>16))>>>0)/4294967296;};
+  const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(a)),Math.max(1,Math.round(b)));};
+  function poly(points,c){g.beginPath();g.moveTo(Math.round(points[0][0]),Math.round(points[0][1]));for(let i=1;i<points.length;i++)g.lineTo(Math.round(points[i][0]),Math.round(points[i][1]));g.closePath();g.fillStyle=c;g.fill();}
+  function line(x,y,X,Y,c,width=1){g.beginPath();g.moveTo(Math.round(x),Math.round(y));g.lineTo(Math.round(X),Math.round(Y));g.strokeStyle=c;g.lineWidth=width;g.stroke();}
+  const p=(u,v)=>[cx+(u-v)*24,cy+(u+v-2)*12];
+  g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;
+  // Same native 48×24 tile scale as game. Hand-placed path through a 3×3 patch.
+  for(let sum=0;sum<=4;sum++)for(let u=0;u<3;u++){
+    const v=sum-u;if(v<0||v>=3)continue;const [x,y]=p(u,v),base=pal.ground[(u+v)%3],path=u===2;
+    poly([[x-24,y],[x,y-12],[x+24,y],[x,y+12]],path?(kind==='winter'?'#aab8b2':'#b29a72'):base);
+    for(let j=0;j<8;j++){
+      const ox=Math.floor(hash(u,v,j)*30-15),oy=Math.floor((hash(v,j,u)*2-1)*(8-Math.abs(ox)*.29));
+      rect(x+ox,y+oy,2+j%2,1,path?(kind==='winter'?'#d9e4df':'#8e7856'):pal.grass);
+      if(!path&&j%3===0){rect(x+ox,y+oy-2,1,2,pal.grass);if(kind==='spring'||kind==='autumn')rect(x+ox-1,y+oy-3,3,2,pal.accent);}
+    }
+  }
+  function tree(x,y,small=false){
+    const k=small?.67:1,tx=x,ty=y;
+    poly([[tx-8*k,ty],[tx-4*k,ty-5*k],[tx-3*k,ty-46*k],[tx-6*k,ty-60*k],[tx,ty-68*k],[tx+4*k,ty-50*k],[tx+4*k,ty-6*k],[tx+10*k,ty]],pal.bark);
+    line(tx-1*k,ty-3*k,tx-1*k,ty-55*k,kind==='winter'?'#b1a89b':'#a27c53',2);
+    for(const [dx,dy,X,Y] of [[0,-24,-21,-46],[0,-31,22,-54],[-1,-42,-16,-70],[1,-46,12,-78]]){
+      line(tx+dx*k,ty+dy*k,tx+X*k,ty+Y*k,pal.bark,3);
+      if(kind==='winter'){line(tx+X*k,ty+Y*k,tx+(X-7)*k,ty+(Y-10)*k,pal.bark,1);rect(tx+X*k-2,ty+Y*k-1,5,2,pal.accent);}
+    }
+    const clusters=kind==='winter'?[[-18,-46,13,6],[17,-54,12,5],[-13,-69,10,5],[10,-78,9,4]]:[[-23,-43,20,16],[23,-46,22,18],[-21,-63,22,18],[20,-65,20,20],[-6,-74,24,20],[9,-86,18,17],[-2,-55,27,18]];
+    for(const [i,[ox,oy,rx,ry]] of clusters.entries()){
+      const x0=tx+ox*k,y0=ty+oy*k,points=[];
+      for(let j=0;j<10;j++){const a=j*Math.PI/5,r=.84+hash(i,j,kind.length)*.24;points.push([x0+Math.cos(a)*rx*k*r,y0+Math.sin(a)*ry*k*r]);}
+      poly(points,pal.leaf[0]);poly(points.map(([xx,yy])=>[x0+(xx-x0)*.82,y0+(yy-y0)*.72-2*k]),pal.leaf[1]);
+      for(let j=0;j<11;j++){
+        const a=hash(j,i,17)*Math.PI*2,r=Math.sqrt(hash(i,j,31))*.78;
+        const X=x0+Math.cos(a)*rx*k*r,Y=y0+Math.sin(a)*ry*k*r-2*k;
+        rect(X,Y,3*k,2*k,pal.leaf[j%3===0?3:2]);
+        if(kind==='spring'&&j%4===0)rect(X,Y-1,2,2,pal.accent);
+      }
+    }
+  }
+  tree(...p(0,0),true);tree(...p(1,1),false);
+  for(let i=0;i<12;i++){
+    const [x,y]=p(i%2,2),ox=Math.round(hash(i,3,53)*28-14),oy=Math.round(hash(5,i,27)*12-6);
+    if(kind==='autumn'){rect(x+ox,y+oy,3,1,pal.accent);rect(x+ox+1,y+oy+1,2,1,pal.leaf[3]);}
+    else if(kind==='winter'){rect(x+ox,y+oy,5,2,pal.leaf[3]);}
+    else if(i%2===0){rect(x+ox,y+oy-2,1,3,pal.grass);rect(x+ox-1,y+oy-3,3,2,pal.accent);}
+  }
+  return true;
+}
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('ja-JP'):'—';
 const pct=n=>Number.isFinite(n)?Math.round(n)+'%':'—';
@@ -134,6 +195,7 @@ const css=[
  '.dev-character-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dev-char-row{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}.dev-sprite-field{height:248px;background:repeating-linear-gradient(135deg,#253b2c 0 14px,#293f30 14px 28px);border:1px solid #4c6250;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:12px}.dev-sprite-field figure,.dev-frames figure{margin:0;text-align:center}.dev-sprite-field figcaption,.dev-frames figcaption{font-size:10px;color:#c6d4c3}.dev-sprite-field canvas,.dev-frames canvas{display:block;width:48px;height:56px;image-rendering:pixelated;cursor:default;margin:auto}.dev-sprite-field canvas[data-large]{width:192px;height:224px}.dev-frames canvas{width:96px;height:112px}.dev-frames{display:flex;gap:12px;align-items:center;justify-content:space-around;padding:7px 4px;margin:9px 0;background:#182a23;border-radius:4px;flex-wrap:wrap}.dev-swatch{display:inline-block;width:16px;height:16px;margin-right:4px;border:1px solid #ffffff28;border-radius:2px;vertical-align:middle}.dev-try{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.dev-try button{font-weight:600}.dev-applied{font-size:12px;color:#dfcc96}',
  '.dev-face-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}.dev-face-card{display:flex;flex-direction:column}.dev-face-card p{flex:1;min-height:39px}.dev-face-visual{height:130px;display:flex;align-items:center;justify-content:center;gap:12px;background:#2c4534;border:1px solid #4b6651;border-radius:4px;margin-top:5px}.dev-face-visual figure{margin:0;text-align:center}.dev-face-visual canvas{display:block;width:48px;height:56px;margin:auto;image-rendering:pixelated;cursor:default}.dev-face-visual canvas[data-head]{width:126px;height:96px}.dev-face-visual figcaption{font-size:11px;color:#c6d4c3;margin-top:4px}.dev-face-card .dev-try{margin-top:4px}.dev-face-card .dev-try button{width:100%;font-size:12px}',
  '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
+ '.dev-light-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.dev-light-pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}.dev-light-pair figure{margin:0;text-align:center}.dev-light-pair canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#182b35;border:1px solid #41564b}.dev-light-pair figcaption{font-size:11px;color:#a8baad}.dev-season-card canvas{display:block;width:220px;height:auto;max-width:100%;margin:auto;image-rendering:pixelated;background:#273c2e;border:1px solid #455e4b}',
  '.dev-interior-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.dev-interior-room canvas{display:block;width:360px;height:auto;max-width:100%;image-rendering:pixelated;background:#304536;border:1px solid #455e4b;margin:auto}.dev-interior-room p{font-size:12px;color:#b7c9b7}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
  '.dev-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:5px}.dev-table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;white-space:nowrap}.dev-table-wrap th{background:#293d32;color:#d6e0cb;font-weight:600}.dev-table-wrap td,.dev-table-wrap th{padding:8px 10px;border-bottom:1px solid #354b40}.dev-table-wrap tr:last-child td{border-bottom:0}.dev-table-wrap tbody tr:nth-child(even){background:#1c2c26}',
@@ -181,13 +243,16 @@ function createWorkspace(game,doc,win){
       '<article class="dev-card dev-face-card"><h3><span class="dev-chip">'+d.id+'</span>'+esc(d.name)+'</h3><div class="dev-face-visual"><figure>'+frameCanvas(d,true)+'<figcaption>顔の拡大 6×</figcaption></figure><figure>'+frameCanvas(d)+'<figcaption>全身 1×</figcaption></figure></div><p>'+esc(d.description)+'</p><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この顔をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
   }
+  function environmentHTML(){
+    return '<section class="dev-section"><h2>夜間照明の比較</h2><p class="dev-muted">同じ木壁・同じ人物を、実ゲームの照明描画器で比較します。光源の強さは比較用の固定値。現在の時刻・天候やゲーム状態を変更しません。</p><div class="dev-light-grid">'+LIGHT_STUDIES.map(([id,n])=>'<article class="dev-card"><h3>'+esc(n)+'</h3><div class="dev-light-pair"><figure><canvas width="120" height="112" data-light-preview="'+id+'" data-light-kind="wall" aria-label="'+esc(n)+'の木壁"></canvas><figcaption>木壁</figcaption></figure><figure><canvas width="120" height="112" data-light-preview="'+id+'" data-light-kind="person" aria-label="'+esc(n)+'の人物"></canvas><figcaption>人物</figcaption></figure></div></article>').join('')+'</div><h3>季節のデザイン試作（ゲーム未連動）</h3><p class="dev-muted">同じ縮尺の4期の色・植生・積雪案です。現時点で暦・気温・作物・健康には接続しません。</p><div class="dev-building-grid">'+SEASON_STUDIES.map(([id,n])=>'<article class="dev-card dev-season-card"><canvas width="220" height="184" data-season-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>開発専用・試作</p></article>').join('')+'</div></section>';
+  }
   function buildingHTML(){
     return top('建物','現行ゲームの描画関数をそのまま使用したグラフィック一覧。設計図・完成状態と現在の建築状況を確認できます。')+
-      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div><section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
+      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
   }
   function infoHTML(){
     return top('各種情報','シミュレーションの現在値を読み取り専用で確認できます。画面を切り替えてもゲームを再起動しません。')+
-      '<section class="dev-section"><div data-info-metrics></div></section><div class="dev-info-cols"><section class="dev-section"><h2>資源・予約</h2><div data-info-stock></div></section><section class="dev-section"><h2>世界・表示</h2><div data-info-world></div></section></div><section class="dev-section"><h2>資源採集地点</h2><div data-info-sites></div></section><section class="dev-section"><h2>作業予約</h2><div data-info-reservations></div></section><section class="dev-section"><h2>ランドマーク</h2><div data-info-landmarks></div></section><section class="dev-section"><h2>開発版と公開版</h2><p class="dev-muted">このタブは開発専用です。<a class="dev-release-link" href="?release=1">タブなしの表示を開く</a>（表示確認用。実際の配布では専用ビルドを使用）。</p></section>';
+      '<section class="dev-section"><div data-info-metrics></div></section><div class="dev-info-cols"><section class="dev-section"><h2>資源・予約</h2><div data-info-stock></div></section><section class="dev-section"><h2>世界・表示</h2><div data-info-world></div></section></div><section class="dev-section"><h2>光源・人物への照明</h2><div data-info-lighting></div></section><section class="dev-section"><h2>資源採集地点</h2><div data-info-sites></div></section><section class="dev-section"><h2>作業予約</h2><div data-info-reservations></div></section><section class="dev-section"><h2>ランドマーク</h2><div data-info-landmarks></div></section><section class="dev-section"><h2>開発版と公開版</h2><p class="dev-muted">このタブは開発専用です。<a class="dev-release-link" href="?release=1">タブなしの表示を開く</a>（表示確認用。実際の配布では専用ビルドを使用）。</p></section>';
   }
   function drawCharacters(){
     if(active!=='characters')return;
@@ -217,6 +282,8 @@ function createWorkspace(game,doc,win){
   function drawBuildings(){
     if(active!=='buildings')return;
     for(const c of panel.querySelectorAll('canvas[data-building]'))game.renderDeveloperBuilding(c.dataset.building,c);
+    for(const c of panel.querySelectorAll('canvas[data-light-preview]'))game.renderDeveloperBuilding(c.dataset.lightKind,c,c.dataset.lightPreview);
+    for(const c of panel.querySelectorAll('canvas[data-season-study]'))renderSeasonStudy(c.getContext('2d'),c.dataset.seasonStudy,c.width,c.height);
     const assets=new Map();
     function asset(id){
       if(assets.has(id))return assets.get(id);
@@ -267,6 +334,10 @@ function createWorkspace(game,doc,win){
       update('[data-info-stock]',table(['資源','在庫','予約'],Object.entries(c.stock).map(([k,v])=>tr([labels[k]||k,fmt(v),k==='wood'?fmt(c.woodReserved):k==='food'?fmt(c.mealsReserved):k==='water'?fmt(c.drinksReserved):'—']))));
       const minute=Math.floor(state.dayClock*6)%1440,h=String(Math.floor(minute/60)).padStart(2,'0'),m=String(minute%60).padStart(2,'0');
       update('[data-info-world]',table(['項目','値'],[['場所',state.area],['ゲーム内時刻',h+':'+m],['時間モード',state.timeMode],['天候',state.weather],['マップ',game.map.width+' × '+game.map.height],['探索済みセル',fmt(d.exploredCount)+' / '+fmt(d.worldCells)],['オブジェクト総数',fmt(Object.values(d.objects).reduce((a,b)=>a+b,0))],['視点倍率',pct(state.camera.zoom*100)],['旅人座標',pos(state.player)],['カメラ座標',pos(state.camera)],['移動経路長',fmt(state.player.pathLength)],['選択対象',state.selected.join(', ')||'なし'],['音声',state.muted?'OFF':'ON']].map(tr)));
+      if(d.lighting){
+        const l=d.lighting,names=Object.fromEntries(d.actors.map(a=>[a.id,a.name])),sources={camp:'焚き火',lantern:'ランタン',crystal:'水晶',oven:'かまど'};
+        update('[data-info-lighting]','<p class="dev-muted">描画範囲の光源 '+l.sources.length+' / 遮光タイル '+l.blockers+' / 一時的な足跡 '+l.footprints+'/'+l.trailLimit+' / 季節：未連動</p>'+table(['光源','座標','半径','強さ'],l.sources.map(s=>tr([sources[s.kind]||s.kind,pos(s),s.radius+'タイル',pct(s.strength*100)])))+table(['人物','暖色光','寒色光','描画色'],l.actors.map(a=>tr([names[a.id]||a.id,pct(a.warm*100),pct(a.cool*100),a.tone]))));
+      }
       update('[data-info-sites]',table(['地点ID','種類','座標','残量','最大'],d.sites.map(s=>tr([s.id,labels[s.kind]||s.kind,pos(s),fmt(s.amount),fmt(s.max)]))));
       const names=Object.fromEntries(d.actors.map(a=>[a.id,a.name]));
       update('[data-info-reservations]',table(['対象ID','住民'],c.reservations.map(r=>tr([r.siteId,names[r.pawnId]||r.pawnId]))));
@@ -312,7 +383,7 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy};
+const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
