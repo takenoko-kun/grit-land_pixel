@@ -5,17 +5,19 @@
  */
 'use strict';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-function createReview(html){
+function createReview(html,artSource=''){
  const nodes={};
- function canvas(){
-  const g=new Proxy({globalAlpha:1,measureText(t){return {width:String(t).length*8}},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}},{get(t,k){return k in t?t[k]:()=>{}},set(t,k,v){t[k]=v;return true}});
-  return {width:1280,height:720,style:{},getContext(){return g},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},addEventListener(){}};
+ function canvas(record=false){
+  const artOps=[];
+  const g=new Proxy({globalAlpha:1,fillStyle:'#000',fillRect(x,y,w,h){if(record&&artOps.length<20000)artOps.push([x,y,w,h,this.fillStyle]);},measureText(t){return {width:String(t).length*8}},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}},{get(t,k){return k in t?t[k]:()=>{}},set(t,k,v){t[k]=v;return true}});
+  return {width:1280,height:720,style:{},artOps,getContext(){return g},getBoundingClientRect(){return {left:0,top:0,width:1280,height:720}},addEventListener(){}};
  }
- const document={getElementById(id){return nodes[id]??=canvas()},createElement(){return canvas()}},window={};
+ const document={getElementById(id){return nodes[id]??=canvas()},createElement(){return canvas(true)}},window={document};
+ if(artSource)new Function('window','module',artSource)(window,undefined);
  new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',html.split('<script>')[1].split('</script>')[0])(document,window,1280,720,()=>{},()=>{},{getItem(){return null},setItem(){}},{now:()=>0},s=>s,s=>s);
  const game=window.__game;
- function capture(kind,time='day',weather='晴れ'){
-  game.setTime(time);game.setWeather(weather);
+ function capture(kind,time='day',weather='晴れ',previewLight=null){
+  if(time!==null)game.setTime(time);if(weather!==null)game.setWeather(weather);
   let tx=0,ty=0,path=[],ops=[],stack=[];
   const n=v=>{if(!Number.isFinite(v))throw Error('non-finite art geometry');return Math.round(v*100)/100;};
   const g={globalAlpha:1,fillStyle:'#000',strokeStyle:'#000',lineWidth:1,
@@ -26,10 +28,11 @@ function createReview(html){
    beginPath(){path=[];},moveTo(x,y){path.push('M'+n(x+tx)+' '+n(y+ty));},lineTo(x,y){path.push('L'+n(x+tx)+' '+n(y+ty));},closePath(){path.push('Z');},
    fill(){ops.push({tag:'path',d:path.join(' '),fill:this.fillStyle,alpha:this.globalAlpha});},
    stroke(){ops.push({tag:'path',d:path.join(' '),stroke:this.strokeStyle,width:this.lineWidth,alpha:this.globalAlpha});},
-   fillRect(x,y,w,h){ops.push({tag:'rect',x:n(x+tx),y:n(y+ty),w:n(w),h:n(h),fill:this.fillStyle,alpha:this.globalAlpha});}
+   fillRect(x,y,w,h){ops.push({tag:'rect',x:n(x+tx),y:n(y+ty),w:n(w),h:n(h),fill:this.fillStyle,alpha:this.globalAlpha});},
+   drawImage(sprite,x,y){if(!sprite?.artOps)throw Error('unrecorded sprite');const old=this.fillStyle;for(const [px,py,w,h,color] of sprite.artOps){this.fillStyle=color;this.fillRect(x+px,y+py,w,h);}this.fillStyle=old;}
   };
   const target={width:168,height:156,getContext(){return g}};
-  const ok=game.renderDeveloperBuilding(kind,target);
+  const ok=game.renderDeveloperBuilding(kind,target,previewLight);
   if(stack.length)throw Error('unbalanced asset save');
   if(ops.some(o=>!Number.isFinite(o.alpha)||o.alpha<0||o.alpha>1))throw Error('invalid asset opacity');
   return {ok,ops};
@@ -75,6 +78,14 @@ function runWorldArtChecks(review,buildings,log=console.log){
  check(dawn.ops[0].d!==dusk.ops[0].d,'morning and evening cast shadows in distinct directions');
  check(rain.ops[0].alpha<day.ops[0].alpha,'rain softens cast shadows');
  check(new Set([day,rain,mist].map(x=>JSON.stringify(x.ops))).size===3,'clear rain and mist have distinct palettes');
+ const beforeLight=capture('wall','day','晴れ'),beforeState=game.getState();
+ const samples=['night','camp','lantern','crystal','oven'].map(mode=>capture('wall',null,null,mode));
+ check(samples.every(s=>s.ok&&s.ops.length>0),'all five lighting previews render actual architecture geometry');
+ check(new Set(samples.map(s=>JSON.stringify(s.ops.filter(o=>o.fill).map(o=>o.fill)))).size===5,'local lighting palettes distinguish all five conditions');
+ check(JSON.stringify(samples[0].ops)!==JSON.stringify(samples[1].ops)&&JSON.stringify(samples[1].ops)!==JSON.stringify(samples[3].ops),'camp and crystal light change night wall colours');
+ const afterLight=capture('wall',null,null),afterState=game.getState();
+ check(JSON.stringify(beforeLight.ops)===JSON.stringify(afterLight.ops)&&beforeState.timeMode===afterState.timeMode&&beforeState.weather===afterState.weather,'comparison lighting restores current palette and weather');
+ check(!capture('wall',null,null,'invalid').ok,'invalid preview lighting rejected');
  check(!capture('invalid').ok,'unsupported asset rejected');
  check(JSON.stringify(game.colonyState())===initial,'all asset and palette reviews preserve colony state');
  check(game.getState().simTick===0,'asset reviews never advance simulation time');
