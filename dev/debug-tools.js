@@ -71,13 +71,14 @@ function createWorkspace(game,doc,win){
     const people=game.developerInfo().actors;
     const dirs=[['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']];
     return top('キャラクター','顔10種類と棒状の手足を正式採用。住民ごとに顔・身長・体型・髪色が異なります。')+
-    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）']].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
+    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）'],...art.actions.map(a=>[a.id,a.label+'（'+a.tool+'）'])].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
     '<section class="dev-section"><h2>現在の人物・個体差</h2><p class="dev-muted">同じ縮尺で比較できます。下の向き・動作の設定は全身表示に共通です。</p><div class="dev-individual-grid">'+people.map(a=>{
       const p=a.profile;if(!p)return '';
       const d=art.getDesign(p.faceId);
       return '<article class="dev-card dev-individual"><h3>'+esc(a.name)+'</h3><div class="dev-individual-visual"><canvas width="'+FW+'" height="'+FH+'" data-person="'+esc(a.id)+'" aria-label="'+esc(a.name)+'の全身"></canvas><span class="dev-muted">'+esc(p.heightPx)+'px</span></div><p>'+esc(p.faceId)+' · '+esc(d?.name||'')+'</p><p>'+esc(p.heightLabel)+' / '+esc(p.buildLabel)+' / '+esc(p.hairLabel)+'</p></article>';
     }).join('')+'</div></section>'+
-    '<section class="dev-section"><h2>8方向・歩行アニメーション</h2><p class="dev-muted">選択した人物の実際のグラフィック。8方向と歩行8コマを同じサイズで比較。</p><div class="dev-motion-grid">'+dirs.map(([id,n])=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-direction="'+id+'"></canvas><figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid">'+Array.from({length:8},(_,i)=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-walk-frame="'+i+'"></canvas><figcaption>歩行 '+(i+1)+'</figcaption></figure>').join('')+'</div></section>'+
+    '<section class="dev-section"><h2>8方向・動作アニメーション</h2><p class="dev-muted">選択人物の8方向と、選択動作の8位相を比較。食事・飲水・休息は同じ絵を一部保持して自然に動かします。</p><div class="dev-motion-grid">'+dirs.map(([id,n])=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-direction="'+id+'"></canvas><figcaption>'+n+'</figcaption></figure>').join('')+'</div><div class="dev-motion-grid">'+Array.from({length:8},(_,i)=>'<figure><canvas width="'+FW+'" height="'+FH+'" data-walk-frame="'+i+'"></canvas><figcaption>コマ '+(i+1)+'</figcaption></figure>').join('')+'</div></section>'+
+    '<section class="dev-section"><h2>生活・作業モーション一覧</h2><p class="dev-muted">実Job連動の11動作。道具・姿勢は表示専用で、資源・装備・作業速度を変更しません。</p><div class="dev-individual-grid">'+art.actions.map(a=>'<article class="dev-card dev-individual"><h3>'+esc(a.label)+'</h3><div class="dev-individual-visual"><canvas width="'+FW+'" height="'+FH+'" data-life-action="'+a.id+'" aria-label="'+esc(a.label)+'"></canvas></div><p>'+esc(a.tool)+'</p><button data-action="preview-life" data-id="'+a.id+'">8コマを確認</button></article>').join('')+'</div></section>'+
     '<section class="dev-section"><h2>採用済みの顔 F01–F10</h2><p class="dev-muted">顔の拡大と全身実サイズを比較。試着は一時的な顔変更のみで、体型・髪色・能力・セーブは変わりません。</p><div class="dev-face-grid">'+art.designs.map(d=>
       '<article class="dev-card dev-face-card"><h3><span class="dev-chip">'+d.id+'</span>'+esc(d.name)+'</h3><div class="dev-face-visual"><figure>'+frameCanvas(d,true)+'<figcaption>顔の拡大 6×</figcaption></figure><figure>'+frameCanvas(d)+'<figcaption>全身 1×</figcaption></figure></div><p>'+esc(d.description)+'</p><div class="dev-try"><button data-action="try-look" data-id="'+d.id+'">この顔をゲームで試す</button><span class="dev-applied" data-applied="'+d.id+'"></span></div></article>'
     ).join('')+'</div></section><section class="dev-section"><h2>現在の人物・行動</h2><div data-character-live></div></section>';
@@ -93,7 +94,9 @@ function createWorkspace(game,doc,win){
   function drawCharacters(){
     if(active!=='characters')return;
     const phase=animTick%art.walkFrames;
-    const pose=previewPose==='walk'?'walk-'+phase:previewPose==='carry-walk'?'carry-'+phase:previewPose;
+    const animated=art.actions.some(a=>a.id===previewPose);
+    const actionPhase=previewPose==='sleep'||previewPose==='rest'?Math.floor(animTick/3)%8:phase;
+    const pose=previewPose==='walk'?'walk-'+phase:previewPose==='carry-walk'?'carry-'+phase:animated?previewPose+'-'+actionPhase:previewPose;
     const info=game.developerInfo(),people=info.actors;
     const target=people.find(p=>p.id===targetId)||people[0];
     function drawPerson(c,person,direction,p){
@@ -103,7 +106,8 @@ function createWorkspace(game,doc,win){
     }
     for(const c of panel.querySelectorAll('canvas[data-person]'))drawPerson(c,people.find(p=>p.id===c.dataset.person),face,pose);
     for(const c of panel.querySelectorAll('canvas[data-direction]'))drawPerson(c,target,c.dataset.direction,pose);
-    for(const c of panel.querySelectorAll('canvas[data-walk-frame]'))drawPerson(c,target,face,'walk-'+c.dataset.walkFrame);
+    for(const c of panel.querySelectorAll('canvas[data-walk-frame]'))drawPerson(c,target,face,(animated?previewPose:previewPose==='carry-walk'?'carry':'walk')+'-'+c.dataset.walkFrame);
+    for(const c of panel.querySelectorAll('canvas[data-life-action]')){const a=c.dataset.lifeAction;drawPerson(c,target,face,a+'-'+(['sleep','rest'].includes(a)?Math.floor(animTick/3)%8:phase));}
     for(const c of panel.querySelectorAll('canvas[data-sprite]')){
       const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
       if(c.hasAttribute('data-head')){
@@ -159,6 +163,7 @@ function createWorkspace(game,doc,win){
     if(b.dataset.action==='reset-look')game.setDeveloperAppearance(targetId,null);
     if(b.dataset.action==='reset-all')for(const a of game.developerInfo().actors)game.setDeveloperAppearance(a.id,null);
     if(b.dataset.action==='reset-all'||b.dataset.action==='reset-look')drawCharacters();
+    if(b.dataset.action==='preview-life'&&art.actions.some(a=>a.id===b.dataset.id)){previewPose=b.dataset.id;const select=panel.querySelector('[data-preview-pose]');if(select)select.value=previewPose;drawCharacters();}
     if(b.dataset.action==='refresh-buildings')drawBuildings();
     refresh();
   });
@@ -177,7 +182,7 @@ function createWorkspace(game,doc,win){
   win.addEventListener('resize',syncLayout);
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
-  win.setInterval(()=>{if(active==='characters'&&(previewPose==='walk'||previewPose==='carry-walk')){animTick++;drawCharacters();}},80);
+  win.setInterval(()=>{if(active==='characters'){animTick++;drawCharacters();}},100);
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
