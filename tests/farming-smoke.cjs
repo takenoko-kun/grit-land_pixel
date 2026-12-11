@@ -41,6 +41,35 @@ function runFarmTests(html,log=console.log){
   check(!c.restore(s)&&JSON.stringify(c.snapshot())===raw,'invalid overlapping farm rejected atomically');
   g=make();g.editFarm(true,5,5);let bad=g.snapshot();bad.farming.tiles[0].growth=1;check(!g.restore(bad),'invalid empty growth rejected');
   bad=g.snapshot();bad.farming.tiles.push({...bad.farming.tiles[0]});check(!g.restore(bad),'duplicate farm cell rejected');
+  // Two simulated days, seeded commands and exact periodic restore. No
+  // additional supplies are invented; poor health can reduce farm labour.
+  const a=make();let b=make();let audits=0,replays=0,active=0,harvests=0;
+  function command(g,t){
+    if(t===0){g.editFarm(true,7,7,8,8);g.editFarm(true,5,5,6,5);g.setWorkPriority('settler-1','farm',1);g.setWorkPriority('settler-2','farm',1);g.setWorkPriority('settler-3','haul',1);}
+    if(t===12000)g.setFarmTemperature(43);
+    if(t===15600)g.setFarmTemperature(20);
+    if(t===30000)g.setWorkEnabled(false);
+    if(t===36000)g.setWorkEnabled(true);
+    if(t===54000){g.editFarm(false,7,7,8,8);g.editFarm(true,4,5,4,6);}
+    if(t===84000)g.setFarmTemperature(-5);
+    if(t===90000)g.setFarmTemperature(20);
+    if(t===108000)g.setWorkPriority('settler-2','farm',0);
+    if(t===114000)g.setWorkPriority('settler-2','farm',1);
+  }
+  for(let t=0;t<144000;t++){
+    command(a,t);command(b,t);a.update(1/60);b.update(1/60);
+    if((t+1)%120===0){
+      const v=a.state(),claims=v.reservations.filter(q=>q.siteId.startsWith('farm-')),tiles=v.farmingView.tiles;
+      if(new Set(claims.map(q=>q.siteId)).size!==claims.length||claims.some(q=>!tiles.some(f=>f.id===q.siteId&&f.reservedBy===q.pawnId))||v.inventory.created.grain%6!==0||v.inventory.created.grain!==v.inventory.totals.grain||v.inventory.consumed.grain!==0)throw Error('farm audit invariant at '+t);
+      audits++;if(claims.length)active++;harvests=v.inventory.created.grain/6;
+    }
+    if((t+1)%6000===0){
+      if(JSON.stringify(a.snapshot())!==JSON.stringify(b.snapshot()))throw Error('farming replay differs at '+t);
+      const reloaded=make();if(!reloaded.restore(b.snapshot()))throw Error('farm snapshot rejected at '+t);
+      b=reloaded;replays++;
+    }
+  }
+  check(audits===1200&&replays===24&&active>0&&harvests>0&&JSON.stringify(a.snapshot())===JSON.stringify(b.snapshot()),'two-day farm run: '+audits+' audits / '+replays+' exact reloads / '+harvests+' harvests');
   log(count+' farming checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');

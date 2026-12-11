@@ -1423,6 +1423,39 @@ function runTests(html,log,artSource=''){
   uiCleanCopy.setWorkEnabled(false);uiCleanCopy.setSpeed(6);
   for(let i=0;i<5&&uiCleanCopy.cleaningState().cleanedTiles===0;i++)uiCleanCopy.step(120);
   check(uiCleanCopy.cleaningState().cleanedTiles===1&&!uiCleanCopy.tileCleanliness(areaPair.x,areaPair.y).types.length,'manual order from actual UI completes during global work OFF');
+  // Actual game UI: farm rectangle, independent priority, pause and reload.
+  store.clear();const farmUI=boot(),fu=farmUI.game,fc=farmUI.doc.getElementById('game');
+  const clickFarm=(x,y)=>fc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  fu.setSpeed(0);fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);
+  check(fu.getState().buildMode==='farm-add','building palette opens wheat field tool');
+  let farmPair=null;const fp=fu.getState().player;
+  for(let y=Math.floor(fp.y)-7;y<=Math.floor(fp.y)+7&&!farmPair;y++)for(let x=Math.floor(fp.x)-7;x<=Math.floor(fp.x)+6&&!farmPair;x++){
+    const a=fu.worldToScreen(x+.5,y+.5),b=fu.worldToScreen(x+1.5,y+.5),visible=q=>q.x>360&&q.x<1050&&q.y>240&&q.y<480;
+    if(visible(a)&&visible(b)&&fu.canPlaceFarm(x,y).accepted&&fu.canPlaceFarm(x+1,y).accepted)farmPair={x,y,a,b};
+  }
+  check(!!farmPair,'visible valid farm pair exists');
+  clickFarm(farmPair.a.x,farmPair.a.y);fu.step(0);
+  check(fu.getState().zoneAnchor?.x===farmPair.x&&fu.farmingState().tiles.length===0,'first farm corner changes no biological state');
+  clickFarm(farmPair.b.x,farmPair.b.y);fu.step(0);
+  check(fu.farmingState().counts.empty===2&&fu.getState().zoneAnchor===null,'second farm corner creates two fields');
+  fu.input('escape');fu.input('c');fu.step(0);clickFarm(700,565);fu.step(0);
+  clickFarm(1131,327);fu.step(0);
+  check(fu.workState().residents[0].priorities.farm===1&&fu.workState().residents[1].priorities.farm===0,'actual work cell changes only selected farmer');
+  fu.input('c');fu.setSpeed(6);
+  for(let i=0;i<20&&fu.farmingState().counts.growing===0;i++)fu.step(120);
+  check(fu.farmingState().counts.growing>0,'UI-designated fields are sown by enabled resident');
+  fu.setSpeed(0);const frozenFarm=JSON.stringify(fu.farmingState());fu.step(1200);
+  check(JSON.stringify(fu.farmingState())===frozenFarm,'game pause freezes crop growth and jobs');
+  check(fu.save(),'full game saves farms and live crop state');
+  const farmRaw=store.get(saveKey),farmReload=boot().game;
+  check(farmReload.save()&&store.get(saveKey)===farmRaw,'root save restores farmland and worker priorities exactly');
+  const corrupt=JSON.parse(farmRaw);corrupt.colony.farming.tiles[0].exposure=45;store.set(saveKey,JSON.stringify(corrupt));
+  check(!farmReload.load()&&JSON.stringify(farmReload.farmingState())===frozenFarm,'full game rejects invalid farm exposure atomically');
+  fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);clickFarm(590,110);fu.step(0);
+  check(fu.getState().buildMode==='farm-remove','farm palette opens removal tool');
+  const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
+  clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
+  check(fu.farmingState().tiles.length===0,'actual map removal deletes rectangle and any farm claims');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }

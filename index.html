@@ -884,6 +884,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return null;
   }
   function editFarm(add,x1,y1,x2=x1,y2=y1){
+    if(typeof add!=='boolean')return {accepted:false,reason:'UNKNOWN_KIND'};
     if(![x1,y1,x2,y2].every(v=>Number.isFinite(v)&&Math.abs(v)<1e6))return {accepted:false,reason:'OUT_OF_BOUNDS'};
     const l=Math.floor(Math.min(x1,x2)),r=Math.floor(Math.max(x1,x2)),t=Math.floor(Math.min(y1,y2)),b=Math.floor(Math.max(y1,y2));
     if((r-l+1)*(b-t+1)>FARM_RECT_LIMIT)return {accepted:false,reason:'LIMIT'};
@@ -903,11 +904,15 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         farmland.delete(k);changed++;
       }
     }
+    // Canonical iteration order also controls simultaneous frost/heat cancellations.
+    if(changed){const sorted=[...farmland.values()].sort(cropOrder);farmland.clear();for(const f of sorted)farmland.set(farmKey(f.x,f.y),f);}
     return {accepted:true,changed,tileCount:cells.length};
   }
   const farmTiles=()=>[...farmland.values()].sort(cropOrder).map(f=>({...f}));
   function farmState(){
-    return {temperature:farmTemperature,tiles:farmTiles().map(f=>({...f,percent:Math.floor(f.growth/wheat.grow*100),reservedBy:reservations.get(f.id)||null})),counts:Object.fromEntries(['empty','growing','mature','dead'].map(stage=>[stage,[...farmland.values()].filter(f=>f.stage===stage).length]))};
+    const counts={empty:0,growing:0,mature:0,dead:0};
+    const tiles=farmTiles().map(f=>{counts[f.stage]++;return {...f,percent:Math.floor(f.growth/wheat.grow*100),reservedBy:reservations.get(f.id)||null};});
+    return {temperature:farmTemperature,tiles,counts};
   }
   function setFarmTemperature(value){if(!Number.isFinite(value)||value< -80||value>80)return false;farmTemperature=value;return true;}
   function updateFarm(dt){
@@ -2173,7 +2178,7 @@ function drawColonySite(site,now){
   rect(x-10,y+8,20,3,color(C.deep));if(fraction>0)rect(x-9,y+9,Math.max(1,Math.round(18*fraction)),1,color(site.kind==='water'?C.waterHi:C.gold1));
 }
 function groundStackPos(s){
-  const q=screenPos(s.x,s.y),offset={wood:-7,stone:7,food:-3,water:3}[s.kind]||0;
+  const q=screenPos(s.x,s.y),offset={wood:-7,stone:7,food:-3,water:3,grain:0}[s.kind]||0;
   return {x:q.x+offset,y:q.y+3+(s.kind==='food'||s.kind==='water'?4:0)};
 }
 // Temporary in-world resource glyphs on the existing pixel grid.
@@ -2427,7 +2432,7 @@ function buildAtScreen(p){
   const t=screenToWorld(p.x,p.y),x=Math.floor(t.x),y=Math.floor(t.y);
   if(buildMode==='farm-add'||buildMode==='farm-remove'){
     if(buildMode==='farm-add'){const why=colony.farmPlacementReason(x,y);if(why){notify(placeMessages[why]||'農地にできません');return false;}}
-    else if(!isExploredPoint({x,y})){notify('未探索の場所です');return false;}
+    else if(x<0||x>=MW||y<0||y>=MH||!isExploredPoint({x,y})){notify('未探索の場所です');return false;}
     if(!zoneAnchor){zoneAnchor={x,y};notify('農地の反対側の角を指定');return true;}
     const r=colony.editFarm(buildMode==='farm-add',zoneAnchor.x,zoneAnchor.y,x,y);
     if(r.accepted){zoneAnchor=null;notify('農地 '+r.changed+' タイルを変更');}else notify(placeMessages[r.reason]||'指定できません');
@@ -2495,7 +2500,7 @@ function drawBuildTools(){
   if(buildMode?.startsWith('farm-')){
     hud(302,83,800,145,C.gold1);
     for(const [i,[mode,label]] of [['farm-add','小麦畑を指定'],['farm-remove','畑を解除'],['wall','建築へ'],[null,'終了']].entries()){drawPixelButton(312+i*195,94,185,35,label,C.grass2,buildMode===mode);hitTargets[hitTargets.length-1].action='build-mode:'+(mode||'exit');}
-    const f=colony.farmState(),c=f.counts;pixelText('気温 '+f.temperature+'℃　未播種 '+c.empty+'　生育 '+c.growing+'　成熟 '+c.mature+'　枯死 '+c.dead,316,140,14,'#d7ddc4');
+    const f=colony.farmState(),c=f.counts;pixelText('気温 '+f.temperature+'℃　未播種 '+c.empty+'　生育 '+c.growing+'　成熟 '+c.mature+'　枯死 '+c.dead+'　備蓄小麦 '+colony.stock.grain,316,140,14,'#d7ddc4');
     pixelText(zoneAnchor?'反対側の角を指定（最大128タイル）':'最初の角を指定。仕事管理で農業を1〜4に設定。',316,167,13,'#d7ddc4');
     pixelText('畑の解除は作物を除去します。収穫済みの小麦は地面に残ります。',316,193,12,'#d7ddc4');return;
   }
@@ -2573,7 +2578,7 @@ function drawPlayer(now,actor=player){
   else if(actor===player){poly([[hx-8,hy-4],[hx-7,hy-9],[hx+5,hy-9],[hx+8,hy-4]],dark,color(C.ink));rect(hx-5,hy-8,8,2,light);}
   else{rect(hx-5,hy-7,10,2,trim);rect(hx+5,hy-2,2,5,hair);}
   rect(X-5,Y-30,10,2,trim);
-  if(actor.cargo){rect(X+6,Y-25,8,9,color(C.wood0));rect(X+7,Y-24,6,7,actor.cargo.kind==='stone'?color(C.stone2):actor.cargo.kind==='food'?color(C.leaf2):color(C.wood2));rect(X+8,Y-24,4,1,trim);}
+  if(actor.cargo){rect(X+6,Y-25,8,9,color(C.wood0));rect(X+7,Y-24,6,7,actor.cargo.kind==='stone'?color(C.stone2):actor.cargo.kind==='food'?color(C.leaf2):actor.cargo.kind==='grain'?color(C.gold1):color(C.wood2));rect(X+8,Y-24,4,1,trim);}
 }
 function addParticle(kind,x,y,vx,vy,life,colorIndex,size=2){if(particles.length>360)particles.shift();particles.push({kind,x,y,vx,vy,life,max:life,colorIndex,size,phase:rng()*TAU});}
 function spawnAmbient(dt){if(weather==='雨'&&rng()<dt*65)addParticle('rain',rng()*W,-8,rng()*-22-8,230+rng()*100,2,color(C.waterHi),1);
@@ -2635,6 +2640,7 @@ function isExploredPoint(o){return !!explored[idx(clamp(Math.floor(o.x),0,MW-1),
 function selectionObject(id){
   if(id==='player')return player;
   if(typeof id==='string'&&id.startsWith('tile:')){const [x,y]=id.slice(5).split(',').map(Number);return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]?{...colony.tileCleanliness(x,y),kind:'clean-tile'}:null;}
+  if(typeof id==='string'&&id.startsWith('farm-')){const f=colony.farmState().tiles.find(t=>t.id===id);return f&&isExploredPoint(f)?{...f,kind:'farm-tile'}:null;}
   return colony.pawns.find(p=>p.id===id)||objects.find(o=>o.id===id)||colony.sites.find(s=>s.id===id)||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||colony.storageCells().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
 }
 function drawSelectionRing(o,selectedRing=true){
@@ -2802,6 +2808,7 @@ const objectNames={tree:'樹木',rock:'岩',temple:'古代神殿',ruins:'崩壊�
 function selectedDetails(id){
   const o=selectionObject(id);if(!o)return null;
   if(id==='player')return ['旅人','探索担当 · '+(player.walking?'移動中':'待機中')];
+  if(o.kind==='farm-tile'){const stage={empty:'未播種',growing:'生育中',mature:'収穫可能',dead:'枯死'}[o.stage],worker=colony.pawns.find(p=>p.id===o.reservedBy);return ['小麦畑 '+Math.floor(o.x)+','+Math.floor(o.y),stage+' · 生育 '+o.percent+'% · '+colony.farmState().temperature+'℃','担当 '+(worker?.name||'なし')+' · 極端温度 '+Math.floor(o.exposure)+'秒'];}
   if(o.kind==='clean-tile'){const amounts=['dust','mud','vomit'].map((k,i)=>['塵','泥','嘔吐物'][i]+Math.round((o.types.find(v=>v.kind===k)?.amount||0)*100)+'%').join(' ');return ['タイル '+Math.floor(o.x)+','+Math.floor(o.y)+' '+o.floorLabel,amounts+' / 清潔度 '+o.cleanliness.toFixed(2),(o.areaId==='home-a'?'ホームA':o.areaId==='home-b'?'ホームB':'区域外')+(o.priority?' 優先'+o.priority:'')+' · 必要作業量 '+o.requiredWork.toFixed(2)];}
   if(o.name){const hp=colony.healthOf(o),progress=colony.cleaningProgress(o);return [o.name,colonyStatus(o)+' · 健康 '+Math.round(hp.score)+'% / 飲水 '+Math.round(o.thirst)+'%',...(progress?['清掃進捗 '+Math.floor(progress.percent)+'% ('+progress.done.toFixed(1)+' / '+progress.required.toFixed(1)+')']:[])];}
   if(id==='camp')return ['野営地','食事・休息・資源の搬入先'];
@@ -3012,6 +3019,7 @@ function pickScene(x,y){
     if(Math.abs(x-q.x)<24&&y>=q.y-28&&y<=q.y+12)hits.push({id:s.id,depth:s.x+s.y,actor:false});
   }
   for(const s of colony.groundStacks()){if(!isExploredPoint(s))continue;const q=groundStackPos(s);if(Math.abs(x-q.x)<=10&&y>=q.y-15&&y<=q.y+6)hits.push({id:s.id,depth:s.x+s.y+.0005,actor:false});}
+  for(const f of colony.farmTiles()){if(!isExploredPoint(f))continue;const q=screenPos(f.x,f.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.05)hits.push({id:f.id,depth:f.x+f.y-.0003,actor:false});}
   for(const s of colony.storageCells()){if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.2)hits.push({id:s.id,depth:s.x+s.y+.0003,actor:false});}
   for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-(p.kind==='wall'&&p.status==='built'?38:15)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
   for(const o of objects){
@@ -3246,7 +3254,7 @@ window.__game={
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
-  farmingState(){return colony.farmState();},editFarm(add,x1,y1,x2=x1,y2=y1){return typeof add==='boolean'?colony.editFarm(add,Number(x1),Number(y1),Number(x2),Number(y2)):{accepted:false,reason:'UNKNOWN_KIND'};},setFarmTemperature(value){return colony.setFarmTemperature(value);},
+  farmingState(){return colony.farmState();},canPlaceFarm(x,y){const reason=colony.farmPlacementReason(Number(x),Number(y));return {accepted:!reason,reason};},editFarm(add,x1,y1,x2=x1,y2=y1){return typeof add==='boolean'?colony.editFarm(add,Number(x1),Number(y1),Number(x2),Number(y2)):{accepted:false,reason:'UNKNOWN_KIND'};},setFarmTemperature(value){return colony.setFarmTemperature(value);},
   cleaningState(){return colony.cleaningState();},tileCleanliness(x,y){x=Number(x);y=Number(y);return Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&y>=0&&x<MW&&y<MH?colony.tileCleanliness(x,y):null;},setCleanArea(id,x1,y1,x2=x1,y2=y1){return colony.setCleanArea(id,Number(x1),Number(y1),Number(x2),Number(y2));},setCleanPriority(id,value){return colony.setCleanPriority(id,value);},
   healthState(){return colony.healthState();},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
