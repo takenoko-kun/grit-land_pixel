@@ -46,7 +46,8 @@
   #compact-start {width:100%;background:#506442!important}
   #compact-stock {white-space:pre-wrap;overflow-wrap:anywhere;color:#f0deb2;line-height:1.65}
   #compact-clock {color:#b7cbb9;font-size:13px;overflow-wrap:anywhere}
-  #compact-notice {color:#efce93;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+  #compact-notice {flex-shrink:0;padding:6px 10px;border-top:1px solid #52695b;background:#25382c;color:#efce93;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:80px;overflow:auto}
+  #compact-notice:empty,#compact-ui[data-open="false"] #compact-notice {display:none}
   #compact-residents {display:grid;gap:7px}
   #compact-residents p {white-space:pre-wrap;margin:0;padding:7px 9px;background:#1d342c;border-left:3px solid #829b72;border-radius:4px;overflow-wrap:anywhere;font-size:13px}
   #compact-residents p[data-tone="warning"] {border-left-color:#d8af6e}
@@ -153,9 +154,9 @@
         <summary>住民の状態・健康</summary>
         <div id="compact-residents"></div>
       </details>
-      <div id="compact-notice" role="status"></div>
     </div>
   </section>
+  <div id="compact-notice" role="status"></div>
 </aside>
 <script src="art/character-art.js"></script>
 <script>
@@ -4773,6 +4774,7 @@ function bindCompactUI(){
   const bind=(id,action,requiresStart=true)=>compactNode(id).addEventListener('click',()=>{
     if(!compactLayout||developerTab!=='game'||requiresStart&&(!gameStarted||!compactOpen))return;
     action();renderCompactUI();
+    if(compactOpen&&colonyOpen&&(id==='compact-colony'||id==='compact-placement-back'))compactNode('compact-manager').scrollIntoView?.({block:'start'});
   });
   bind('compact-toggle',()=>{compactOpen=!compactOpen;syncCompactVisibility();},false);
   bind('compact-start',()=>beginGame(),false);
