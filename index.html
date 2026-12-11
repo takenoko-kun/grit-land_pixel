@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.13</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.13.1</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -2287,7 +2287,7 @@ function drawColonySite(site,now){
   rect(x-10,y+8,20,3,color(C.deep));if(fraction>0)rect(x-9,y+9,Math.max(1,Math.round(18*fraction)),1,color(site.kind==='water'?C.waterHi:C.gold1));
 }
 function groundStackPos(s){
-  const q=screenPos(s.x,s.y),offset={wood:-7,stone:7,food:-3,water:3,grain:0}[s.kind]||0;
+  const q=screenPos(s.x,s.y),offset={wood:-7,stone:7,food:-3,water:3,grain:0,flour:5}[s.kind]||0;
   return {x:q.x+offset,y:q.y+3+(s.kind==='food'||s.kind==='water'?4:0)};
 }
 // Temporary in-world resource glyphs on the existing pixel grid.
@@ -2342,6 +2342,12 @@ function drawFarmCrop(f,now){
     }
   }
 }
+function drawFlourSack(x,y){
+  const shade=mixHex(color(C.wood2),color(C.stone2),.5),cloth=mixHex(color(C.wood3),color(C.white),.57),hi=mixHex(cloth,color(C.white),.36);
+  poly([[x-3,y-12],[x+3,y-12],[x+2,y-9],[x+5,y-5],[x+5,y-1],[x+2,y+1],[x-4,y],[x-6,y-4],[x-3,y-9]],shade,color(C.wood0));
+  poly([[x-2,y-9],[x+1,y-9],[x+3,y-5],[x+2,y-1],[x-3,y-1],[x-4,y-4]],cloth);
+  rect(x-2,y-12,4,2,hi);rect(x-3,y-9,6,1,color(C.wood1));rect(x-3,y-6,2,3,hi);rect(x+2,y-4,1,3,shade);
+}
 function drawGroundStack(s){
   const {x,y}=groundStackPos(s),P=isoLocal(x,y),n=Math.min(3,Math.max(1,Math.ceil(s.amount/3)));drawShadow(x,y,8);
   if(s.kind==='wood'){
@@ -2352,7 +2358,7 @@ function drawGroundStack(s){
   }else if(s.kind==='stone'){
     for(let i=0;i<n;i++){const q=P(-4+i*4,0,0),xx=q[0],yy=q[1];poly([[xx-6,yy],[xx-5,yy-6],[xx,yy-9],[xx+5,yy-5],[xx+6,yy]],color(C.stone1),color(C.ink));poly([[xx-4,yy-5],[xx,yy-8],[xx+3,yy-5],[xx,yy-2]],color(C.stone3));}
   }else if(s.kind==='flour'){
-    for(let i=0;i<n;i++){const q=P(-4+i*4,0,0);rect(q[0]-4,q[1]-9,8,9,'#d6d1ad');rect(q[0]-3,q[1]-11,6,3,'#f1e8ca');rect(q[0]-3,q[1]-6,6,2,'#aa9879');}
+    for(let i=0;i<n;i++){const q=P(-5+i*5,0,0);drawFlourSack(q[0],q[1]);}
   }else if(s.kind==='grain'){
     const ink=cropInks();
     for(let i=0;i<n;i++){const q=P(-6+i*5,0,0),x=q[0],y=q[1];
@@ -2361,11 +2367,16 @@ function drawGroundStack(s){
     }
   }else if(s.kind==='food'){
     timberBlock(P,-6,-5,6,5,0,5,C.wood2,C.wood1,C.wood0);
-    for(let i=0;i<n+2;i++){const q=P(-3+i%3*3,-2+Math.floor(i/3)*4,6);rect(q[0]-2,q[1]-2,4,3,color(i%2?C.gold1:C.flower));rect(q[0],q[1]-3,1,1,color(C.leaf2));}
+    // food is one shared inventory kind (wild food and baked output).
+    // Show a mixed provisions basket, never infer a recipe or provenance from risk.
+    for(let i=0;i<n+2;i++){const q=P(-3+i%3*3,-2+Math.floor(i/3)*4,6),xx=q[0],yy=q[1];
+      if(i%2===0){poly([[xx-3,yy-1],[xx-2,yy-4],[xx+2,yy-4],[xx+4,yy-1],[xx+2,yy+1],[xx-2,yy+1]],mixHex(color(C.wood3),color(C.gold1),.55),color(C.wood1));rect(xx-1,yy-3,3,1,color(C.white));}
+      else{rect(xx-2,yy-2,4,3,color(C.flower));rect(xx,yy-3,1,2,color(C.leaf2));}
+    }
   }else{
     for(let i=0;i<n;i++){const q=P(-4+i*4,0,0),xx=q[0],yy=q[1];poly([[xx-4,yy-7],[xx-2,yy-10],[xx+2,yy-10],[xx+4,yy-7],[xx+5,yy-1],[xx+2,yy+1],[xx-4,yy]],color(C.water1),color(C.deep));rect(xx-2,yy-8,3,2,color(C.waterHi));rect(xx-2,yy-11,4,2,color(C.wood3));}
   }
-  if(s.risk){rect(x-2,y-14,4,3,'#b68959');}if(s.reserved){rect(x-2,y+5,4,2,color(C.gold1));}
+  if(s.risk>0){poly([[x,y-19],[x+5,y-12],[x-5,y-12]],'#bd9055','#554738');rect(x,y-17,1,3,'#fff0c8');rect(x,y-13,1,1,'#fff0c8');}if(s.reserved){rect(x-2,y+5,4,2,color(C.gold1));}
 }
 // Render-only occupancy lookup, rebuilt once per frame. It never changes simulation occupancy.
 let artPlots=new Map();
@@ -2435,17 +2446,88 @@ function drawWoodDoor(P,p,progress=1){
     const knob=P(-5.8,8,14);rect(knob[0],knob[1],2,2,color(C.gold1));
   }
 }
-function drawProductionStation(P,kind,progress){
-  const z=Math.max(2,Math.floor(progress*13));
+// A station's visual state is a read-only projection of its FIFO head and actual worker.
+function productionVisuals(){
+  const state=colony.productionState(),out=new Map(),workers=new Map();
+  for(const p of colony.pawns)if(p.job?.type==='produce'&&p.job.phase==='working'&&!p.walking)workers.set(p.job.batchId,p.id);
+  for(const b of state.batches){
+    if(out.has(b.plotId)){out.get(b.plotId).queued++;continue;}
+    const active=workers.has(b.id),missing=Object.keys(b.required).some(k=>(b.delivered[k]||0)<b.required[k]);
+    out.set(b.plotId,{active,queued:1,mode:missing?'materials':active?'active':b.progress>0?'paused':'ready',
+      progress:clamp(b.progress/b.seconds,0,1),delivered:{...b.delivered}});
+  }
+  return out;
+}
+function drawMillstone(P,u,v,z,r,h){
+  const ring=(zz,scale=1)=>Array.from({length:12},(_,i)=>{const a=i*TAU/12;return [u+Math.cos(a)*r*scale,v+Math.sin(a)*r*scale,zz];});
+  const top=ring(z+h),bottom=ring(z),light=color(C.stone3),mid=color(C.stone2),dark=color(C.stone1);
+  for(let i=0;i<12;i++){const j=(i+1)%12;isoPoly(P,[bottom[i],bottom[j],top[j],top[i]],color(i>2&&i<8?C.stone1:C.stone0));}
+  isoPoly(P,top,mid,dark);isoPoly(P,ring(z+h+.15,.78),light);
+  const center=P(u,v,z+h+.2);rect(center[0]-2,center[1]-1,4,2,dark);
+  for(let i=0;i<6;i++){const a=i*TAU/6;isoLine(P,[u+Math.cos(a)*3,v+Math.sin(a)*3,z+h+.2],[u+Math.cos(a+.13)*(r-2),v+Math.sin(a+.13)*(r-2),z+h+.2],dark);}
+}
+function drawProductionStation(P,kind,progress=1,view=null,now=elapsed){
+  const complete=progress>=1,active=complete&&view?.active===true,delivered=view?.delivered||{};
   if(kind==='mill'){
-    timberBlock(P,-10,-8,10,8,0,z,C.wood2,C.wood1,C.wood0);
-    if(progress>.45){timberBlock(P,-7,-6,7,6,z,z+4,C.stone2,C.stone1,C.stone0);const q=P(2,0,z+5);rect(q[0]-2,q[1]-7,4,8,'#a38d62');}
+    // Four legs, braced wooden table and two stacked circular millstones.
+    const h=Math.max(2,Math.round(11*progress));
+    for(const u of [-10,7])for(const v of [-8,5])timberBlock(P,u,v,u+3,v+3,0,h,C.wood3,C.wood2,C.wood1);
+    if(progress<.30)return;
+    timberBlock(P,-10,6,10,8,3,5,C.wood2,C.wood1,C.wood0);
+    timberBlock(P,-11,-9,11,9,h,h+3,C.wood3,C.wood2,C.wood1);
+    for(const v of [-4,2])isoLine(P,[-10,v,h+3.1],[10,v,h+3.1],color(C.wood1));
+    if(progress<.62)return;
+    drawMillstone(P,-1,-1,h+3,7.4,4);
+    if(progress<.84)return;
+    drawMillstone(P,-1,-1,h+7,6.6,3);
+    const a=active?now*TAU:Math.PI*.18,ux=-1+Math.cos(a)*5.4,vy=-1+Math.sin(a)*5.4;
+    isoLine(P,[-1,-1,h+10.5],[ux,vy,h+11.5],color(C.wood1),2);
+    timberBlock(P,ux-.8,vy-.8,ux+.8,vy+.8,h+11,h+15,C.wood3,C.wood2,C.wood1);
+    if(delivered.grain>0){const q=P(8,-5,h+3);for(let i=-1;i<=1;i++){line(q[0],q[1],q[0]+i*2,q[1]-6,color(C.gold0));rect(q[0]+i*2-1,q[1]-7,2,3,color(C.gold1));}}
+    if(active){const q=P(3,5,h+2);for(let i=0;i<4;i++){const f=(now*1.9+i*.23)%1;rect(q[0]+i*2-3,q[1]+f*6,2,1,color(C.white));}}
   }else{
-    timberBlock(P,-10,-8,10,8,0,z,C.stone2,C.stone1,C.stone0);
-    if(progress>.45){timberBlock(P,-8,-6,8,6,z,z+7,C.stone3,C.stone1,C.stone0);const q=P(8,0,z/2);rect(q[0]-5,q[1]-4,10,8,'#342826');rect(q[0]-2,q[1]+1,4,2,'#dd8f45');}
+    // Stone hearth, refractory brick dome, arched mouth and short chimney.
+    const z=Math.max(2,Math.round(progress*13));
+    isoBlock(P,-11,-9,11,9,0,3,C.stone3,C.stone2,C.stone1);
+    if(progress<.25)return;
+    isoBlock(P,-10,-8,10,8,3,z+3,C.stone2,C.stone1,C.stone0);
+    masonry(P,'v',8,-10,10,3,z+3,111);
+    masonry(P,'u',10,-8,8,3,z+3,112);
+    if(progress<.62)return;
+    const rings=[[z+3,10,8],[z+8,9,7],[z+12,6,5]];
+    for(let i=0;i<rings.length-1;i++){const [lo,u,v]=rings[i],[hi,U,V]=rings[i+1];
+      isoPoly(P,[[-u,v,lo],[u,v,lo],[U,V,hi],[-U,V,hi]],color(C.stone2));
+      isoPoly(P,[[u,-v,lo],[u,v,lo],[U,V,hi],[U,-V,hi]],color(C.stone1));
+      isoLine(P,[-U,V,hi],[U,V,hi],color(C.stone0));
+      for(let j=-1;j<=1;j++)isoLine(P,[j*u/2,v,lo],[j*U/2,V,hi],color(C.stone0));
+    }
+    isoPoly(P,[[-6,-5,z+12],[6,-5,z+12],[6,5,z+12],[-6,5,z+12]],color(C.stone3));
+    const arch=[[-5,8.1,4],[5,8.1,4],[5,8.1,10],[3,8.1,13],[0,8.1,14],[-3,8.1,13],[-5,8.1,10]];
+    isoPoly(P,arch.map(([u,v,z])=>[u*1.25,v+.2,z+1]),color(C.wood1));
+    isoPoly(P,arch,color(C.deep));
+    if(active){
+      isoPoly(P,[[-4,8.2,5],[4,8.2,5],[4,8.2,8],[2,8.2,9+Math.sin(now*9)],[-1,8.2,12],[-3,8.2,8]],'#d18b4e');
+      isoPoly(P,[[-2,8.3,5],[2,8.3,5],[1,8.3,9],[-1,8.3,8]],'#f1d18b');
+    }
+    if(progress>=.86){
+      isoBlock(P,3,-7,8,-2,z+9,z+19,C.stone3,C.stone2,C.stone1);
+      isoBlock(P,2,-8,9,-1,z+18,z+21,C.stone3,C.stone2,C.stone1);
+      isoPoly(P,[[4,-6,z+21.1],[7,-6,z+21.1],[7,-3,z+21.1],[4,-3,z+21.1]],color(C.deep));
+    }
+    if(delivered.flour>0){const q=P(-8,4,3);drawFlourSack(q[0],q[1]);}
+    if(delivered.wood>0){timberBlock(P,4,7,10,10,0,3,C.wood3,C.wood2,C.wood1);}
+    if(active){const q=P(6,-5,z+22),old=ctx.globalAlpha??1;for(let i=0;i<3;i++){const f=(now*.8+i/3)%1;ctx.globalAlpha=old*(1-f)*.28;rect(q[0]+Math.sin(f*4+i)*4,q[1]-f*14,3+Math.floor(f*4),2,color(C.stone3));}ctx.globalAlpha=old;}
+  }
+  // Only authoritative queued orders produce a status marker; stopped work has
+  // a retained progress bar but no turning wheel, smoke or fire.
+  if(complete&&view){
+    const q=P(0,0,0),inks={materials:'#ad905f',ready:'#9ab6a1',active:'#e2c477',paused:'#aeb5c0'};
+    rect(q[0]-11,q[1]+8,22,4,color(C.deep));rect(q[0]-10,q[1]+9,2,2,inks[view.mode]||inks.ready);
+    if(view.progress>0)rect(q[0]-6,q[1]+9,Math.max(1,Math.round(16*view.progress)),2,inks[view.mode]||inks.ready);
+    if(view.queued>1)rect(q[0]+8,q[1]+5,Math.min(3,view.queued-1),2,inks.ready);
   }
 }
-function drawBuildPlot(p){
+function drawBuildPlot(p,now=elapsed,productionView=null){
   if(p.status==='empty')return;
   const {x,y}=screenPos(p.x,p.y),P=isoLocal(x,y),def=colony.defs[p.kind];if(!def)return;
   if(p.status==='planned'){
@@ -2461,7 +2543,7 @@ function drawBuildPlot(p){
   if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
   else if(p.kind==='floor')drawWoodFloor(P);
   else if(p.kind==='door'){drawShadow(x,y,10);drawWoodDoor(P,p);}
-  else if(p.kind==='mill'||p.kind==='oven'){drawShadow(x,y,12);drawProductionStation(P,p.kind,1);}
+  else if(p.kind==='mill'||p.kind==='oven'){drawShadow(x,y,12);drawProductionStation(P,p.kind,1,productionView,now);}
   else{drawShadow(x,y,12);drawBed(P);}
   if(p.demolish){
     const progress=clamp((p.demolishProgress||0)/def.demolition,0,1);
@@ -2738,7 +2820,7 @@ function actorColors(actor){
 // Presentation derives from authoritative Job state; never edits positions or claims.
 function actorVisual(actor,now=elapsed){
   const rt=window.GritCharacterArt,j=actor.job;
-  const siteKind=j?.type==='gather'?colony.sites.find(s=>s.id===j.siteId)?.kind:null;
+  const siteKind=j?.type==='gather'?colony.sites.find(s=>s.id===j.siteId)?.kind:j?.type==='produce'?colony.plots.find(p=>p.id===j.siteId)?.kind:null;
   const pose=rt?.activityPose(actor,siteKind,now)||'idle';
   let dir=actor.dir,x=actor.x,y=actor.y,z=0,bed=false;
   if(j?.phase==='working'&&!actor.walking&&j.anchor&&!rt?.isReclining(pose)){
@@ -2929,7 +3011,7 @@ function drawWorld(now){
       }else{const p=tilePoint(x,y),reason=buildMode&&colony.defs[buildMode]?colony.placementReason(buildMode,x,y):null;diamond(p.x,p.y,buildMode?(reason?'#a74b3c44':'#9ebc6944'):null,buildMode?(reason?'#e19b7e':'#c8df9d'):walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
     }
   }
-  const drawables=[];
+  const stationViews=productionVisuals(),drawables=[];
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(const o of objects){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3||!onScreen(screenPos(o.x,o.y),150))continue;
@@ -2950,7 +3032,7 @@ function drawWorld(now){
     else if(d.kind==='colonySite')drawColonySite(d.s,now);
     else if(d.kind==='groundStack')drawGroundStack(d.s);
     else if(d.kind==='farmCrop')drawFarmCrop(d.f,now);
-    else if(d.kind==='buildPlot')drawBuildPlot(d.p);
+    else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null);
     else if(d.kind==='settler')drawPlayer(now,d.p);
     else if(d.kind==='pickup')drawPickup(d.p,now);
     else{
@@ -3008,7 +3090,7 @@ function hud(x,y,w,h,accent=C.gold0){panel(x,y,w,h,accent);hudRegions.push({x,y,
 function resourceIcon(x,y,kind){
   if(kind==='wood'){rect(x,y+3,15,7,'#5d422e');rect(x+1,y+3,11,2,'#be8b54');rect(x+11,y+4,4,5,'#d2b17d');rect(x+12,y+5,2,2,'#8b6846');}
   else if(kind==='stone'){poly([[x,y+10],[x+2,y+4],[x+7,y+1],[x+13,y+4],[x+16,y+10],[x+9,y+13],[x+3,y+12]],'#9eaa9f','#4b5b56');rect(x+5,y+3,5,2,'#c8cabb');}
-  else if(kind==='flour'){rect(x+3,y+3,12,10,'#d6d1ad');rect(x+5,y,8,4,'#f1e8ca');rect(x+5,y+6,8,2,'#aa9879');}
+  else if(kind==='flour'){poly([[x+5,y],[x+11,y],[x+10,y+4],[x+14,y+9],[x+13,y+13],[x+3,y+13],[x+2,y+9],[x+6,y+4]],'#d6c7a6','#70644f');rect(x+5,y+4,6,1,'#907b5b');rect(x+4,y+8,3,3,'#f0e5c6');}
   else if(kind==='grain'){for(const dx of [3,8,13]){line(x+8,y+13,x+dx,y+1,'#b99a50');rect(x+dx-2,y,4,6,'#d4ae60');rect(x+dx-2,y,1,4,'#f1d895');}rect(x+4,y+9,9,2,'#765333');}
   else if(kind==='water'){poly([[x+8,y],[x+14,y+8],[x+13,y+13],[x+3,y+13],[x+2,y+8]],color(C.water2),color(C.deep));rect(x+5,y+7,3,4,color(C.waterHi));}
   else{rect(x+6,y+2,2,4,'#a2bd78');poly([[x+7,y+2],[x+12,y],[x+13,y+3],[x+8,y+5]],'#a1b876');poly([[x+1,y+7],[x+5,y+4],[x+10,y+5],[x+15,y+8],[x+13,y+13],[x+3,y+13]],'#bc8467');rect(x+4,y+6,3,2,'#f0bb83');}
@@ -3441,7 +3523,7 @@ function developerInfo(){
 }
 function renderDeveloperBuilding(kind,target){
   if(!DEVELOPER_TOOLS||!target?.getContext)return false;
-  const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack'];
+  const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused'];
   if(!known.includes(kind))return false;
   const old=ctx,g=target.getContext('2d');if(!g)return false;
   ctx=g;g.save();
@@ -3452,6 +3534,11 @@ function renderDeveloperBuilding(kind,target){
     const links={u0:false,u1:false,v0:false,v1:false};
     if(['wall','bed','floor','door','door-closed','wall-corner','wall-demolish'].includes(kind))drawBuildPlot({...at,kind:kind.split('-')[0],status:'built',progress:0,closed:kind==='door-closed',demolish:kind==='wall-demolish',demolishProgress:2,artLinks:kind==='wall-corner'?{...links,u0:true,v1:true}:links});
     else if(kind.endsWith('-plan')||kind==='wall-materials'||kind==='wall-progress')drawBuildPlot({...at,kind:kind.split('-')[0],status:'planned',materials:kind==='wall-materials'?3:kind==='wall-progress'?4:0,progress:kind==='wall-progress'?5:0,artLinks:links});
+    else if(/^(mill|oven)(-(materials|ready|active|paused))?$/.test(kind)){
+      const [station,mode]=kind.split('-'),view=mode?{mode,active:mode==='active',queued:1,progress:['active','paused'].includes(mode)?.55:0,delivered:station==='mill'?{grain:mode==='materials'?1:2}:{flour:2,wood:mode==='materials'?0:1}}:null;
+      drawBuildPlot({...at,kind:station,status:'built',progress:0,artLinks:links},elapsed,view);
+    }
+    else if(kind==='food-risk')drawGroundStack({...at,kind:'food',amount:6,reserved:0,risk:.2});
     else if(kind.startsWith('farm-')){
       const stage=kind.slice(5),pct={sown:0,sprout:18,growing:46,ripening:85,mature:100,empty:0,dead:0}[stage];
       const f={...at,stage:['empty','mature','dead'].includes(stage)?stage:'growing',percent:pct};drawFarmSoil(f,true);drawFarmCrop(f,elapsed);
