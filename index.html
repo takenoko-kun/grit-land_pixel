@@ -65,7 +65,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.2</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.3</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -338,6 +338,26 @@ function generateWorld(){
 
 generateWorld();
 
+// v0.16.3: immutable scenery is indexed once, separately from collision.
+// Preserve generation order, including ties in the original depth sort.
+const SCENERY_BUCKET=16,sceneryBuckets=new Map(),sceneryLights=objects.filter(o=>o.kind==='lantern'||o.kind==='crystalGarden');
+objects.forEach((o,order)=>{
+  const key=Math.floor(o.x/SCENERY_BUCKET)+','+Math.floor(o.y/SCENERY_BUCKET);
+  if(!sceneryBuckets.has(key))sceneryBuckets.set(key,[]);
+  sceneryBuckets.get(key).push({o,order});
+});
+let optimizedRendering=true,renderStats=null;
+function sceneryInBounds(minX,maxX,minY,maxY){
+  if(!optimizedRendering)return objects;
+  const candidates=[];
+  for(let by=Math.floor(minY/SCENERY_BUCKET);by<=Math.floor(maxY/SCENERY_BUCKET);by++)
+    for(let bx=Math.floor(minX/SCENERY_BUCKET);bx<=Math.floor(maxX/SCENERY_BUCKET);bx++){
+      const rows=sceneryBuckets.get(bx+','+by);if(rows)for(const row of rows)candidates.push(row);
+    }
+  candidates.sort((a,b)=>a.order-b.order);
+  return candidates.map(r=>r.o);
+}
+
 // Pixel primitives. Every sprite is authored on the native pixel grid; no sprite rotation/scaling.
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));}
 function poly(points,fill,stroke=null){ctx.beginPath();ctx.moveTo(Math.round(points[0][0]),Math.round(points[0][1]));for(let i=1;i<points.length;i++)ctx.lineTo(Math.round(points[i][0]),Math.round(points[i][1]));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}}
@@ -411,11 +431,7 @@ function terrainTexture(t,x,y,sx,sy,now){
     if(weather==='雨'){const age=(now*1.7+r*9)%1;if(age<.55){const rr=2+Math.round(age*8),ox=Math.round(r*16-8),oy=Math.round(artHash(x,y,101)*6-3);const alpha=ctx.globalAlpha??1;ctx.globalAlpha=alpha*(.6-age);poly([[sx+ox-rr,sy+oy],[sx+ox,sy+oy-rr*.4],[sx+ox+rr,sy+oy],[sx+ox,sy+oy+rr*.4]],null,color(C.waterHi));ctx.globalAlpha=alpha;}}
   }
 }
-function drawTile(x,y,now){
-  const i=idx(x,y),t=terrain[i],p=tilePoint(x,y),sx=p.x,sy=p.y;
-  const variation=Math.min(4,Math.floor((artHash(x>>1,y>>1,21)*.38+artHash(x,y,23)*.62)*5));
-  if(!explored[i]){groundDiamond(sx,sy,fogRamps[t][fogBand(x,y)]);return;}
-  groundDiamond(sx,sy,terrainRamps[t][variation]);
+function drawTerrainDetail(t,x,y,sx,sy,now){
   // Soften terrain transitions with irregular ground-colored strips, not outlines.
   const neighbors=[[0,-1,-1,-1],[-1,0,-1,1],[0,1,1,1],[1,0,1,-1]];
   for(const [dx,dy,signX,signY] of neighbors){
@@ -428,6 +444,45 @@ function drawTile(x,y,now){
     else if(!isLand&&otherLand){for(let k=0;k<4;k++){const f=(k-1.5)*.22,ox=ex+(-ey*2)*f,oy=ey+ex*.5*f;rect(sx+ox-2,sy+oy,4,2,terrainRamps[other][2]);}}
   }
   terrainTexture(t,x,y,sx,sy,now);
+}
+// Fixed-size native-pixel texture atlas. Only opaque rectangular land details
+// are cached, not the diamond, stone polygons, animated water/shore, light or grid.
+// Fractional zoom keeps the original vector rasterization; integer zooms are exact.
+const TILE_CACHE_W=56,TILE_CACHE_H=32,TILE_CACHE_COLS=32,TILE_CACHE_ROWS=16,TILE_CACHE_PAGE=TILE_CACHE_COLS*TILE_CACHE_ROWS,TILE_CACHE_LIMIT=TILE_CACHE_PAGE*4;
+const tileDetailCache=new Map(),tileDetailPages=[];
+let tileDetailPalette='',tileDetailNext=0;
+function drawCachedTerrainDetail(t,x,y,sx,sy,now){
+  if(!optimizedRendering||cam.zoom!==1&&cam.zoom!==2||t===TERR.water||t===TERR.stone){
+    drawTerrainDetail(t,x,y,sx,sy,now);return;
+  }
+  if(tileDetailPalette!==paletteKey){tileDetailCache.clear();tileDetailNext=0;tileDetailPalette=paletteKey;}
+  const key=idx(x,y);let slot=tileDetailCache.get(key);
+  if(slot===undefined){
+    if(renderStats)renderStats.textureMisses++;
+    if(tileDetailCache.size===TILE_CACHE_LIMIT){const first=tileDetailCache.keys().next().value;slot=tileDetailCache.get(first);tileDetailCache.delete(first);}
+    else slot=tileDetailNext++;
+    const page=Math.floor(slot/TILE_CACHE_PAGE),local=slot%TILE_CACHE_PAGE;
+    if(!tileDetailPages[page]){
+      const c=document.createElement('canvas');c.width=TILE_CACHE_COLS*TILE_CACHE_W;c.height=TILE_CACHE_ROWS*TILE_CACHE_H;
+      tileDetailPages[page]={canvas:c,ctx:c.getContext('2d')};
+    }
+    const a=tileDetailPages[page],xx=(local%TILE_CACHE_COLS)*TILE_CACHE_W,yy=Math.floor(local/TILE_CACHE_COLS)*TILE_CACHE_H;
+    const old=ctx;ctx=a.ctx;
+    try{
+      ctx.clearRect(xx,yy,TILE_CACHE_W,TILE_CACHE_H);
+      drawTerrainDetail(t,x,y,xx+28,yy+16,now);
+    }finally{ctx=old;}
+    tileDetailCache.set(key,slot);
+  }else if(renderStats)renderStats.textureHits++;
+  const local=slot%TILE_CACHE_PAGE,a=tileDetailPages[Math.floor(slot/TILE_CACHE_PAGE)];
+  ctx.drawImage(a.canvas,(local%TILE_CACHE_COLS)*TILE_CACHE_W,Math.floor(local/TILE_CACHE_COLS)*TILE_CACHE_H,TILE_CACHE_W,TILE_CACHE_H,sx-28,sy-16,TILE_CACHE_W,TILE_CACHE_H);
+}
+function drawTile(x,y,now,p=tilePoint(x,y)){
+  const i=idx(x,y),t=terrain[i],sx=p.x,sy=p.y;
+  const variation=Math.min(4,Math.floor((artHash(x>>1,y>>1,21)*.38+artHash(x,y,23)*.62)*5));
+  if(!explored[i]){groundDiamond(sx,sy,fogRamps[t][fogBand(x,y)]);return;}
+  groundDiamond(sx,sy,terrainRamps[t][variation]);
+  drawCachedTerrainDetail(t,x,y,sx,sy,now);
   // Shoreline follows the isometric edge instead of horizontal floating strips.
   if(t!==TERR.water){for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(terrainAt(x+dx,y+dy)===TERR.water){
     const ex=(dx-dy)*12,ey=(dx+dy)*6,tx=(dx+dy)*12,ty=-(dx-dy)*6;
@@ -535,7 +590,7 @@ function collectWorldLights(now,stationViews=productionVisuals()){
   };
   const camp=colony.camp;
   add(camp,'camp',4.4,l.local*(.94+.06*Math.sin(now*7)));
-  for(const o of objects){
+  for(const o of optimizedRendering?sceneryLights:objects){
     if(o.kind==='lantern')add(o,'lantern',3,l.local*.87*(.96+.04*Math.sin(now*3+(o.phase||0))));
     else if(o.kind==='crystalGarden')add(o,'crystal',3.8,l.local*.75,'cool');
   }
@@ -3750,9 +3805,26 @@ function drawWorld(now){
   const stationViews=productionVisuals();worldLightBlockers=makeLightBlockers(colony.plots);worldLights=collectWorldLights(now,stationViews);
   artPlots=new Map(colony.plots.filter(p=>p.status==='built'&&p.kind!=='floor').map(p=>[plotArtKey(p.x,p.y),p]));
   const range=Math.ceil(36/cam.zoom)+8,minX=clamp(Math.floor(cam.x-range),0,MW-1),maxX=clamp(Math.ceil(cam.x+range),0,MW-1),minY=clamp(Math.floor(cam.y-range),0,MH-1),maxY=clamp(Math.ceil(cam.y+range),0,MH-1);
-  for(let sum=minX+minY;sum<=maxX+maxY;sum++)for(let x=minX;x<=maxX;x++){
-    const y=sum-x;if(y<minY||y>maxY)continue;
-    if(onScreen(tilePoint(x,y),30))drawTile(x,y,now);
+  // Inverse projected viewport bounds, expanded by one native pixel for
+  // screenPos rounding. Retain exact onScreen test and original depth order.
+  let lo=minX+minY,hi=maxX+maxY;
+  if(optimizedRendering){
+    const sy=cam.x+cam.y-1,extent=(H/2/cam.zoom+31)/12;
+    lo=Math.max(lo,Math.ceil(sy-extent));hi=Math.min(hi,Math.floor(sy+extent));
+  }
+  for(let sum=lo;sum<=hi;sum++){
+    let left=minX,right=maxX;
+    if(optimizedRendering){
+      const sx=cam.x-cam.y+sum,extent=(W/2/cam.zoom+31)/24;
+      left=Math.max(left,sum-maxY,Math.ceil((sx-extent)/2));
+      right=Math.min(right,sum-minY,Math.floor((sx+extent)/2));
+    }
+    for(let x=left;x<=right;x++){
+      if(renderStats)renderStats.tileCandidates++;
+      const y=sum-x;if(y<minY||y>maxY)continue;
+      const p=tilePoint(x,y);
+      if(onScreen(p,30)){if(renderStats)renderStats.tilesDrawn++;drawTile(x,y,now,p);}
+    }
   }
   // Floor is a distinct visual and logical layer below all structures and actors.
   for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))withWorldLight(p,()=>drawBuildPlot(p));
@@ -3793,10 +3865,13 @@ function drawWorld(now){
   }
   const cutaways=architectureCutaways(now),drawables=[];
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
-  for(const o of objects){
+  const scenery=sceneryInBounds(minX-3,maxX+3,minY-3,maxY+3);
+  if(renderStats)renderStats.objectCandidates=scenery.length;
+  for(const o of scenery){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3||!onScreen(screenPos(o.x,o.y),150))continue;
     const known=isExploredPoint(o);
     if(!known&&!['tree','rock','fern','reed'].includes(o.kind))continue;
+    if(renderStats)renderStats.objectsDrawn++;
     drawables.push({depth:o.x+o.y+.0001,kind:'object',o,known});
   }
   for(const p of pickups){if(!p.taken&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),25))drawables.push({depth:p.x+p.y,kind:'pickup',p});}
@@ -3858,7 +3933,7 @@ function timeLabel(){if(timeMode==='auto'){const h=Math.floor(dayClock/10)%24,m=
 function explorationRate(){return exploredCount?Math.max(1,Math.round(exploredCount/N*100)):0;}
 const mapCanvas=document.createElement('canvas');mapCanvas.width=MW;mapCanvas.height=MH;const mapCtx=mapCanvas.getContext('2d');const mapImage=mapCtx.createImageData(MW,MH);const mapPixels=new Uint32Array(mapImage.data.buffer);let mapDirty=true;
 function mapColor32(hex){const [r,g,b]=hexRGB(hex);return (255<<24)|(b<<16)|(g<<8)|r;}
-function updateMapCache(){mapPixels.fill(0);for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const i=idx(x,y);if(!explored[i])continue;const t=terrain[i],c=t===TERR.water?color(C.water1):t===TERR.stone?color(C.stone2):t===TERR.path?color(C.soil1):t===TERR.moss?color(C.moss1):t===TERR.sand?color(C.gold0):color(C.grass1);mapPixels[i]=mapColor32(c);}mapCtx.putImageData(mapImage,0,0);mapDirty=false;}
+function updateMapCache(){const inks=[C.grass1,C.moss1,C.grass1,C.stone2,C.water1,C.gold0,C.soil1].map(k=>mapColor32(color(k)));for(let i=0;i<N;i++)mapPixels[i]=explored[i]?inks[terrain[i]]:0;mapCtx.putImageData(mapImage,0,0);mapDirty=false;}
 function drawMapOverlay(){panel(375,118,530,490,C.gold1);pixelText('探索地図 · 発見した場所だけが記録される',640,136,18,color(C.gold1),'center');rect(405,177,268,268,'#101c20');
   if(mapDirty)updateMapCache();ctx.imageSmoothingEnabled=false;ctx.drawImage(mapCanvas,411,183);
   for(const l of landmarks){if(!discovered.has(l.id))continue;rect(409+l.x,181+l.y,5,5,color(C.gold1));}
@@ -4346,10 +4421,18 @@ function bindCompactUI(){
   bind('compact-close-view',()=>{setBuildMode(null);mapOpen=false;inventoryOpen=false;colonyOpen=false;});
 }
 function render(){
+  const start=DEVELOPER_TOOLS?performance.now():0;
+  renderStats=DEVELOPER_TOOLS?{optimized:optimizedRendering,tileCandidates:0,tilesDrawn:0,objectCandidates:0,objectsDrawn:0,textureHits:0,textureMisses:0}:null;
   ctx=worldCtx;ctx.imageSmoothingEnabled=false;drawWorld(elapsed);
+  const mid=DEVELOPER_TOOLS?performance.now():0;
   ctx=uiCtx;ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,W,H);drawUI();
   ctx=worldCtx;renderCompactUI();
+  if(renderStats){renderStats.worldMs=mid-start;renderStats.uiMs=performance.now()-mid;renderStats.textureEntries=tileDetailCache.size;renderStats.textureLimit=TILE_CACHE_LIMIT;}
 }
+// Read-only diagnostics, plus a developer-only A/B renderer switch.
+// Release always uses the optimized path, with no saved option.
+function renderDiagnostics(){return DEVELOPER_TOOLS&&renderStats?{...renderStats}:null;}
+function setRenderOptimization(enabled){if(!DEVELOPER_TOOLS||typeof enabled!=='boolean')return false;optimizedRendering=enabled;return true;}
 let last=performance.now(),acc=0,fpsFrames=0,fpsTime=0;
 function loop(now){
   const realDelta=Math.max(0,(now-last)/1000),delta=Math.min(.12,realDelta);last=now;acc+=delta;moveNotices.advance(realDelta);
@@ -4458,7 +4541,7 @@ window.__game={
   goTo(x,y){const ok=goTo(Number(x),Number(y));return {accepted:ok,pathLength:player.path.length};},
   save(){return saveGame();},load(){return loadGame();},toggleMap(){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
-  configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
+  configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,renderDiagnostics,setRenderOptimization,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
   developmentState(){return colony.developmentState();},setResearch(category){return colony.setResearch(category);},unlockTechnology(id){return colony.unlockTechnology(id);},
