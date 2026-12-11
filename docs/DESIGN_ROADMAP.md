@@ -171,6 +171,11 @@
 
 関連モック **1,145 / 1,145 合格**（colony 726、visual 135、developer 226、medical 58）。対象：[61c6609](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)。[実Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)・[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は確認時に実行中。
 
+
+**v0.17.2追加改良（独立4レイヤー）：** 既存の衣服/頭部2レイヤーの実装を引き継ぎ、胴防具2案（布の胸当て・鉄の胸甲）、外套2案（短い肩掛け・旅の外套）を独立選択として追加。従来の衣服4案・頭部3案とあわせ11案、なしを含む5×4×3×3＝180設定。後方レイヤーは元の胴・手足より先に描き、外套の裾を足元より上に収める。胴防具は衣服の上部に限定し、裾を残す。背面の外套は背面の胴に重ね、横臥時は外に広がる部分を省略。帽子は既存の肌・目・口のマスクを保護。既存の2項目キーと元の服へのリセットを維持。これは表示用の仮案で、装備の正式スロットや防御・保温・重量などの仕様を決めない。開発用タブのみ、通常ゲームに装備/外套を出現させない。
+
+**追加検証：** 関連モック **1,151 / 1,151 合格**（colony 726、visual 135、developer 232、medical 58。今回の衣服開発でdeveloper計21項目増）。180設定×4人物×8方向＝5,760静止フレーム、4人物×8方向×5動作×8位相＝1,280重ね着動作フレームで範囲・足元を検証。衣服着手前との通常描画4,416フレームのCanvas矩形命令完全一致、index.html完全一致、比較シートの再生成一致。最新[比較シート](images/wardrobe-studies.svg)、[描画コード](https://github.com/takenoko-kun/grit-land_pixel/commit/db97f1108cad0206b64d5fe48c46b03a4dc3576a)。[Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865932)：新しい4レイヤーのChromium検証は確認時点でin_progress。最終結果は未確定。 [システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865942)：成功。元の2レイヤー版の[Chromium](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)と[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は成功確認済み。実端末・公開確認と正式装備データ接続は未実施。次は道具・食品・素材・装備の共通アイコン。
+
 ## 更新・検証ルール
 
 - デザイン変更はdesign/専用ブランチとPRで行い、mainの差分・他担当の変更を確認して統合する。ゲームルール・保存形式の変更はシステム担当へ依頼する。
