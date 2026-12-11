@@ -151,6 +151,32 @@ function runVisualSmoke(html,log,artSource=''){
   resize(1280,720);check(node('compact-ui').hidden&&node('stage').style.top.includes('50%'),'desktop layout restored after orientation changes');
   const stateAfter=JSON.stringify(g.colonyState());tap('compact-speed-6');
   check(g.getState().simSpeed===0&&JSON.stringify(g.colonyState())===stateAfter,'hidden desktop native controls cannot issue commands');
+  // v0.16.3: compare reference and optimized rendering at identical game state.
+  g.setSpeed(0);g.setTime('day');g.setWeather('晴れ');g.setZoom(1);
+  const perfBefore=JSON.stringify(g.colonyState()),exploredBefore=exploredCount();
+  const stats=mode=>{check(g.setRenderOptimization(mode),'developer render mode switch '+mode);render();return g.renderDiagnostics();};
+  const ref=stats(false),opt=stats(true);render();const warm=g.renderDiagnostics();
+  check(ref.tilesDrawn===opt.tilesDrawn&&ref.objectsDrawn===opt.objectsDrawn,'optimized culling keeps all visible tiles and objects');
+  check(opt.tileCandidates<ref.tileCandidates/3&&opt.objectCandidates<ref.objectCandidates,'isometric bounds and scenery buckets reduce candidates');
+  check(warm.textureHits>0&&warm.textureMisses===0&&warm.textureEntries<=warm.textureLimit,'warm static terrain atlas is reused and bounded');
+  check(warm.textureLimit===2048&&warm.textureEntries>0,'fixed atlas storage capacity');
+  for(const z of [.75,1,1.25,1.5,2]){
+    g.setZoom(z);g.setRenderOptimization(false);render();const a=g.renderDiagnostics();
+    g.setRenderOptimization(true);render();const b=g.renderDiagnostics();
+    check(a.tilesDrawn===b.tilesDrawn&&a.objectsDrawn===b.objectsDrawn,'same scene culling at zoom '+z);
+    check([1,2].includes(z)?b.textureHits+b.textureMisses>0:b.textureHits+b.textureMisses===0,'preserve vector rasterization at fractional zoom '+z);
+  }
+  g.setZoom(1);g.setTime('night');render();const night=g.renderDiagnostics();
+  check(night.textureMisses>0&&night.textureHits===0,'palette change invalidates cached land details');
+  render();check(g.renderDiagnostics().textureMisses===0,'night palette warmed without rebuilding land');
+  g.setWeather('雨');render();check(g.renderDiagnostics().textureMisses>0,'weather palette change invalidates atlas');
+  g.setWeather('晴れ');g.setTime('day');render();
+  check(JSON.stringify(g.colonyState())===perfBefore&&exploredCount()===exploredBefore,'render path, zoom, palette and atlas never change colony or discovery');
+  check(!g.setRenderOptimization('no')&&g.renderDiagnostics().optimized,'invalid diagnostic mode rejected');
+  // Camera pan to edge: no change in visible count or depth traversal.
+  key('a');g.step(900);handlers.keyup({key:'a'});g.setRenderOptimization(false);render();const edgeRef=g.renderDiagnostics();
+  g.setRenderOptimization(true);render();const edgeOpt=g.renderDiagnostics();
+  check(edgeRef.tilesDrawn===edgeOpt.tilesDrawn&&edgeRef.objectsDrawn===edgeOpt.objectsDrawn,'culling agrees near map boundary');
   log(passes+' visual integration checks passed (mocked Canvas/DOM; not screenshot validation).');return passes;
 }
 const fs = require('node:fs');
