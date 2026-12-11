@@ -1072,7 +1072,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const medicalJob=t=>t==='medicalFetch'||t==='medicalTreat'||rescueJob(t);
   const medicalHolder=p=>pawns.find(q=>q.job?.patientId===p.id)||null;
   const medicalPatient=id=>pawns.find(p=>p.id===id)||null;
-  const carriedBy=p=>medicalHolder(p)?.job?.type==='rescueCarry'?medicalHolder(p):null;
+  const carriedBy=p=>{const q=p?.id?medicalHolder(p):null;return q?.job?.type==='rescueCarry'?q:null;};
   const bedPatient=(bed,except=null)=>pawns.find(q=>q!==except&&!dead(q)&&same(q,bed)&&q.occupiedStop&&(down(q)||q.medical.resting));
   const rescueBedClaim=(t,p)=>pawns.some(q=>rescueJob(q.job?.type)&&q.job.patientId!==p.id&&same(getPlot(q.job.siteId)||{x:Infinity,y:Infinity},t));
   const stationaryPatient=p=>!p.job||p.job.type==='rest'&&p.job.phase==='working';
@@ -1120,10 +1120,14 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function rescuePlan(p,q){
     if(!down(q)||q.job||plots.some(b=>b.kind==='bed'&&b.status==='built'&&!b.demolish&&same(b,q)))return null;
-    const pickup=jobStop(p,'rescuePickup',null,cell(q));if(!pickup)return null;
-    const from={...p,x:pickup.target.x,y:pickup.target.y};
-    const beds=plots.filter(b=>b.kind==='bed'&&b.status==='built'&&!b.demolish&&!reservations.has(b.id)&&freeStop(q,b)&&!bedPatient(b,q)).map(b=>({bed:b,a:jobStop(from,'rescueCarry',b,cell(b))})).filter(v=>v.a).sort((a,b)=>a.a.distance-b.a.distance||a.bed.id.localeCompare(b.bed.id,'en',{numeric:true}));
-    return beds.length?{bed:beds[0].bed,pickup}:null;
+    const pickups=[[-1,0],[0,-1],[0,1],[1,0]].map(([dx,dy])=>candidate(p,{x:cell(q).x+dx,y:cell(q).y+dy})).filter(Boolean);
+    const choices=[];
+    for(const b of plots.filter(b=>b.kind==='bed'&&b.status==='built'&&!b.demolish&&!reservations.has(b.id)&&freeStop(q,b)&&!bedPatient(b,q)))for(const pickup of pickups){
+      if(same(pickup.target,b))continue;
+      const from={...p,x:pickup.target.x,y:pickup.target.y},a=jobStop(from,'rescueCarry',b,cell(b));if(a)choices.push({bed:b,pickup,distance:pickup.distance+a.distance});
+    }
+    choices.sort((a,b)=>a.distance-b.distance||a.bed.id.localeCompare(b.bed.id,'en',{numeric:true})||a.pickup.target.x-b.pickup.target.x||a.pickup.target.y-b.pickup.target.y);
+    return choices[0]||null;
   }
   function doctor(p){
     if(medicalHolder(p)||p.medical.resting)return false;
@@ -1140,7 +1144,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     return false;
   }
-  function medicalState(){return {...medicalTotals,woodCost:PROSTHETIC_WOOD,people:ordered().map(p=>({id:p.id,name:p.name,...copyMedical(p.medical),body:bodyView(p),doctor:medicalHolder(p)?.id||null,careQuality:medicalHolder(p)?careQuality(medicalHolder(p),p):null,canRest:!controlReason(p),priority:p.priorities.doctor})),workers:ordered().filter(p=>medicalJob(p.job?.type)).map(p=>({id:p.id,name:p.name,patientId:p.job.patientId,mode:p.job.medicalMode,part:p.job.medicalPart,phase:p.job.phase,type:p.job.type,remaining:p.job.remaining}))};}
+  function medicalState(){return {...medicalTotals,woodCost:PROSTHETIC_WOOD,people:ordered().map(p=>({id:p.id,name:p.name,...copyMedical(p.medical),body:bodyView(p),doctor:medicalHolder(p)?.id||null,careQuality:medicalHolder(p)?careQuality(medicalHolder(p),p):null,canRest:!controlReason(p),priority:p.priorities.doctor})),workers:ordered().filter(p=>medicalJob(p.job?.type)).map(p=>({id:p.id,name:p.name,patientId:p.job.patientId,mode:p.job.medicalMode,part:p.job.medicalPart,phase:p.job.phase,type:p.job.type,bedId:rescueJob(p.job.type)?p.job.siteId:null,remaining:p.job.remaining}))};}
   // SYS-400. Individual aptitude is independent of permission, health,
   // inventory and appearance. Use the approved M4 provisional balance.
   const skillIds=['build','farm','production','research'],skillLabels={build:'建築',farm:'農業',production:'生産',research:'研究'};
@@ -2824,7 +2828,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         const j=p.job,q=newPawns.find(v=>v.id===j.patientId);
         if(!q||q.body.deathTick!==null||!stationaryPatient(q)||medClaims.has(q.id))reject();
         if(rescueJob(j.type)){
-          const bed=allSites.get(j.siteId);if(!bodyDown(q.body)||q.job||!bed||same(q,bed)||j.type==='rescuePickup'&&!same(j.anchor,q)||j.type==='rescueCarry'&&(!same(j.anchor,bed)||q.x!==p.x||q.y!==p.y||q.occupiedStop||!q.waitingStop))reject();
+          const bed=allSites.get(j.siteId);if(!bodyDown(q.body)||q.job||!bed||j.type==='rescuePickup'&&(!same(j.anchor,q)||same(q,bed)||same(j.target,bed))||j.type==='rescueCarry'&&(!same(j.anchor,bed)||q.x!==p.x||q.y!==p.y||q.occupiedStop||!q.waitingStop))reject();
           claim(cell(bed),q.id);
         }else if(j.type==='medicalTreat'&&!same(j.anchor,q)||j.medicalMode==='tend'&&(j.type!=='medicalTreat'||q.body.parts[j.medicalPart].wound<=0)||j.medicalMode!=='tend'&&(!q.medical.order||q.medical.order.mode!==j.medicalMode||q.medical.order.part!==j.medicalPart||!validSurgery(q.body,q.medical.order)))reject();
         medClaims.add(q.id);

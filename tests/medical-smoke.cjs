@@ -44,6 +44,34 @@ function runMedicalTests(html,log=console.log){
  const kill=make();check(supplies(kill,4)&&kill.injureResident(id,'leftLeg',100)&&kill.queueSurgery(id,'prosthetic','leftLeg')&&kill.setWorkPriority(doc,'doctor',1)&&until(kill,()=>doctor(kill).cargo?.amount===4),'death interruption fixture');
  check(kill.injureResident(id,'head',100)&&!doctor(kill).job&&!doctor(kill).cargo&&view(kill).prostheses===0&&ledger(kill),'patient death releases treatment claim and material');
  const stable=raw(p);for(const edit of [s=>s.medical.prostheses++,s=>s.pawns[0].medical.level=11,s=>s.pawns[0].medical.xp=-1,s=>s.pawns[0].body.parts.head.prosthetic=true,s=>s.pawns[0].medical.order={mode:'prosthetic',part:'leftLeg'}]){const s=p.snapshot();edit(s);check(!p.restore(s)&&raw(p)===stable,'invalid medical save rejected atomically');}
+
+ const rescueLayout={...layout,plots:[{id:'bed-1',kind:'bed',x:10.5,y:8.5}]};
+ const rescueMake=()=>{const g=core(rescueLayout,route,valid,()=>{},{inBounds:valid});for(const p of g.pawns){g.setPriority(p.id,'off');g.setCleanEnabled(p.id,false);}return g;};
+ function rescueFixture(){
+   const g=rescueMake(),s=g.snapshot();s.plots[0].status='built';s.plots[0].progress=12;s.inventory.created.wood+=6;s.inventory.consumed.wood+=6;
+   if(!g.restore(s)||!supplies(g,4)||!g.injureResident(id,'leftLeg',100)||!g.injureResident(id,'rightLeg',100))throw Error('rescue setup');return g;
+ }
+ const rc=rescueFixture();check(rc.setWorkPriority(doc,'doctor',1)&&until(rc,()=>doctor(rc).job?.type==='rescuePickup'),'doctor reserves bed and downed patient');
+ check(rc.state().reservations.some(q=>q.siteId==='bed-1'&&q.pawnId===doc),'rescue owns the same bed reservation as rest');
+ const pr=rescueMake();check(pr.restore(rc.snapshot())&&raw(pr)===raw(rc),'pickup roundtrip');
+ check(until(rc,()=>doctor(rc).job?.type==='rescueCarry'&&doctor(rc).job.phase==='moving'),'physical rescue carry starts');
+ check(rc.carriedBy(patient(rc))?.id===doc&&patient(rc).x===doctor(rc).x&&patient(rc).y===doctor(rc).y&&!patient(rc).occupiedStop&&patient(rc).waitingStop,'carried patient follows doctor without duplicate stop');
+ const rr=rescueMake();check(rr.restore(rc.snapshot())&&raw(rr)===raw(rc),'carry roundtrip');
+ const startX=patient(rc).x,startY=patient(rc).y;step(rc,1);step(rr,1);
+ check(raw(rr)===raw(rc)&&(patient(rc).x!==startX||patient(rc).y!==startY)&&patient(rc).x===doctor(rc).x&&patient(rc).y===doctor(rc).y,'carry physically moves with deterministic replay');
+ check(until(rc,()=>view(rc).rescued===1,90),'patient is delivered to bed');
+ check(patient(rc).x===10.5&&patient(rc).y===8.5&&patient(rc).occupiedStop&&rc.down(patient(rc))&&!rc.carriedBy(patient(rc))&&ledger(rc),'bed delivery preserves patient and ledger');
+ check(rc.queueSurgery(id,'prosthetic','leftLeg')&&until(rc,()=>view(rc).prostheses===1,90)&&!rc.down(patient(rc)),'rescued patient receives surgery and returns to mobility');
+ const drop=rescueFixture();check(drop.setWorkPriority(doc,'doctor',1)&&until(drop,()=>doctor(drop).job?.type==='rescueCarry'&&doctor(drop).job.phase==='moving'),'rescue interruption fixture');
+ step(drop,.5);const pos={x:doctor(drop).x,y:doctor(drop).y};check(drop.setWorkPriority(doc,'doctor',0)&&!drop.carriedBy(patient(drop))&&patient(drop).x===pos.x&&patient(drop).y===pos.y&&!drop.state().reservations.some(q=>q.siteId==='bed-1'),'interrupted rescue drops patient at actual position and releases bed');
+ check(rescueMake().restore(drop.snapshot()),'interrupted rescue saves safely');
+ const death=rescueFixture();check(death.setWorkPriority(doc,'doctor',1)&&until(death,()=>doctor(death).job?.type==='rescueCarry'),'carrier injury fixture');step(death,.2);
+ check(death.injureResident(doc,'head',100)&&!death.carriedBy(patient(death))&&!death.state().reservations.some(q=>q.siteId==='bed-1')&&death.down(patient(death)),'carrier death releases patient and bed');
+ check(rescueMake().restore(death.snapshot()),'carrier death roundtrip');
+ const cancelBed=rescueFixture();check(cancelBed.setWorkPriority(doc,'doctor',1)&&until(cancelBed,()=>doctor(cancelBed).job?.type==='rescueCarry'),'bed demolition fixture');
+ check(cancelBed.requestDemolish('bed-1')&&!cancelBed.carriedBy(patient(cancelBed))&&!cancelBed.state().reservations.some(q=>q.siteId==='bed-1'),'bed demolition cancels rescue without teleport');
+ const forged=rescueFixture();check(forged.setWorkPriority(doc,'doctor',1)&&until(forged,()=>doctor(forged).job?.type==='rescueCarry'),'forged carry fixture');
+ const stableCarry=raw(forged);for(const mutate of [s=>s.pawns[0].x+=1,s=>s.pawns[1].job.patientId='settler-3',s=>s.pawns[1].job.siteId=null,s=>s.pawns[0].waitingStop=false]){const s=forged.snapshot();mutate(s);check(!forged.restore(s)&&raw(forged)===stableCarry,'invalid carry save rejected atomically');}
  log(count+' medical checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');
