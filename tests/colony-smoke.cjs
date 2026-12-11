@@ -1398,6 +1398,31 @@ function runTests(html,log,artSource=''){
   clickDirt(630,110);du.step(0);clickDirt(areaPair.a.x,areaPair.a.y);clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
   check(du.cleaningState().areas[0].tileCount===0&&du.cleaningState().areas[1].tileCount===1,'UI removes only selected membership');
   du.input('escape');check(du.getState().buildMode===null&&du.getState().zoneAnchor===null,'escaping cleaning tool clears preview');
+
+  // UI-only inputs for personal cleaning permission and a one-tile command.
+  const manualSeed=JSON.parse(store.get(saveKey));
+  manualSeed.colony.cleaning.dirt.push({x:areaPair.x,y:areaPair.y,types:{dust:{amount:.5,style:123}}});
+  store.set(saveKey,JSON.stringify(manualSeed));
+  check(du.load(),'test-only dirt seeded through valid save');
+  du.input('c');du.step(0);clickDirt(700,565);du.step(0);
+  check(du.getState().workTab,'work matrix is open for cleaning permission');
+  clickDirt(1033,368);du.step(0);
+  check(!du.workState().residents[1].cleanEnabled&&du.workState().residents[0].cleanEnabled,'independent cleaning ON/OFF button changes only chosen resident');
+  du.input('c');du.input('b');du.step(0);clickDirt(820,148);du.step(0);clickDirt(880,110);du.step(0);
+  check(du.getState().buildMode==='clean-manual','cleaning palette opens single tile manual tool');
+  clickDirt(535,204);du.step(0);
+  check(du.getState().cleanWorkerId==='settler-2','manual palette selects specific resident');
+  clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
+  check(!du.cleaningState().reservations.length,'manual UI respects resident cleaning OFF');
+  clickDirt(378,204);du.step(0);clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
+  const uiClean=du.colonyState().pawns[0].job;
+  check(uiClean?.type==='clean'&&uiClean.cleanMode==='manual'&&du.cleaningState().reservations.length===1,'manual map click creates actual single-tile Job for selected enabled resident');
+  check(du.save(),'paused manual order can be saved');
+  const uiCleanRaw=store.get(saveKey),uiCleanCopy=boot().game;
+  check(uiCleanCopy.save()&&store.get(saveKey)===uiCleanRaw&&!uiCleanCopy.workState().residents[1].cleanEnabled,'full-game manual Job and personal permission reload exactly');
+  uiCleanCopy.setWorkEnabled(false);uiCleanCopy.setSpeed(6);
+  for(let i=0;i<5&&uiCleanCopy.cleaningState().cleanedTiles===0;i++)uiCleanCopy.step(120);
+  check(uiCleanCopy.cleaningState().cleanedTiles===1&&!uiCleanCopy.tileCleanliness(areaPair.x,areaPair.y).types.length,'manual order from actual UI completes during global work OFF');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
