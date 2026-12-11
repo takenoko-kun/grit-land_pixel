@@ -2,11 +2,11 @@
 
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
-確認対象: [16c7509](https://github.com/takenoko-kun/grit-land_pixel/commit/16c75093ece2ee8747b59b1b2253a676423d39e1)（M3小麦農業・UI/保存/全回帰）  
-現在地: **M2基本開発・長時間検証完了。M3汚れ・清掃・小麦農業を基本実装しモック検証済み。次は製粉・加工。**  
-次の着手項目: **SYS-303〜304 製粉・乾燥パン加工・生産・保存検証**
+確認対象: [16d78e0](https://github.com/takenoko-kun/grit-land_pixel/commit/16d78e0a549835806d7b812274822a08d7c48585)（M3食品生産・食品安全性・UI/保存）、農業デザイン統合版で全954モック項目合格。  
+現在地: **M2基本開発・長時間検証完了。M3清掃・農業・食品生産・食中毒基礎を基本実装しモック検証済み。次はM4住民の個性・技能。**  
+次の着手項目: **SYS-400 住民別技能・経験・性格/経歴と仕事能力 → SYS-401 心情・記憶・社会関係**
 
-[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md)
+[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md)
 
 ## 1. この文書の役割
 
@@ -36,7 +36,7 @@
 | M0 | 起動・開発基盤 | 実装済（試作） | ブラウザ起動、共通リポジトリ、反復可能なテスト |
 | M1 | グリッド・移動・時間・保存 | 一部実装（移動・建築時の経路整合・通知・保存検証の基本実装済） | 厳密な連続最短経路・身体幅・多数通知・実機性能 |
 | M2 | 住民AI・生活・物流・建築 | 基本実装・長時間モック検証済 | 初期4資源・現行6職種・4種建築の範囲。恒常的な供給・製品バランス・実機品質は後続 |
-| M3 | 清掃・農業・生産 | 一部実装（汚れ・清掃・小麦栽培/収穫/運搬） | 小麦栽培→製粉→乾燥パン、食品安全性・温度との接続 |
+| M3 | 清掃・農業・生産 | 基本実装・長時間モック検証済 | 小麦栽培→製粉→乾燥パン、清潔度による食品リスク、温度による成長停止/枯死。動的温度・部屋・腐敗・実機は残件 |
 | M4 | 住民の個性・研究・発展 | 未着手 | 技能・心情・加入制限・技術解放・保存 |
 | M5 | 医療・戦闘・襲撃 | 未着手 | 防衛・負傷・治療の循環、襲撃時自動停止 |
 | M6 | 世界・交易・外交・複数拠点 | 未着手 | 人員・物資の重複なし、往復・交易・共通時計 |
@@ -52,7 +52,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 優先順 | ID | 次に作る内容 | 確認すること |
 | --- | --- | --- | --- |
 | 並行残件 | SYS-111 | 経路の厳密化・多数通知・性能 | 複雑障害物の厳密最短経路、身体幅、10件以上の通知閲覧、実機負荷 |
-| 1 | SYS-303〜304 | 加工・生産 | 製粉、食品加工、数量保存・清潔度の効果 |
+| 1 | SYS-400 | 住民別技能・経験・個性 | 採用仕様を確認し、作業能力・経験蓄積と保存に接続 |
+| 2 | SYS-401 | 心情・記憶・社会関係 | 欲求・出来事・相互関係の基礎と保存 |
 
 一つの作業で上記すべてを完了させる前提にしない。依存を満たす小さな変更ごとにテスト・統合し、本書を更新する。
 
@@ -91,8 +92,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-300** 塵/泥/嘔吐物の独立量・種類別上限・行動由来の発生、雨洗浄、床材別必要清掃量/タイル清潔度、2つの手動ホームエリア（1タイル最大1所属、直接移管、優先度1〜4）、タイル詳細・汚れ強調・外観/区域保存を実装しモック検証済み。嘔吐物は発生イベント接続待ち。清掃Job・住民別掃除ON/OFF・家具前清掃はSYS-301で追加済み。部屋評価/屋根、疾病・血液・動物汚れは未実装。[詳細](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 - [x] **SYS-301** 現行範囲の自動/単発手動清掃、掃除ON/OFF、区域数値と固定仕事列順、経路距離/座標順による対象・作業位置選択、1タイル排他予約、区域移管/解除、手動再指示の冪等性、OFF・中断・外因消失時の進捗/予約処理、動的必要量と完了時一括除去、寝床前清掃/再汚染、UI/保存を実装・モック検証済み。厳密連続最短経路・多数住民/大規模区域の性能、後続家具/疾病/部屋効果は残件。[詳細](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md)
 - [x] **SYS-302** 矩形畑指定・解除、農業優先度、種まき/成長/成熟/収穫/枯死・再播種、温度条件、排他Job・中断、共通在庫への小麦生成と既存運搬、UI・保存を基本実装・モック検証済み。仮値20℃一定（検証APIで変更）、種の個別在庫なし。動的気温/季節、厳密経路、大規模農地性能、実ブラウザ目視は残件。[詳細](PIXEL_SYSTEM_M3_FARM_PROGRESS.md)
-- [ ] **SYS-303** 製粉・薪を使う乾燥パン加工、作業台/かまど、加工指示、材料予約・消費・出力。
-- [ ] **SYS-304** 生産の失敗・中断・取消・保存、食品の清潔度/安全性と後続の腐敗への接続。物資増殖を防止。
+- [x] **SYS-303** 製粉台/かまど建築・単発加工指示（最大20件）・設備別FIFO・生産優先度・実物の搬入と予約・共通在庫による小麦→粉→食料・薪消費・UIを基本実装・モック検証済み。建築費・表示は仮値。[詳細](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md)
+- [x] **SYS-304** 加工の中断/取消・解体時返却・数量と設備排他検証、保存/不正拒否、設備タイル清潔度による食品リスク、分割/運搬/消費時の保持、決定的な食中毒抽選と健康・嘔吐物への接続を基本実装・モック検証済み。部屋平均・屋根・腐敗/鮮度/温度、独立疾病/医療、実機検証は後続。[詳細](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md)
 
 ### M4 — 個性・心情・発展
 
@@ -225,6 +226,8 @@ node tests/system-long-run.cjs
 
 | 2026-12-11 | SYS-302（基本完了） | 矩形農地/農業優先度、小麦の播種・温度条件・成熟・枯死/再播種・収穫、共通在庫と運搬・UI、保存v10／集落v12。639+44+102+15+26=826合格、生活動作デザイン統合後は639+44+134+15+26=858合格。農業2日間1,200監査・24復元・59収穫。[詳細](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) | [16c7509](https://github.com/takenoko-kun/grit-land_pixel/commit/16c75093ece2ee8747b59b1b2253a676423d39e1) |
 
+| 2026-12-11 | SYS-303〜304（基本完了） | 製粉台/かまど、材料運搬・設備別加工Job・単発指示/取消・出力、食品リスク/嘔吐/健康、保存v11／集落v13。農業デザイン統合後651+44+152+15+26+66=954合格。生産2日間1,200監査、24復元、製粉26/製パン26。 [詳細](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) | [16d78e0](https://github.com/takenoko-kun/grit-land_pixel/commit/16d78e0a549835806d7b812274822a08d7c48585) |
+
 次回記録テンプレート:
 
 ```md
@@ -254,6 +257,7 @@ node tests/system-long-run.cjs
 - [Pixel版M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 - [Pixel版M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md)
 - [Pixel版M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md)
+- [Pixel版M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md)
 - [旧版の段階別デモ実装計画 M0〜M8](specs/grit-land/DEMO_IMPLEMENTATION_PLAN.md)
 - [旧版の現行仕様サマリー](specs/grit-land/CURRENT_IMPLEMENTATION_SPEC.md)
 - [正式仕様索引](specs/grit-land/README.md)／[採用済み](specs/grit-land/ADOPTED_FEATURES.md)／[不採用](specs/grit-land/REJECTED_FEATURES.md)／[未決定](specs/grit-land/OPEN_DECISIONS.md)

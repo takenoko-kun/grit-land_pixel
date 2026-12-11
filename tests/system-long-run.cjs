@@ -60,7 +60,7 @@ function runLongRun(html,artSource,log=console.log){
     const v=g.state(),inv=v.inventory,ids=new Set(inv.stacks.map(s=>s.id));
     if(ids.size!==inv.stacks.length||new Set(v.pawns.filter(p=>p.job).map(p=>p.job.jobId)).size!==v.pawns.filter(p=>p.job).length)return false;
     for(const row of inv.summary){
-      if(row.total!==row.stock+row.ground+row.cargo+row.plot||row.total+row.consumed!==inv.created[row.kind]||v.stock[row.kind]!==row.stock)return false;
+      if(row.total!==row.stock+row.ground+row.cargo+row.plot+row.order||row.total+row.consumed!==inv.created[row.kind]||v.stock[row.kind]!==row.stock)return false;
     }
     for(const s of inv.stacks){
       const held=inv.quantityReservations.filter(r=>r.stackId===s.id).reduce((n,r)=>n+r.amount,0);
@@ -92,7 +92,7 @@ function runLongRun(html,artSource,log=console.log){
 
 
   const DAY_TICKS=72000,TICKS=DAY_TICKS*2,dt=1/60;
-  const resources=['wood','stone','food','water','grain'],quantityTypes=['eat','drink','buildFetch','haulPickup'];
+  const resources=['wood','stone','food','water','grain','flour'],quantityTypes=['eat','drink','buildFetch','haulPickup'];
   const ordinary=['gather','haulPickup','deliver','buildFetch','buildDeliver','construct','demolish'];
   const key=p=>Math.floor(p.x)+','+Math.floor(p.y);
   const must=(ok,message,at)=>{if(!ok)throw Error(message+' @ tick '+at);};
@@ -189,7 +189,7 @@ function runLongRun(html,artSource,log=console.log){
     }
   }
   // Actual generated world: two game days, with 12 storage round trips.
-  const saveKey='grit-land-pixel-save-v10';
+  const saveKey='grit-land-pixel-save-v11';
   const live=boot().game,initial=live.colonyState();
   check(live.setSpeed(6)&&live.planBuild('wall-1')&&live.planBuild('bed-1'),'generated world accepts initial building orders');
   let liveChecks=0,roundTrips=0,dayOne=null,finalRaw=null;

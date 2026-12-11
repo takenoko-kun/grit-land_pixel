@@ -252,7 +252,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const paused=g.getState().simTick;const camera=JSON.stringify(g.getState().camera);
   a.events.keydown({key:'w',repeat:false,preventDefault(){}});a.advance(100);
   check(g.getState().simTick===paused&&JSON.stringify(g.getState().camera)===camera,'game hotkeys are inactive on debug tabs');
-  check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save-v10')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save-v10')).developerLooks,'experimental appearance not stored in save');
+  check(g.save()&&!JSON.parse(a.storage.get('grit-land-pixel-save-v11')).appearance&&!JSON.parse(a.storage.get('grit-land-pixel-save-v11')).developerLooks,'experimental appearance not stored in save');
   const reloaded=boot(html,true,'',a.storage);
   check(profiles.every(({id,...p})=>JSON.stringify(reloaded.game.characterAppearance(id))===JSON.stringify(p)),'persistent actor IDs recover identical profiles after fresh boot and saved game load');
   check(Object.keys(reloaded.game.developerInfo().appearance).length===0,'temporary face trials do not persist across reload');

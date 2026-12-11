@@ -13,7 +13,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -352,7 +352,7 @@ function runTests(html,log,artSource=''){
     const v=g.state(),inv=v.inventory,ids=new Set(inv.stacks.map(s=>s.id));
     if(ids.size!==inv.stacks.length||new Set(v.pawns.filter(p=>p.job).map(p=>p.job.jobId)).size!==v.pawns.filter(p=>p.job).length)return false;
     for(const row of inv.summary){
-      if(row.total!==row.stock+row.ground+row.cargo+row.plot||row.total+row.consumed!==inv.created[row.kind]||v.stock[row.kind]!==row.stock)return false;
+      if(row.total!==row.stock+row.ground+row.cargo+row.plot+row.order||row.total+row.consumed!==inv.created[row.kind]||v.stock[row.kind]!==row.stock)return false;
     }
     for(const s of inv.stacks){
       const held=inv.quantityReservations.filter(r=>r.stackId===s.id).reduce((n,r)=>n+r.amount,0);
@@ -462,9 +462,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -508,7 +508,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1086,8 +1086,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v10'));legacy.version=9;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v9',legacyText);store.delete('grit-land-pixel-save-v10');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v9')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v11'));legacy.version=10;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v10',legacyText);store.delete('grit-land-pixel-save-v11');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v10')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1198,10 +1198,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v10';
-  check(safe.getState().saveStatus.version===10&&safe.getState().saveStatus.colonyVersion===12&&safe.save(),'new root v10 and colony v12 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v11';
+  check(safe.getState().saveStatus.version===11&&safe.getState().saveStatus.colonyVersion===13&&safe.save(),'new root v11 and colony v13 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===10&&good.colony.version===12&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===11&&good.colony.version===13&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1457,6 +1457,45 @@ function runTests(html,log,artSource=''){
   const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
   clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
   check(fu.farmingState().tiles.length===0,'actual map removal deletes rectangle and any farm claims');
+  }
+
+  {
+  // Real palette, order clicks, personal production priority, and root save.
+  store.clear();const productionUI=boot(),pu=productionUI.game,pc=productionUI.doc.getElementById('game');
+  const clickProd=(x,y)=>pc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  pu.setSpeed(0);pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  check(pu.getState().buildMode==='prod-menu','construction palette opens food production tools');
+  const pp=pu.getState().player,cells=[];
+  for(let y=Math.floor(pp.y)-7;y<=Math.floor(pp.y)+7&&cells.length<2;y++)for(let x=Math.floor(pp.x)-7;x<=Math.floor(pp.x)+7&&cells.length<2;x++){
+    const p=pu.worldToScreen(x+.5,y+.5);
+    if(p.x>365&&p.x<1030&&p.y>260&&p.y<475&&pu.canPlaceBuild('mill',x,y).accepted&&cells.every(c=>Math.abs(c.x-x)+Math.abs(c.y-y)>=2))cells.push({x,y,p});
+  }
+  check(cells.length===2,'two visible legal production locations');
+  clickProd(360,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  clickProd(473,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
+  check(pu.productionState().stations.length===2&&pu.productionState().stations.every(p=>p.status==='planned'),'actual map places two construction blueprints');
+  check(pu.save(),'production blueprint save');
+  const ps=JSON.parse(store.get(saveKey));fixtureStock(ps.colony,'grain',8);fixtureStock(ps.colony,'wood',10);
+  for(const p of ps.colony.plots.filter(p=>['mill','oven'].includes(p.kind))){const cost=p.kind==='mill'?6:8;p.status='built';p.progress=p.kind==='mill'?12:16;ps.colony.inventory.created.wood+=cost;ps.colony.inventory.consumed.wood+=cost;}
+  store.set(saveKey,JSON.stringify(ps));check(pu.load(),'built station fixture uses paid construction ledger');
+  pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  clickProd(690,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
+  check(pu.productionState().batches.length===2&&pu.productionState().batches.map(b=>b.recipe).join(',')==='mill,bake','actual map queues one batch at each station');
+  clickProd(807,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  check(pu.productionState().batches.length===1&&pu.productionState().batches[0].recipe==='bake','actual cancel tool removes station head only');
+  clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
+  pu.input('escape');for(const p of pu.colonyState().pawns)pu.setColonyPriority(p.id,'off');
+  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1220,327);pu.step(0);
+  check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
+  pu.input('c');pu.setSpeed(6);
+  for(let i=0;i<35&&pu.productionState().completed.bake===0;i++)pu.step(120);
+  check(pu.productionState().completed.mill===1&&pu.productionState().completed.bake===1,'UI-created batches complete grain to flour to bread in generated world');
+  pu.setSpeed(0);check(pu.save(),'full-game production save');
+  const productionRaw=store.get(saveKey),productionReload=boot().game;
+  check(productionReload.save()&&store.get(saveKey)===productionRaw,'full-game production and risk state restore exactly');
+  const corruptProd=JSON.parse(productionRaw);corruptProd.colony.production.completed.bake++;store.set(saveKey,JSON.stringify(corruptProd));
+  check(!productionReload.load(),'full game rejects forged production completion counter');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
