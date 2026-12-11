@@ -139,7 +139,7 @@ function runVisualSmoke(html,log,artSource=''){
   tap('compact-map');check(g.getState().mapOpen&&!g.getState().colonyOpen,'native map navigation closes competing modal');
   tap('compact-inventory');check(g.getState().inventoryOpen&&!g.getState().mapOpen,'native journal navigation');
   tap('compact-close-view');check(!g.getState().inventoryOpen&&!g.getState().mapOpen&&!g.getState().colonyOpen,'native close command');
-  tap('compact-save');check(storage.has('grit-land-pixel-save-v16')&&g.getState().simTick===tickBefore,'native save uses existing save path without advancing time');
+  tap('compact-save');check(storage.has('grit-land-pixel-save-v'+g.getState().saveStatus.version)&&g.getState().simTick===tickBefore,'native save uses existing save path without advancing time');
   tap('compact-toggle');check(node('compact-body').hidden&&node('compact-toggle').getAttribute('aria-expanded')==='false','portrait panel collapses');
   tap('compact-toggle');check(!node('compact-body').hidden,'portrait panel reopens');
   resize(844,390);check(node('compact-ui').getAttribute('data-layout')==='landscape'&&node('compact-body').hidden,'landscape starts with compact panel folded');

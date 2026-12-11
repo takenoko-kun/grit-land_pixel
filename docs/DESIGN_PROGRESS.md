@@ -1,7 +1,7 @@
 # Grit-Land Pixel — デザイン改善・改良進捗
 
 **最終更新：2026-12-12（JST）**  
-**対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.16.3 描画性能改善（designブランチ、SYS-500基礎のmainを基点）  
+**対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.16.3 描画性能改善（designブランチ、SYS-501統合）  
 **確認したコード：** [描画性能比較](https://github.com/takenoko-kun/grit-land_pixel/commit/42480e891e9a66c3beff4b96f86a95bd12fa126e)／[Chromium検証](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48817699020)
 **担当範囲：** ピクセルアート、画面デザイン、描画、アニメーション、表示・操作の視認性。システム実装の詳細は [M2 システム実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) を参照。
 
@@ -350,6 +350,9 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 | 神殿・rAF平均間隔 | 16.90ms | 16.67ms |
 
 基準経路は今回のコードのアトラス/範囲絞り込み/自然物バケットを無効化する開発用経路（共通のミニマップ色変換は両方に適用）。CIで停止中の描画は約60FPS相当だが、前回別ランナーの約34.5FPSとの直接比較はしない。連続稼働、6倍速、実端末、メモリ実測、大規模集落、画面の目視評価は未検証。比較したコード：[42480e8](https://github.com/takenoko-kun/grit-land_pixel/commit/42480e891e9a66c3beff4b96f86a95bd12fa126e)。小画面の詳細管理画面と目視・公開版確認は残る。次のデザイン作業は詳細管理画面の小画面対応を優先し、描画性能の長時間測定は継続する。
+
+
+**SYS-501との統合（2026-12-12 JST）：** 最新main [6c2ea72](https://github.com/takenoko-kun/grit-land_pixel/commit/6c2ea72de624a9fbf58bbe0205eb95dee88c5abc) の医療・救助搬送・義肢と保存v17をデザインブランチに取り込む。三方向の差分で重複編集を検査し、統合候補のcreateColonyは最新mainと完全一致。保存を新方式へ変えたのはシステム担当であり本デザイン変更ではない。統合候補でcolony 726、visual 104、developer 197、medical 58（計1,085）をJS実行環境で再確認。上記A/B実測・ピクセル完全一致はSYS-501統合前の計測結果で、統合版の実ブラウザCIは別途確認する。mainへのマージは未実施。
 
 ## 6. 毎回の更新ルール（全担当チャット共通）
 
