@@ -36,7 +36,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.14</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.15</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -90,7 +90,10 @@ const artAdjust={
  night:{10:'#3b5b50',11:'#527463',12:'#718d76',13:'#97a68b',14:'#243c3f',15:'#355b52',16:'#52766a',17:'#789682'}
 };
 for(const [mode,adjust] of Object.entries(artAdjust))for(const [i,c] of Object.entries(adjust))palettes[mode][Number(i)]=c;
-let palette=palettes.day.slice(), paletteKey='', terrainRamps=[], fogRamps=[], shadeInk='#20362c', treeCache=new Map(),worldLights=[];
+let palette=palettes.day.slice(), paletteKey='', terrainRamps=[], fogRamps=[], shadeInk='#20362c', treeCache=new Map(),worldLights=[],worldLightBlockers=new Set();
+const localPaletteCache=new Map();
+let activeLight=null,reviewNight=false;
+const footprints=[],trailSamples=new Map(),TRAIL_LIMIT=180;
 function hexRGB(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
 function mixHex(a,b,t){const A=hexRGB(a),B=hexRGB(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('');}
 const color=i=>palette[i];
@@ -113,7 +116,7 @@ function updatePalette(){
   terrainRamps=bases.map((base,i)=>[mixHex(base,color(C.deep),.13),mixHex(base,color(C.deep),.06),base,mixHex(base,i===0||i===1?color(C.grass2):color(C.white),.09),mixHex(base,i===0||i===1?color(C.grass2):color(C.white),.17)]);
   fogRamps=terrainRamps.map(r=>[mixHex(color(C.deep),r[2],.30),mixHex(color(C.deep),r[2],.47),mixHex(color(C.deep),r[2],.68)]);
   shadeInk=mixHex(color(C.deep),color(C.ink),.42);
-  treeCache.clear();mapDirty=true;
+  treeCache.clear();localPaletteCache.clear();mapDirty=true;
 }
 function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 const seed=0x47A17;
@@ -334,32 +337,152 @@ function drawTile(x,y,now){
     for(let k=0;k<5;k++){const f=(k-2)*.38,j=artHash(x,y,130+k+dx*3+dy*7);const xx=sx+ex+tx*f,yy=sy+ey+ty*f;
       rect(xx-2,yy-1,4,2,color(C.soil1));if(j>.38)rect(xx-1,yy+1,3,1,color(C.water2));if(j>.8&&Math.sin(now*1.7+j*6)>0)rect(xx,yy+1,2,1,color(C.waterHi));}
   }}
-  if(worldLights.length){for(const light of worldLights){const d=Math.hypot(x+.5-light.x,y+.5-light.y);if(d>=light.radius)continue;const a=ctx.globalAlpha??1;ctx.globalAlpha=a*light.strength*(1-d/light.radius)**1.5;groundDiamond(sx,sy,light.color);ctx.globalAlpha=a;}}
+  if(worldLights.length){
+    const l=sampleLocalLight(x+.5,y+.5,worldLights,worldLightBlockers),total=l.warm+l.cool;
+    if(total>.015){
+      const a=ctx.globalAlpha??1,ink=mixHex('#dfb16d','#9ed6dc',l.cool/total);
+      ctx.globalAlpha=a*Math.min(.45,total*.44);groundDiamond(sx,sy,ink);
+      if(t===TERR.water&&total>.18){
+        const off=Math.round(Math.sin(now*2+variation)*4);
+        ctx.globalAlpha=a*Math.min(.55,total*.62);
+        rect(sx-8+off,sy-2,8,1,ink);rect(sx-3-off,sy+3,5,1,ink);
+      }
+      ctx.globalAlpha=a;
+    }
+  }
   if(showGrid)diamond(sx,sy,null,'#e4edbb40');
 }
 
 
 function lightingState(){
-  const v=timeMode==='morning'?.26:timeMode==='day'?.48:timeMode==='dusk'?.73:timeMode==='night'?.92:dayClock/240;
-  const night=v<.20||v>.81,cloud=weather==='雨'||weather==='霧';
-  return {night,dx:night?.72:Math.cos((v-.23)/.57*Math.PI)*1.9,dy:night?.28:.46+Math.abs(v-.49)*1.3,alpha:cloud?.12:night?.17:.25,local:night?.42:v<.30||v>.67?.25:.08};
+  const v=reviewNight?.92:timeMode==='morning'?.26:timeMode==='day'?.48:timeMode==='dusk'?.73:timeMode==='night'?.92:dayClock/240;
+  const night=v<.20||v>.81,cloud=!reviewNight&&(weather==='雨'||weather==='霧');
+  const dark=v<.31?clamp((.31-v)/.13,0,1):clamp((v-.67)/.16,0,1);
+  return {night,dark,dx:night?.72:Math.cos((v-.23)/.57*Math.PI)*1.9,dy:night?.28:.46+Math.abs(v-.49)*1.3,alpha:cloud?.12:night?.17:.25,local:(.12+.66*dark)*(cloud?.83:1)};
+}
+// Bounded, visual-only ray sampling. Ignore the light's and target's own tile:
+// the front of a wall can be lit, but the space beyond a solid wall cannot.
+// Closed doors block light; unfinished or open doors do not.
+function lightTileKey(x,y){return Math.floor(x)+','+Math.floor(y);}
+function makeLightBlockers(plots){
+  return new Set(plots.filter(p=>p.status==='built'&&(p.kind==='wall'||p.kind==='door'&&p.closed)).map(p=>lightTileKey(p.x,p.y)));
+}
+function lightRayClear(x,y,l,blockers){
+  if(!blockers.size)return true;
+  const from=lightTileKey(l.x,l.y),to=lightTileKey(x,y),n=Math.ceil(Math.hypot(x-l.x,y-l.y)*5);
+  for(let i=1;i<n;i++){
+    const k=lightTileKey(l.x+(x-l.x)*i/n,l.y+(y-l.y)*i/n);
+    if(k!==from&&k!==to&&blockers.has(k))return false;
+  }
+  return true;
+}
+function sampleLocalLight(x,y,lights,blockers){
+  let warm=0,cool=0,strongest=0,dx=0,dy=0;
+  for(const l of lights){
+    const ax=x-l.x,ay=y-l.y,d2=ax*ax+ay*ay;
+    if(d2>=l.radius*l.radius||!lightRayClear(x,y,l,blockers))continue;
+    const d=Math.sqrt(d2),power=l.strength*(1-d/l.radius)**1.35;
+    if(l.tone==='cool')cool+=power;else warm+=power;
+    if(power>strongest&&d>.08){strongest=power;dx=ax-ay;dy=(ax+ay)*.5;}
+  }
+  const sum=warm+cool;
+  if(sum>.9){warm*=.9/sum;cool*=.9/sum;}
+  return {warm,cool,dx,dy};
+}
+// Quantized palette cache preserves material contrast and keeps the same
+// actor/foliage sprites reusable instead of creating new colours each frame.
+function litPalette(base,key,l){
+  const warm=Math.round(l.warm*8)/8,cool=Math.round(l.cool*8)/8,total=warm+cool;
+  if(!total)return {colors:base,key};
+  const tag=key+'|light:'+warm+':'+cool;
+  if(localPaletteCache.has(tag))return {colors:localPaletteCache.get(tag),key:tag};
+  const colors=base.map((ink,i)=>{
+    const ref=hexRGB(palettes.day[i]),target=ref.map((v,k)=>Math.round(Math.min(255,v*([1.20,.97,.70][k]*warm+[.76,1.10,1.24][k]*cool)/total)));
+    const tint='#'+target.map(v=>v.toString(16).padStart(2,'0')).join('');
+    return mixHex(ink,tint,Math.min(.87,total*(i<4?.72:1)));
+  });
+  if(localPaletteCache.size>=96)localPaletteCache.delete(localPaletteCache.keys().next().value);
+  localPaletteCache.set(tag,colors);return {colors,key:tag};
+}
+function characterLightTone(l=null){
+  const state=lightingState(),base=mixHex('#f4efd7','#8599b5',state.dark);
+  if(!l||l.warm+l.cool<=.01)return base;
+  const warm=Math.round(l.warm*8)/8,cool=Math.round(l.cool*8)/8,total=warm+cool;
+  if(!total)return base;
+  return mixHex(base,mixHex('#ffe2a1','#b5e5f5',cool/total),Math.min(.94,total*1.28));
+}
+function withWorldLight(p,draw){
+  if(!p||!worldLights.length)return draw();
+  const l=sampleLocalLight(p.x,p.y,worldLights,worldLightBlockers);
+  if(l.warm+l.cool<.015)return draw();
+  const old=palette,key=paletteKey,prev=activeLight;
+  const tinted=litPalette(old,key,l);palette=tinted.colors;paletteKey=tinted.key;activeLight=l;
+  try{return draw();}finally{palette=old;paletteKey=key;activeLight=prev;}
 }
 function drawShadow(sx,sy,w=18){
-  const a=ctx.globalAlpha??1,l=lightingState(),dx=w*l.dx,dy=w*l.dy;
+  const a=ctx.globalAlpha??1,l=lightingState(),power=activeLight?activeLight.warm+activeLight.cool:0;
+  let dx=w*l.dx,dy=w*l.dy;
+  if(power>.08&&Math.hypot(activeLight.dx,activeLight.dy)>.001){
+    const n=Math.hypot(activeLight.dx,activeLight.dy),t=Math.min(.85,power);
+    dx=dx*(1-t)+activeLight.dx/n*w*.95*t;dy=dy*(1-t)+activeLight.dy/n*w*.95*t;
+  }
   ctx.globalAlpha=a*l.alpha;
   poly([[sx-w*.48,sy],[sx-w*.24,sy-w*.14],[sx+dx-w*.30,sy+dy-w*.13],[sx+dx+w*.34,sy+dy+w*.10],[sx+w*.50,sy+w*.13]],shadeInk);
   ctx.globalAlpha=a*.34;
   poly([[sx-w*.57,sy],[sx,sy-4],[sx+w*.69,sy],[sx+w*.48,sy+5],[sx-w*.25,sy+4]],shadeInk);ctx.globalAlpha=a;
 }
-function collectWorldLights(now){
+function collectWorldLights(now,stationViews=productionVisuals()){
   const l=lightingState(),out=[];
+  const add=(p,kind,radius,strength,tone='warm')=>{
+    if(isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),radius*36+60))out.push({kind,x:p.x,y:p.y,radius,strength,tone});
+  };
   const camp=colony.camp;
-  if(isExploredPoint(camp)&&onScreen(screenPos(camp.x,camp.y),160))out.push({x:camp.x,y:camp.y,radius:3.2,strength:l.local*(.88+.12*Math.sin(now*7)),color:'#d9a75c'});
-  for(const o of objects)if((o.kind==='lantern'||o.kind==='crystalGarden')&&isExploredPoint(o)&&onScreen(screenPos(o.x,o.y),160)){
-    const crystal=o.kind==='crystalGarden';
-    out.push({x:o.x,y:o.y,radius:crystal?3:2.2,strength:l.local*(crystal?.56:.78),color:crystal?'#83b8b7':'#ddb26e'});
+  add(camp,'camp',4.4,l.local*(.94+.06*Math.sin(now*7)));
+  for(const o of objects){
+    if(o.kind==='lantern')add(o,'lantern',3,l.local*.87*(.96+.04*Math.sin(now*3+(o.phase||0))));
+    else if(o.kind==='crystalGarden')add(o,'crystal',3.8,l.local*.75,'cool');
   }
+  for(const p of colony.plots)if(p.kind==='oven'&&p.status==='built'&&stationViews.get(p.id)?.active)
+    add(p,'oven',2.8,l.local*.68*(.95+.05*Math.sin(now*9)));
   return out;
+}
+// Cosmetic footprints sample real world movement at fixed ticks. Never emit
+// simulated dirt, change RNG, health, jobs, pathfinding or the saved state.
+function updateFootprints(){
+  if(simTick%6!==0)return;
+  const lifetime=weather==='雨'?2.4:6;
+  while(footprints.length&&elapsed-footprints[0].born>lifetime)footprints.shift();
+  const seen=new Set();
+  for(const a of [player,...colony.pawns]){
+    const id=a===player?'player':a.id,prev=trailSamples.get(id);
+    seen.add(id);
+    if(!a.walking||!prev){trailSamples.set(id,{x:a.x,y:a.y,side:prev?.side||1});continue;}
+    const dx=a.x-prev.x,dy=a.y-prev.y,d=Math.hypot(dx,dy);
+    if(d<.31)continue;
+    const side=-prev.side;trailSamples.set(id,{x:a.x,y:a.y,side});
+    if(d>1.9)continue;
+    const x=a.x-dy/d*.09*side,y=a.y+dx/d*.09*side,t=terrainAt(Math.floor(x),Math.floor(y));
+    if(t<0||t===TERR.water||t===TERR.stone||!isExploredPoint({x,y})||colony.plotAt(x,y,'floor')?.status==='built')continue;
+    footprints.push({x,y,dx:dx/d,dy:dy/d,born:elapsed,wet:weather==='雨'});
+    if(footprints.length>TRAIL_LIMIT)footprints.shift();
+  }
+  for(const id of trailSamples.keys())if(!seen.has(id))trailSamples.delete(id);
+}
+function drawFootprints(now){
+  const life=weather==='雨'?2.4:6,alpha=ctx.globalAlpha??1;
+  for(const f of footprints){
+    const age=now-f.born;if(age<0||age>=life||!isExploredPoint(f))continue;
+    const p=screenPos(f.x,f.y);if(!onScreen(p,12))continue;
+    const fade=(1-age/life),dx=(f.dx-f.dy)*2.3,dy=(f.dx+f.dy)*1.15;
+    ctx.globalAlpha=alpha*fade*(f.wet?.48:.32);
+    line(p.x-dx,p.y-dy,p.x+dx,p.y+dy,color(C.deep),2);
+    ctx.globalAlpha=alpha*fade*.25;rect(p.x-1,p.y-1,2,1,color(C.soil1));
+    if(!f.wet&&weather!=='雨'&&age<.36){
+      ctx.globalAlpha=alpha*(1-age/.36)*.32;
+      for(let i=0;i<3;i++)rect(p.x-dx-i*2,p.y-age*12-i%2,2,1,color(C.soil1));
+    }
+  }
+  ctx.globalAlpha=alpha;
 }
 function leafCluster(x,y,w,h,variant,salt){
   const k=variant*17+salt;
@@ -375,7 +498,7 @@ function leafCluster(x,y,w,h,variant,salt){
   }
 }
 function treeSprite(variant,kind,sway){
-  const key=variant+':'+kind+':'+sway;
+  const key=paletteKey+':'+variant+':'+kind+':'+sway;
   if(treeCache.has(key))return treeCache.get(key);
   const c=document.createElement('canvas');c.width=132;c.height=146;const prev=ctx;ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
   const x=65,y=137,height=variant===1?94:variant===3?80:100+kind*4,top=y-height;
@@ -397,7 +520,7 @@ function treeSprite(variant,kind,sway){
     for(let j=0;j<clusters.length;j++){const [ox,oy,w,hh]=clusters[j];leafCluster(x+ox*wide+sway*(j>4?2:1),y+oy+(100-height)*.55,w*wide,hh,variant*3+kind,j);}
     if(variant===4){for(let j=0;j<6;j++)rect(x-4+j%2,y-11-j*5,5,1,color(C.wood0));}
   }
-  ctx=prev;treeCache.set(key,c);return c;
+  ctx=prev;if(treeCache.size>=192)treeCache.delete(treeCache.keys().next().value);treeCache.set(key,c);return c;
 }
 function drawTree(o,now){
   const p=screenPos(o.x,o.y),kind=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3)),v=o.variant%5,sway=Math.round(Math.sin(now*1.1+(o.phase||0)));
@@ -646,7 +769,20 @@ function drawBridge(o,now){
     timberBlock(P,-23,v-1,23,v+1,18,21,C.wood3,C.wood2,C.wood1);
   }
 }
-function drawLantern(o,now){const p=screenPos(o.x,o.y);const sx=p.x,sy=p.y;rect(sx-2,sy-15,4,15,color(C.wood1));rect(sx-5,sy-19,10,7,color(C.wood0));rect(sx-3,sy-17,6,4,color(C.gold1));rect(sx-4,sy-20,8,2,color(C.wood2));if(timeMode==='night'||(timeMode==='auto'&&dayClock>190)){const q=Math.round(4+2*Math.sin(now*3+o.phase));ditherRect(sx-12,sy-27,24,22,color(C.gold0),q,2);rect(sx-1,sy-16,3,3,color(C.light));}}
+function drawLantern(o,now){
+  const {x:sx,y:sy}=screenPos(o.x,o.y),dark=lightingState().dark,alpha=ctx.globalAlpha??1;
+  if(dark>.08){
+    for(const [w,h,a] of [[22,22,.065],[16,16,.095],[10,12,.14]]){
+      ctx.globalAlpha=alpha*dark*a;
+      poly([[sx-w/2,sy-16],[sx,sy-16-h/2],[sx+w/2,sy-16],[sx,sy-16+h/2]],'#edba73');
+    }ctx.globalAlpha=alpha;
+  }
+  rect(sx-3,sy-2,6,3,color(C.wood0));rect(sx-1,sy-18,3,18,color(C.wood1));
+  rect(sx-5,sy-22,10,10,color(C.wood0));rect(sx-3,sy-20,6,6,'#c29454');
+  rect(sx-2,sy-19,4,4,'#eac17a');if(dark>.08)rect(sx-1,sy-19,2,3,'#ffebaf');
+  rect(sx-6,sy-23,12,2,color(C.wood2));rect(sx-4,sy-12,8,2,color(C.wood0));
+  rect(sx-4,sy-20,1,7,color(C.wood1));rect(sx+3,sy-20,1,7,color(C.wood1));rect(sx,sy-20,1,7,color(C.wood1));
+}
 
 function drawStoneColumn(o){
   const p=screenPos(o.x,o.y),P=isoLocal(p.x,p.y);drawShadow(p.x,p.y,12);
@@ -2426,6 +2562,7 @@ function drawColonySite(site,now){
     poly([[x-6,y-4],[x-6,y-10],[x-3,y-15],[x-1,y-11],[x+1,y-21-f],[x+4,y-13],[x+6,y-7],[x+3,y-3]],'#bc6543');
     poly([[x-4,y-4],[x-3,y-10],[x+1,y-16-f],[x+3,y-9],[x+3,y-4]],'#efb16b');rect(x-1,y-9,3,4,'#f8e2a5');
     for(let j=0;j<5;j++){const a=(now*.65+j/5)%1,alpha=ctx.globalAlpha??1;ctx.globalAlpha=alpha*(1-a)*.36;rect(x+Math.sin(a*5+j)*6,y-20-a*26,2+Math.floor(a*6),2+Math.floor(a*2),color(C.stone3));ctx.globalAlpha=alpha;}
+    for(let i=0;i<5;i++){const age=(now*.83+i*.19)%1,a=ctx.globalAlpha??1;ctx.globalAlpha=a*(1-age)*.8;rect(x+Math.sin(i*3+age*5)*7,y-17-age*22,1,1,i%2?'#ffdc8b':'#e2a35e');ctx.globalAlpha=a;}
     // Supplies are decorative, not additional stock or interactive furniture.
     for(const [u,v] of [[-8,5],[7,-9]]){timberBlock(P,u-3,v-3,u+3,v+3,0,5,C.wood3,C.wood2,C.wood1);isoLine(P,[u-2,v+3,1],[u+2,v+3,5],color(C.wood0));}
     return;
@@ -3110,15 +3247,24 @@ function drawPlayer(now,actor=player){
     const look=variant&&art.has(variant)?variant:profile.faceId;
     const {pose,face,z,bed}=visual,rest=window.GritCharacterArt.isReclining(pose);
     if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
-    art.draw(ctx,look,sx,sy-z,face,pose,color(C.white),actor.cargo?.kind||null,profile.bodyId,profile);
-    // Small transient contact effects, computed from pose only (no RNG or particles ledger).
+    art.draw(ctx,look,sx,sy-z,face,pose,characterLightTone(activeLight),actor.cargo?.kind||null,profile.bodyId,profile);
+    // Contact particles derived solely from the actual job phase and position.
     const action=pose.slice(0,-2),phase=Number(pose.at(-1));
-    if(['chop','mine','hammer','demolish','sweep'].includes(action)&&phase>=4&&phase<=5){
+    if(['chop','mine','hammer','demolish','sweep','harvest','sow','draw-water','mill','bake'].includes(action)&&phase>=3&&phase<=6){
       const q=actor.job?.anchor?screenPos(actor.job.anchor.x,actor.job.anchor.y):p;
       const dx=q.x-sx,dy=q.y-sy,len=Math.hypot(dx,dy)||1;
       const x=sx+dx/len*Math.min(15,len),y=sy+dy/len*Math.min(8,len)-3;
-      const ink=action==='mine'?color(C.stone3):action==='sweep'?color(C.soil1):color(C.wood3);
-      for(let i=0;i<3;i++)rect(x+(i-1)*(phase===4?4:6),y-((i+phase)%3)*2,2,1,ink);
+      const old=ctx.globalAlpha??1,age=(phase-3)/4;
+      ctx.globalAlpha=old*(1-age)*.8;
+      for(let i=0;i<4;i++){
+        const xx=x+(i-1.5)*(3+age*5),yy=y-((i+phase)%3)*(2+age*3);
+        if(action==='mine'||action==='hammer'){rect(xx,yy,2,1,color(i%2?C.stone3:C.gold1));if(i===1)rect(xx+1,yy-1,1,3,color(C.white));}
+        else if(action==='draw-water'){rect(xx,yy,2,2,color(C.waterHi));}
+        else if(action==='sweep'||action==='mill'){rect(xx,yy,2+Math.round(age*2),2,color(action==='mill'?C.white:C.soil1));}
+        else if(action==='harvest'||action==='sow')rect(xx,yy,2,1,color(C.gold1));
+        else rect(xx,yy,i%2?3:2,1,action==='bake'?color(C.gold1):color(C.wood3));
+      }
+      ctx.globalAlpha=old;
     }
     return;
   }
@@ -3234,7 +3380,7 @@ function drawDirtTile(t){
 function drawWorld(now){
   rect(0,0,W,H,color(C.deep));
   ctx.save();ctx.translate(W/2,H/2);ctx.scale(cam.zoom,cam.zoom);ctx.translate(-W/2,-H/2);
-  worldLights=collectWorldLights(now);
+  const stationViews=productionVisuals();worldLightBlockers=makeLightBlockers(colony.plots);worldLights=collectWorldLights(now,stationViews);
   artPlots=new Map(colony.plots.filter(p=>p.status==='built'&&p.kind!=='floor').map(p=>[plotArtKey(p.x,p.y),p]));
   const range=Math.ceil(36/cam.zoom)+8,minX=clamp(Math.floor(cam.x-range),0,MW-1),maxX=clamp(Math.ceil(cam.x+range),0,MW-1),minY=clamp(Math.floor(cam.y-range),0,MH-1),maxY=clamp(Math.ceil(cam.y+range),0,MH-1);
   for(let sum=minX+minY;sum<=maxX+maxY;sum++)for(let x=minX;x<=maxX;x++){
@@ -3242,13 +3388,14 @@ function drawWorld(now){
     if(onScreen(tilePoint(x,y),30))drawTile(x,y,now);
   }
   // Floor is a distinct visual and logical layer below all structures and actors.
-  for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))drawBuildPlot(p);
+  for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))withWorldLight(p,()=>drawBuildPlot(p));
   const storeCells=colony.storageCells();
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),30)){const q=screenPos(s.x,s.y);diamond(q.x,q.y,'#4387a13d','#83b3c5');rect(q.x-9,q.y+7,18,2,'#243e4a');if(s.used+s.incoming>0)rect(q.x-9,q.y+7,Math.max(1,Math.round(18*(s.used+s.incoming)/s.capacity)),2,'#91d0cf');}
   if(buildMode?.startsWith('clean-'))for(const t of colony.areaTiles({minX,maxX,minY,maxY}))if(isExploredPoint(t)&&onScreen(screenPos(t.x,t.y),28)){const q=screenPos(t.x,t.y);diamond(q.x,q.y,t.areaId==='home-a'?'#7daf6550':'#9d89c950',t.areaId==='home-a'?'#accd83':'#b8a4df');}
   const visibleFarms=colony.farmState().tiles.filter(f=>isExploredPoint(f)&&onScreen(screenPos(f.x,f.y),34));
-  for(const f of visibleFarms)drawFarmSoil(f);
+  for(const f of visibleFarms)withWorldLight(f,()=>drawFarmSoil(f));
   for(const t of colony.dirtTiles({minX,maxX,minY,maxY}))if(isExploredPoint(t)&&onScreen(screenPos(t.x,t.y),24))drawDirtTile(t);
+  drawFootprints(now);
   // Path and target are under sprites; undiscovered destinations still do not reveal landmarks.
   if(player.path.length){
     let ax=player.x,ay=player.y;
@@ -3277,7 +3424,7 @@ function drawWorld(now){
       }else{const p=tilePoint(x,y),reason=buildMode&&colony.defs[buildMode]?colony.placementReason(buildMode,x,y):null;diamond(p.x,p.y,buildMode?(reason?'#a74b3c44':'#9ebc6944'):null,buildMode?(reason?'#e19b7e':'#c8df9d'):walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
     }
   }
-  const stationViews=productionVisuals(),cutaways=architectureCutaways(now),drawables=[];
+  const cutaways=architectureCutaways(now),drawables=[];
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(const o of objects){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3||!onScreen(screenPos(o.x,o.y),150))continue;
@@ -3294,6 +3441,8 @@ function drawWorld(now){
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
   drawables.sort((a,b)=>a.depth-b.depth);
   for(const d of drawables){
+    const lightPoint=d.kind==='player'?player:d.kind==='settler'?actorVisual(d.p,now):d.p||d.s||d.f||d.o;
+    const paint=()=>{
     if(d.kind==='player')drawPlayer(now);
     else if(d.kind==='colonySite')drawColonySite(d.s,now);
     else if(d.kind==='groundStack')drawGroundStack(d.s);
@@ -3306,10 +3455,11 @@ function drawWorld(now){
       // Fade foreground trees only if they cover a visible character.
       const covers=o.kind==='tree'&&[player,...colony.pawns].some(a=>{const q=screenPos(a.x,a.y);return o.x+o.y>a.x+a.y&&Math.abs(p.x-q.x)<34&&p.y-q.y>0&&p.y-q.y<95;});
       ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);drawObject(o,now);ctx.globalAlpha=1;
-    }
+    }};
+    if(d.known===false)paint();else withWorldLight(lightPoint,paint);
   }
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
-  ctx.restore();drawAtmosphere();drawParticles();worldLights=[];
+  ctx.restore();drawAtmosphere();drawParticles();worldLights=[];worldLightBlockers=new Set();
 }
 const fxCanvas=document.createElement('canvas');fxCanvas.width=640;fxCanvas.height=360;const fxCtx=fxCanvas.getContext('2d');const fxImage=fxCtx.createImageData(640,360);const fxPixels=new Uint32Array(fxImage.data.buffer);
 
@@ -3522,7 +3672,7 @@ function prepareGameSave(d,exploredBytes=null){
     particles.length=0;moveNotices.clear();moveOrderSequence=d.moveOrderSequence;
     runToggle=d.runToggle;Object.assign(collection,counts);discovered.clear();for(const id of found)discovered.add(id);
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);exploredCount=count;mapDirty=true;
-    simTick=d.simTick;frame=simTick;elapsed=simTick/60;dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
+    simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
     cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;buildMode=null;buildPage=0;zoneAnchor=null;
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
@@ -3564,7 +3714,7 @@ function loadGame(){
   }
 }
 function cycleTime(){const modes=['auto','morning','day','dusk','night'];timeMode=modes[(modes.indexOf(timeMode)+1)%modes.length];updatePalette();notify(`時間帯：${timeLabel()}`);}
-function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];notify(`天候：${weather}`);}
+function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];updatePalette();notify(`天候：${weather}`);}
 function setSimSpeed(n){if(![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
 function togglePause(){setSimSpeed(simSpeed?0:lastSpeed);}
 function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';workTab=false;buildTab=false;stockTab=false;}else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
@@ -3723,7 +3873,7 @@ function updateAudio(){if(developerTab!=='game'||!audioCtx||muted)return;const t
   if(t>nextBirdAt&&weather!=='雨'){const f=1100+rng()*900;playNote(f,.12,.014,'sine');playNote(f*1.22,.10,.01,'sine');nextBirdAt=t+7+rng()*13;}const night=(timeMode==='night'||(timeMode==='auto'&&dayClock>185));if(night&&t>nextInsectAt){playNote(2600+rng()*500,.08,.006,'sine');nextInsectAt=t+1.8+rng()*2.8;}}
 
 function tick(dt){simTick++;elapsed+=dt;frame++;dayClock=(dayClock+dt*.2)%240;
-  updatePlayer(dt);colony.update(dt,weather==='雨');updateParticles(dt);weatherTimer+=dt;if(weatherTimer>115){weatherTimer=0;if(weatherRandom()<.32)weather=weather==='晴れ'?'霧':weather==='霧'?'雨':'晴れ';}
+  updatePlayer(dt);colony.update(dt,weather==='雨');updateFootprints();updateParticles(dt);weatherTimer+=dt;if(weatherTimer>115){weatherTimer=0;if(weatherRandom()<.32)weather=weather==='晴れ'?'霧':weather==='霧'?'雨':'晴れ';}
 }
 function frameTick(dt){
   moveNotices.prune(colony.pawns.map(p=>p.job?.orderId).filter(Number.isSafeInteger));
@@ -3774,6 +3924,8 @@ function setDeveloperAppearance(id,variant){
 }
 function developerInfo(){
   if(!DEVELOPER_TOOLS)return null;
+  const lights=collectWorldLights(elapsed),blockers=makeLightBlockers(colony.plots);
+  const lightActors=[player,...colony.pawns].map(a=>{const v=actorVisual(a),l=sampleLocalLight(v.x,v.y,lights,blockers);return {id:a===player?'player':a.id,warm:l.warm,cool:l.cool,tone:characterLightTone(l)};});
   return {
     tab:developerTab,live:developerLive,started:gameStarted,appearance:Object.fromEntries(developerLooks),
     actors:[{id:'player',name:'旅人',x:player.x,y:player.y,action:player.walking?'移動中':'待機中',dir:player.dir,profile:actorAppearance(player),visual:actorVisual(player)},
@@ -3782,24 +3934,38 @@ function developerInfo(){
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
     inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),people:colony.personState(),mood:colony.moodState(),
     architecture:{scale:{...ARCHITECTURE_ART},cutaways:[...architectureCutaways()]},
+    lighting:{sources:lights,actors:lightActors,footprints:footprints.length,trailLimit:TRAIL_LIMIT,seasonLinked:false,blockers:blockers.size},
     plots:colony.state().plots,
     defs:Object.fromEntries(Object.entries(colony.defs).map(([k,v])=>[k,{...v}])),
     objects:objects.reduce((out,o)=>(out[o.kind]=(out[o.kind]||0)+1,out),{}),
     exploredCount,worldCells:N
   };
 }
-function renderDeveloperBuilding(kind,target){
+function renderDeveloperBuilding(kind,target,previewLight=null){
   if(!DEVELOPER_TOOLS||!target?.getContext)return false;
   const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused','wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'];
-  if(!known.includes(kind))return false;
+  const review=['night','camp','lantern','crystal','oven'].includes(previewLight);
+  if(!known.includes(kind)&&!(kind==='person'&&review&&characterArt))return false;
+  if(previewLight!==null&&!review)return false;
   const old=ctx,g=target.getContext('2d');if(!g)return false;
+  const original={palette,key:paletteKey,shade:shadeInk,light:activeLight,reviewNight};
   ctx=g;g.save();
   try{
     g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,target.width,target.height);g.imageSmoothingEnabled=false;
     g.translate(Math.floor(target.width/2)-W/2,target.height-24-H/2);
+    if(review){
+      reviewNight=true;palette=palettes.night;paletteKey='review:night';shadeInk=mixHex(color(C.deep),color(C.ink),.42);
+      const power=({camp:.64,lantern:.53,crystal:.49,oven:.43})[previewLight]||0;
+      activeLight={warm:previewLight==='crystal'?0:power,cool:previewLight==='crystal'?power:0,dx:1,dy:.25};
+      const p=litPalette(palette,paletteKey,activeLight);palette=p.colors;paletteKey=p.key;
+    }
     const at={x:cam.x,y:cam.y,kind,variant:0,phase:0,amount:12,max:24};
     const links={u0:false,u1:false,v0:false,v1:false};
-    if(['wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'].includes(kind)){
+    if(kind==='person'){
+      const p=screenPos(at.x,at.y),profile=actorAppearance(player);drawShadow(p.x,p.y,9);
+      characterArt.draw(ctx,profile.faceId,p.x,p.y,'front-right','idle',characterLightTone(activeLight),null,profile.bodyId,profile);
+    }
+    else if(['wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'].includes(kind)){
       const vertical=kind==='wall-v'||kind==='wall-v-cutaway'||kind==='door-v';
       drawBuildPlot({...at,kind:kind.split('-')[0],status:'built',closed:kind.startsWith('door'),progress:0,artLinks:vertical?{...links,v0:true,v1:true}:links},elapsed,null,kind.endsWith('cutaway'));
     }
@@ -3818,7 +3984,7 @@ function renderDeveloperBuilding(kind,target){
     else if(kind.endsWith('-site'))drawColonySite({...at,kind:kind.split('-')[0],amount:24},elapsed);
     else if(kind==='camp'||kind==='water')drawColonySite(at,elapsed);
     else drawObject(at,elapsed);
-  }finally{g.restore();ctx=old;}
+  }finally{g.restore();ctx=old;palette=original.palette;paletteKey=original.key;shadeInk=original.shade;activeLight=original.light;reviewNight=original.reviewNight;}
   return true;
 }
 
