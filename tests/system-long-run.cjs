@@ -108,7 +108,8 @@ function runLongRun(html,artSource,log=console.log){
   function audit(v,walk,tick){
     const inv=v.inventory,ids=new Map(),jobs=new Set(),claimed=new Map(),stops=new Map(),sites=new Map(),cargo=new Map(),plots=new Map(v.plots.map(p=>[p.id,p])),residents=new Map(v.pawns.map(p=>[p.id,p])),cells=new Map(v.stockpiles.cells.map(c=>[c.id,c]));
     const stock=Object.fromEntries(resources.map(k=>[k,0])),total={...stock},stored=new Map(),inbound=new Map(),materials=new Map();
-    const clean=v.cleaning,memberKeys=new Set(),dirtyKeys=new Set(),areaIds=new Set(clean.areas.map(a=>a.id));
+    const clean=v.cleaning,memberKeys=new Set(),dirtyKeys=new Set(),cleanClaims=new Map(),areaIds=new Set(clean.areas.map(a=>a.id));
+    must(Number.isSafeInteger(clean.cleanedTiles)&&clean.cleanedTiles>=0,'invalid clean success counter',tick);
     must(areaIds.size===2&&clean.areas.every(a=>Number.isInteger(a.priority)&&a.priority>=1&&a.priority<=4),'invalid home area priority',tick);
     for(const m of clean.memberships){const k=key(m);must(Number.isInteger(m.x)&&Number.isInteger(m.y)&&areaIds.has(m.areaId)&&!memberKeys.has(k),'duplicate or invalid cleaning membership',tick);memberKeys.add(k);}
     for(const d of clean.dirt){
@@ -129,6 +130,15 @@ function runLongRun(html,artSource,log=console.log){
         must(!jobs.has(j.jobId)&&j.jobId>0&&j.jobId<inv.nextJobId,'duplicate or reused job ID',tick);jobs.add(j.jobId);
         must(j.phase==='moving'?!!p.reservedStop&&key(j.target)===key(p.reservedStop):!!p.occupiedStop&&!p.reservedStop&&key(j.target)===key(p.occupiedStop),'job/stop phase mismatch',tick);
         if(ordinary.includes(j.type))must(v.work.enabled&&p.activeWork&&p.priorities[p.activeWork]>0,'disabled ordinary job',tick);
+        must(typeof p.cleanEnabled==='boolean','invalid personal clean permission',tick);
+        if(j.type==='clean'||j.type==='construct'&&Object.hasOwn(j,'cleanWork')){
+          const k=key(j.anchor);
+          must(!cleanClaims.has(k)&&dirtyKeys.has(k)&&Number.isFinite(j.cleanWork)&&j.cleanWork>=0&&j.cleanWork<=40,'invalid clean reservation or work',tick);
+          cleanClaims.set(k,p.id);
+          if(j.type==='clean'){
+            must(j.cleanMode==='manual'?p.cleanEnabled:j.cleanMode==='auto'&&v.work.enabled&&memberKeys.has(k)&&(p.cleanEnabled||j.cleanStarted),'unauthorized clean job',tick);
+          }else must(plots.get(j.siteId)?.kind==='bed'&&v.work.enabled&&p.priorities.build>0,'invalid furniture preparation',tick);
+        }
         if(j.siteId){must(!sites.has(j.siteId),'duplicate target reservation',tick);sites.set(j.siteId,p.id);}
         if(quantityTypes.includes(j.type)){
           must(Number.isSafeInteger(j.amount)&&j.amount>0,'invalid quantity claim',tick);claimed.set(j.stackId,(claimed.get(j.stackId)||0)+j.amount);
@@ -139,6 +149,7 @@ function runLongRun(html,artSource,log=console.log){
         }
       }else must(!p.reservedStop&&!p.cargo&&(p.waitingStop?!p.occupiedStop:!!p.occupiedStop),'idle resident retains claims or lacks stop',tick);
     }
+    must(v.cleaningView.reservations.length===cleanClaims.size&&v.cleaningView.reservations.every(r=>cleanClaims.get(key(r))===r.pawnId),'clean reservation projection mismatch',tick);
     must(v.reservations.length===sites.size&&v.reservations.every(r=>sites.get(r.siteId)===r.pawnId),'site reservation projection mismatch',tick);
     must(v.stopOccupancy.length+v.stopReservations.length===stops.size,'stop reservation projection mismatch',tick);
     for(const s of inv.stacks){
@@ -255,7 +266,7 @@ function runLongRun(html,artSource,log=console.log){
     else accepted=g.setWorkEnabled(true);
     return {kind:commands[n],accepted};
   }
-  let audits=0,reloads=0,comparisons=0,operations=0,areaEdits=0;
+  let audits=0,reloads=0,comparisons=0,operations=0,areaEdits=0,cleanEdits=0,cleanCommands=0,activeCleanAudits=0;
   for(let i=0;i<TICKS;i++){
     if(i===18000)must(a.g.plots.length===4&&a.g.plots.every(p=>p.status==='built'),'initial four constructions must finish before mixed actions',i);
     if(i>=18000&&i%3600===0){
@@ -265,6 +276,21 @@ function runLongRun(html,artSource,log=console.log){
       }
       areaEdits++;
     }
+    if(i>=18000&&i%7200===0){
+      const id='settler-'+(1+(i/7200)%3),value=(i/7200)%2===0;
+      for(const f of [a,b])must(f.g.setCleanEnabled(id,value),'personal clean toggle failed',i);
+      cleanEdits++;
+    }
+    if(i>=18000&&i%5400===0){
+      // Pick actual existing dirt, without injecting material or changing weather.
+      const targets=a.g.cleaningState().dirtyTiles;
+      if(targets.length){
+        const t=targets[(i/5400)%targets.length],id='settler-'+(1+(i/5400)%3);
+        const c=a.g.manualClean(id,t.x,t.y),d=b.g.manualClean(id,t.x,t.y);
+        must(JSON.stringify(c)===JSON.stringify(d),'manual clean command replay mismatch',i);
+        if(c.accepted)cleanCommands++;
+      }
+    }
     if(i>=18000&&i%600===0){
       const oldRng=rng,c=command(a.g,i),newRng=rng;rng=oldRng;
       const d=command(b.g,i);
@@ -273,7 +299,7 @@ function runLongRun(html,artSource,log=console.log){
     }
     a.g.update(dt);b.g.update(dt);
     if((i+1)%60===0){
-      const v=a.g.state();audit(v,a.valid,i+1);sourceBalance(initialGrid,v,i+1);
+      const v=a.g.state();audit(v,a.valid,i+1);sourceBalance(initialGrid,v,i+1);if(v.cleaningView.reservations.length)activeCleanAudits++;
       must(stopInvariant(a.g,a.valid)&&ledgerOK(a.g),'existing invariant failed',i+1);
       auditPaths(a.g.snapshot(),a.valid,geometry.segmentClear,i+1);audits++;
     }
@@ -288,7 +314,8 @@ function runLongRun(html,artSource,log=console.log){
   check(operations===210&&commands.every(k=>stats[k].attempted>0&&stats[k].accepted>0),'all ten mixed command families execute successfully during seeded stress');
   check(JSON.stringify(a.g.snapshot())===JSON.stringify(b.g.snapshot())&&areaEdits===35&&a.g.cleaningState().memberships.length>0,'final mixed-command state, dirt and 35 area edits match uninterrupted control');
   check(a.g.state().inventory.created.water===36&&a.g.state().inventory.consumed.water===36,'mixed commands do not duplicate finite water');
-  const gridMetrics={ticks:TICKS,seed:'0x5eed214',stateAudits:audits,saveRoundTrips:reloads,replayComparisons:comparisons,operations,commands:stats,finalStock:a.g.state().stock,health:a.g.healthState().map(p=>p.score)};
+  check(cleanEdits>0&&cleanCommands>0&&activeCleanAudits>0&&a.g.cleaningState().cleanedTiles>0,'long run observes accepted manual commands, permission changes, live cleaning claims and completed cleaning');
+  const gridMetrics={cleanEdits,cleanCommands,activeCleanAudits,cleanedTiles:a.g.cleaningState().cleanedTiles,ticks:TICKS,seed:'0x5eed214',stateAudits:audits,saveRoundTrips:reloads,replayComparisons:comparisons,operations,commands:stats,finalStock:a.g.state().stock,health:a.g.healthState().map(p=>p.score)};
   log('LONG_RUN_METRICS '+JSON.stringify({generated:worldMetrics,mixed:gridMetrics,resupply:{addedWater:36,health:recovered.pawns.map(p=>p.health.score),waterConsumed:recovered.inventory.consumed.water-beforeRecovery.inventory.consumed.water}}));
   log(count+' long-run checks passed (fixed-tick JS; Canvas/DOM/localStorage mocked; not a real-browser FPS test).');
   return count;
