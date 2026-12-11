@@ -123,7 +123,7 @@ function runTests(html,log,artSource=''){
     }
     const layout={camp:options.camp||{x:8.5,y:8.5},starts:options.starts||[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}],sites:options.sites||[],plots:options.plots||[]};
     const routed=options.continuous?(sx,sy,tx,ty)=>geometry.shortenPath(sx,sy,route(sx,sy,tx,ty),valid):route;
-    const g=core(layout,routed,valid,()=>{},{inBounds:bounds,setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y)),...(options.continuous?{segmentClear:(sx,sy,ex,ey)=>geometry.segmentClear(sx,sy,ex,ey,valid),segmentCheck:geometry.segmentClear}:{}),...(options.otherMovers?{otherMovers:options.otherMovers}:{}),...(options.moveFailed?{moveFailed:options.moveFailed}:{})});
+    const g=core(layout,routed,valid,()=>{},{inBounds:bounds,...(options.rainExposed?{rainExposed:options.rainExposed}:{}),...(options.floorMaterial?{floorMaterial:options.floorMaterial}:{}),...(options.canPlace?{canPlace:options.canPlace}:{}),setWall:(p,on)=>on?solid.add(key(p.x,p.y)):solid.delete(key(p.x,p.y)),...(options.continuous?{segmentClear:(sx,sy,ex,ey)=>geometry.segmentClear(sx,sy,ex,ey,valid),segmentCheck:geometry.segmentClear}:{}),...(options.otherMovers?{otherMovers:options.otherMovers}:{}),...(options.moveFailed?{moveFailed:options.moveFailed}:{})});
     g.pawns.forEach(p=>g.setPriority(p.id,'off'));
     return {g,solid,valid,layout};
   }
@@ -818,6 +818,98 @@ function runTests(html,log,artSource=''){
   check(lifeReplay.g.restore(stableHealth)&&JSON.stringify(lifeReplay.g.snapshot())===stableHealthRaw,'active recovery job restores exact conditions and claims');
   for(let i=0;i<600;i++){haulHealth.g.update(1/60);lifeReplay.g.update(1/60);}
   check(JSON.stringify(haulHealth.g.snapshot())===JSON.stringify(lifeReplay.g.snapshot()),'same ticks after health restoration reproduce needs, condition progression and inventory');
+
+  // SYS-300: event dirt and one-owner home-area tile membership.
+  const dirtLayout={continuous:true,camp:{x:8.5,y:8.5},starts:[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}]};
+  let df=gridSim(dirtLayout),dg=df.g;
+  check(dg.cleaningState().areas.map(a=>[a.id,a.priority,a.tileCount]).map(v=>v.join(':')).join(',')==='home-a:2:0,home-b:3:0'&&!dg.cleaningState().dirtyTiles.length,'cleaning areas begin empty at provisional priorities');
+  run(dg,10);
+  check(!dg.cleaningState().dirtyTiles.length,'idle passage of time creates no natural dirt');
+  check(dg.setCleanArea('home-a',6,6,4,4).accepted&&dg.cleaningState().areas[0].tileCount===9,'reverse rectangle adds all nine tiles to Home A');
+  const transferred=dg.setCleanArea('home-b',5,5,7,7);
+  check(transferred.accepted&&transferred.changed===9&&dg.cleaningState().areas[0].tileCount===5&&dg.cleaningState().areas[1].tileCount===9,'overlap directly transfers four tiles from A to B without duplicate membership');
+  check(dg.setCleanArea('home-b',5,5,7,7).changed===0&&dg.cleaningState().memberships.length===14,'reassigning identical membership is idempotent');
+  const priorArea=JSON.stringify(dg.snapshot());
+  check(!dg.setCleanArea('unknown',1,1).accepted&&!dg.setCleanArea('home-a',-1,4,2,4).accepted&&!dg.setCleanArea('home-b',0,0,30,30).accepted&&JSON.stringify(dg.snapshot())===priorArea,'invalid type, out-of-bounds and oversized rectangle reject atomically');
+  check(dg.setCleanPriority('home-a',1)&&!dg.setCleanPriority('home-a',0)&&!dg.setCleanPriority('home-b',5)&&!dg.setCleanPriority('home-b',2.5)&&!dg.setCleanPriority('unknown',1),'area priorities are integers 1 through 4 only');
+  check(dg.tileCleanliness(4,4).priority===1&&dg.tileCleanliness(5,5).priority===3,'priority comes from the tile owner rather than the resident');
+  check(dg.emitDirt('dust',5,5,.25)&&dg.emitDirt('mud',5,5,.5)&&dg.emitDirt('vomit',5,5,.75),'three independent dirt types may coexist at one tile');
+  const allDirt=dg.tileCleanliness(5,5),firstStyle=allDirt.types.find(t=>t.kind==='dust').style;
+  check(allDirt.types.map(t=>t.kind).join(',')==='dust,mud,vomit'&&allDirt.types.map(t=>t.stage).join(',')==='1,2,3','fixed overlap order and three visual stages are independent by type');
+  check(Math.abs(allDirt.requiredWork-(.25*5+.5*8+.75*10)*1.6)<1e-8&&Math.abs(allDirt.penalty-(.25*.6+.5+.75*1.5))<1e-8,'type amounts contribute independently to workload and cleanliness');
+  dg.emitDirt('dust',5,5,4);dg.emitDirt('dust',5,5,.1);
+  const capped=dg.tileCleanliness(5,5).types.find(t=>t.kind==='dust');
+  check(capped.amount===1&&capped.stage===3&&capped.style===firstStyle,'per-type saturation discards excess and preserves original appearance');
+  const beforeBadEvent=JSON.stringify(dg.snapshot());
+  check(!dg.emitDirt('unknown',5,5,1)&&!dg.emitDirt('mud',5,5,-1)&&!dg.emitDirt('mud',5,5,NaN)&&!dg.emitDirt('mud',-1,5,1)&&JSON.stringify(dg.snapshot())===beforeBadEvent,'invalid dirt events do not mutate the world or random stream');
+  const beforeRemove=JSON.stringify(dg.snapshot().cleaning.dirt);
+  check(dg.setCleanArea(null,5,5).accepted&&dg.areaAt(5,5)===null&&JSON.stringify(dg.snapshot().cleaning.dirt)===beforeRemove&&dg.cleaningState().unassignedDirty===1,'removing membership leaves dirt and cleanliness intact outside the area');
+  run(dg,5);check(JSON.stringify(dg.snapshot().cleaning.dirt)===beforeRemove,'dry time causes no passive dirt removal');
+  const detached=dg.cleaningState();detached.areas[0].priority=99;detached.dirtyTiles[0].types[0].amount=0;
+  check(dg.cleaningState().areas[0].priority===1&&dg.tileCleanliness(5,5).types[0].amount===1,'read-only area and dirt views are detached copies');
+  const cleanSave=dg.snapshot(),cleanRaw=JSON.stringify(cleanSave),cleanCopy=gridSim(dirtLayout);
+  check(cleanCopy.g.restore(cleanSave)&&JSON.stringify(cleanCopy.g.snapshot())===cleanRaw,'area membership, dirt quantity and visual attributes restore exactly');
+  function rejectDirt(label,edit){const bad=cloneSave(cleanSave);edit(bad);check(!cleanCopy.g.restore(bad)&&JSON.stringify(cleanCopy.g.snapshot())===cleanRaw,label);}
+  rejectDirt('reject duplicate area membership',s=>s.cleaning.memberships.push({...s.cleaning.memberships[0],areaId:'home-b'}));
+  rejectDirt('reject missing area',s=>s.cleaning.areas.pop());
+  rejectDirt('reject unknown area owner',s=>s.cleaning.memberships[0].areaId='home-c');
+  rejectDirt('reject invalid saved area priority',s=>s.cleaning.areas[0].priority=0);
+  rejectDirt('reject area cell outside map',s=>s.cleaning.memberships[0].x=-1);
+  rejectDirt('reject duplicate dirt tile',s=>s.cleaning.dirt.push({...s.cleaning.dirt[0]}));
+  rejectDirt('reject empty dirt record',s=>s.cleaning.dirt[0].types={});
+  rejectDirt('reject unknown dirt type',s=>s.cleaning.dirt[0].types.magic={amount:.2,style:1});
+  rejectDirt('reject dirt amount over cap',s=>s.cleaning.dirt[0].types.dust.amount=1.01);
+  rejectDirt('reject zero dirt amount record',s=>s.cleaning.dirt[0].types.dust.amount=0);
+  rejectDirt('reject nonfinite dirt amount',s=>s.cleaning.dirt[0].types.mud.amount=NaN);
+  rejectDirt('reject invalid visual style bits',s=>s.cleaning.dirt[0].types.mud.style=-1);
+  rejectDirt('reject invalid independent dirt random state',s=>s.cleaning.randomState=0x100000000);
+
+  const rainLayout={...dirtLayout,rainExposed:(x,y)=>Math.floor(x)!==6};
+  df=gridSim(rainLayout);dg=df.g;
+  for(const x of [5,6])for(const kind of ['dust','mud','vomit'])dg.emitDirt(kind,x,6,.5);
+  const rainInv=JSON.stringify(dg.snapshot().inventory),dryStyle=dg.tileCleanliness(5,6).types[1].style;
+  for(let i=0;i<600;i++)dg.update(1/60,true);
+  const exposed=dg.tileCleanliness(5,6),sheltered=dg.tileCleanliness(6,6);
+  check(Math.abs(exposed.types[0].amount-.5)<1e-8&&Math.abs(exposed.types[1].amount-.25)<1e-8&&Math.abs(exposed.types[2].amount-.32)<1e-8,'rain washes mud and vomit gradually but leaves dust');
+  check(sheltered.types.every(t=>t.amount===.5)&&exposed.types[1].style===dryStyle&&exposed.types[1].stage===1,'covered rain-hook fixture stays dry and stage reduction preserves style');
+  check(JSON.stringify(dg.snapshot().inventory)===rainInv,'rain does not create or consume any stored water');
+  for(let i=0;i<1200;i++)dg.update(1/60,true);
+  check(dg.tileCleanliness(5,6).types.length===1&&dg.tileCleanliness(5,6).types[0].kind==='dust','fully washed types disappear without removing other dirt');
+  const oldRandom=dg.snapshot().cleaning.randomState;
+  dg.emitDirt('mud',5,6,.1);
+  check(dg.tileCleanliness(5,6).types[1].style!==dryStyle&&dg.snapshot().cleaning.randomState!==oldRandom,'new dirt after complete disappearance draws new persistent appearance');
+
+  df=gridSim({...dirtLayout,canPlace:(x,y)=>x<8,blocks:['6,6']});dg=df.g;
+  const noArea=JSON.stringify(dg.snapshot());
+  check(dg.setCleanArea('home-a',5,5,6,6).reason==='BLOCKED'&&dg.setCleanArea('home-a',7,5,8,5).reason==='UNEXPLORED'&&JSON.stringify(dg.snapshot())===noArea,'area commands reject blocked or unexplored cells without partial assignment');
+  df=gridSim(dirtLayout);dg=df.g;
+  check(dg.moveResidents('settler-1',5.5,3.5)[0].accepted,'resident move starts dirt event fixture');
+  run(dg,.1);
+  check(!dg.cleaningState().dirtyTiles.length,'motion inside starting cell generates no dirt until cell entry');
+  check(until(dg,()=>!dg.pawns[0].job,10)&&dg.cleaningState().dirtyTiles.length===3&&dg.cleaningState().dirtyTiles.every(t=>t.types.length===1&&t.types[0].kind==='mud'&&Math.abs(t.types[0].amount-.1)<1e-8&&!t.areaId),'actual tile entry creates mud once per entered cell even outside areas');
+  const mudBefore=JSON.stringify(dg.snapshot().cleaning);
+  run(dg,2);check(JSON.stringify(dg.snapshot().cleaning)===mudBefore,'stationary resident does not repeatedly generate dirt');
+  const eventSeed=dg.snapshot();eventSeed.pawns[0].food=20;eventSeed.pawns[0].retry=0;
+  check(dg.restore(eventSeed)&&until(dg,()=>dg.pawns[0].food>35,20),'meal event fixture consumes actual food');
+  check(dg.cleaningState().dirtyTiles.some(t=>t.types.some(v=>v.kind==='dust'&&Math.abs(v.amount-.15)<1e-8))&&ledgerOK(dg),'completed meal produces dust once with normal inventory accounting');
+
+  const materialDirt=gridSim({...dirtLayout,floorMaterial:(x,y)=>Math.floor(x)===6?'packed':'soil'});
+  materialDirt.g.emitDirt('mud',5,5,.5);materialDirt.g.emitDirt('mud',6,5,.5);
+  check(materialDirt.g.tileCleanliness(5,5).requiredWork===6.4&&materialDirt.g.tileCleanliness(6,5).requiredWork===5.2,'same mud requires different work on soil and packed ground');
+  let buildDirt=freeBuilding(6),bd=buildDirt.g;
+  bd.emitDirt('dust',11,8,.25);
+  const dirtyFloorStyle=bd.tileCleanliness(11,8).types[0].style;
+  const dfp=bd.placeBuild('floor',11,8);
+  check(dfp.accepted&&!bd.areaAt(11,8)&&until(bd,()=>bd.plotAt(11,8,'floor')?.status==='built',60),'floor construction does not automatically create a home-area membership');
+  const laid=bd.tileCleanliness(11,8);
+  check(laid.floor==='wood'&&laid.types[0].style===dirtyFloorStyle&&laid.types[0].amount===.25&&Math.abs(laid.requiredWork-laid.types.reduce((n,t)=>n+t.amount*({dust:5,mud:8,vomit:10}[t.kind]),0))<1e-8,'completed floor changes workload coefficient without rerolling or clearing dirt');
+  check(bd.setCleanArea('home-a',11,8).accepted&&bd.placeBuild('wall',11,8).accepted&&until(bd,()=>bd.plotAt(11,8,'structure')?.status==='built',80),'wall can cover dirty floor in assigned area');
+  check(!bd.tileCleanliness(11,8).types.length&&bd.areaAt(11,8)==='home-a'&&!buildDirt.valid(11.5,8.5)&&ledgerOK(bd),'wall world change removes covered dirt but keeps independent area membership');
+  const overlayCopy=freeBuilding(0);
+  check(overlayCopy.g.restore(bd.snapshot())&&overlayCopy.g.areaAt(11,8)==='home-a'&&!overlayCopy.valid(11.5,8.5),'area membership under constructed wall survives candidate validation');
+  const badWall=bd.snapshot();badWall.cleaning.dirt.push({x:11,y:8,types:{dust:{amount:.5,style:1}}});
+  check(!overlayCopy.g.restore(badWall),'reject impossible dirt underneath completed wall');
+
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -1130,6 +1222,37 @@ function runTests(html,log,artSource=''){
   check(hu.save(),'active health recovery state is valid in the full game');
   const healthGameSave=store.get(saveKey),healthReload=boot().game;
   check(healthReload.save()&&store.get(saveKey)===healthGameSave,'health-enabled game resumes identical serialized state');
+
+  // Actual game input: two-corner home designation, transfer, inspect,
+  // priority editing, highlighting and exact save.
+  store.clear();const dirtUI=boot(),du=dirtUI.game,dc=dirtUI.doc.getElementById('game');
+  const clickDirt=(x,y)=>dc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  du.setSpeed(0);du.input('b');du.step(0);clickDirt(820,148);du.step(0);
+  check(du.getState().buildMode==='clean-a','building palette opens cleaning area tool');
+  let areaPair=null;const dp=du.getState().player;
+  for(let y=Math.floor(dp.y)-7;y<=Math.floor(dp.y)+7&&!areaPair;y++)for(let x=Math.floor(dp.x)-7;x<=Math.floor(dp.x)+6&&!areaPair;x++){
+    const a=du.worldToScreen(x+.5,y+.5),b=du.worldToScreen(x+1.5,y+.5),visible=q=>q.x>360&&q.x<1050&&q.y>220&&q.y<480;
+    if(visible(a)&&visible(b)&&du.canPlaceBuild('wall',x,y).accepted&&du.canPlaceBuild('wall',x+1,y).accepted)areaPair={x,y,a,b};
+  }
+  check(!!areaPair,'visible explored cells for area tool exist');
+  clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
+  check(du.getState().zoneAnchor?.x===areaPair.x&&du.cleaningState().memberships.length===0,'first corner is only preview');
+  clickDirt(areaPair.b.x,areaPair.b.y);du.step(0);
+  check(du.cleaningState().areas[0].tileCount===2&&du.getState().zoneAnchor===null,'second corner assigns two Home A cells');
+  clickDirt(505,112);du.step(0);clickDirt(areaPair.b.x,areaPair.b.y);clickDirt(areaPair.b.x,areaPair.b.y);du.step(0);
+  check(du.cleaningState().areas.every(a=>a.tileCount===1)&&du.tileCleanliness(areaPair.x+1,areaPair.y).areaId==='home-b','UI reassigns one cell directly to Home B');
+  clickDirt(400,148);du.step(0);
+  check(du.cleaningState().areas[0].priority===3,'UI priority button cycles area priority');
+  const beforeHighlight=JSON.stringify(du.cleaningState());clickDirt(785,148);du.step(0);
+  check(du.getState().dirtHighlight&&JSON.stringify(du.cleaningState())===beforeHighlight,'highlighting is presentation only');
+  clickDirt(750,110);du.step(0);clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
+  check(du.getState().selected[0]==='tile:'+areaPair.x+','+areaPair.y,'tile inspection works regardless of scene objects');
+  check(du.save(),'full game saves area membership and priority');
+  const dirtRaw=store.get(saveKey),dirtReload=boot().game;
+  check(dirtReload.save()&&store.get(saveKey)===dirtRaw&&dirtReload.cleaningState().areas[0].priority===3,'full game area save and reload are exact');
+  clickDirt(630,110);du.step(0);clickDirt(areaPair.a.x,areaPair.a.y);clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
+  check(du.cleaningState().areas[0].tileCount===0&&du.cleaningState().areas[1].tileCount===1,'UI removes only selected membership');
+  du.input('escape');check(du.getState().buildMode===null&&du.getState().zoneAnchor===null,'escaping cleaning tool clears preview');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
