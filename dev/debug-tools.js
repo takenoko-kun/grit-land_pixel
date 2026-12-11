@@ -85,7 +85,7 @@ function renderInteriorStudy(g,kind,w,h,drawAsset){
     const v=depth-u;if(v<0||v>4)continue;
     const [x,y]=tile(u,v),p=P(x,y),edge=u===0||v===0||u===4||v===4,front=u===4||v===4;
     if(edge){
-      if(v===4&&u===2){drawAsset(roof?'door':'door-cutaway',x,y);continue;}
+      if(v===4&&u===2){drawAsset(roof?'door-closed':'door-cutaway',x,y);continue;}
       if(u===2&&v===0){furniture(p,'window');continue;}
       const id=u===0||u===4?'wall-v':'wall';
       drawAsset(!roof&&front?id+'-cutaway':id,x,y);
