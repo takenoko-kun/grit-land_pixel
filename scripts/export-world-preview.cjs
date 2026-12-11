@@ -41,9 +41,9 @@ function runWorldArtChecks(review,buildings,log=console.log){
  const check=(ok,label)=>{if(!ok)throw Error('FAIL '+label);count++;log('PASS: '+label)};
  const {game,capture}=review;
  const initial=JSON.stringify(game.colonyState()),ids=buildings.map(x=>x[0]),captured={};
- check(ids.length===42&&new Set(ids).size===42,'42 individually labelled world graphics');
+ check(ids.length===56&&new Set(ids).size===56,'56 individually labelled world graphics');
  for(const id of ids){const r=capture(id);if(!r.ok||!r.ops.length||r.ops.some(o=>o.tag==='rect'&&(o.w<=0||o.h<=0)))throw Error('missing or invalid art '+id);captured[id]=r.ops;}
- check(true,'all 42 assets emit real game-renderer drawing operations');
+ check(true,'all 56 assets emit real game-renderer drawing operations');
  const sig=id=>JSON.stringify(captured[id]);
  check(sig('wall')!==sig('wall-corner'),'wall junction geometry differs from standalone wall');
  check(sig('door')!==sig('door-closed'),'open and closed door geometry differs');
@@ -56,6 +56,11 @@ function runWorldArtChecks(review,buildings,log=console.log){
  check(captured['farm-sprout'].length<captured['farm-mature'].length,'mature wheat adds ears and taller stalks');
  check(new Set(['wood-stack','grain-stack','food-stack','water-stack','stone-stack'].map(sig)).size===5,'grain bundles are distinct from other resources');
  check(JSON.stringify(capture('farm-mature','day').ops)!==JSON.stringify(capture('farm-mature','night').ops),'wheat responds to day/night palette');
+ for(const k of ['mill','oven'])check(new Set(['','-plan','-materials','-ready','-active','-paused'].map(s=>sig(k+s))).size===6,k+' idle, plan and four production states differ');
+ check(sig('mill')!==sig('oven'),'mill and oven silhouettes differ');
+ check(sig('flour-stack')!==sig('grain-stack')&&sig('flour-stack')!==sig('food-stack'),'flour sack has its own graphic');
+ check(sig('food-risk')!==sig('food-stack'),'actual positive food risk gets a distinct warning mark');
+ check(JSON.stringify(capture('oven','day').ops)!==JSON.stringify(capture('oven','night').ops),'station uses time palette');
  check(captured.crystalGarden.filter(o=>o.tag==='path').length>40,'crystal garden contains detailed facets and stonework');
  check(captured.bridge.filter(o=>o.tag==='path').length>30,'bridge has boards, supports and rails');
  check(captured.waterfall.filter(o=>o.tag==='rect').length>20,'waterfall has layered flow and spray');
