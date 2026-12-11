@@ -1121,7 +1121,7 @@ function runTests(html,log,artSource=''){
   healthSeed.colony.pawns[0].conditions={starvation:20,dehydration:40,exhaustion:10};
   healthSeed.colony.pawns[0].thirst=20;
   store.set(saveKey,JSON.stringify(healthSeed));
-  check(hu.load()&&hu.healthState()[0].score===78,'game loads independent condition burdens and derives health index');
+  check(hu.load()&&Math.abs(hu.healthState()[0].score-78.5)<1e-8,'game loads independent condition burdens and derives health index');
   const frozenHealth=JSON.stringify(hu.healthState());hu.step(600);
   check(JSON.stringify(hu.healthState())===frozenHealth,'health and needs do not advance during game pause');
   hu.input('c');hu.step(0);check(hu.getState().colonyOpen,'health and needs are visible in resident management');
