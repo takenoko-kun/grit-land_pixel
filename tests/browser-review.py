@@ -189,6 +189,46 @@ def review(browser, url, out):
         check(page.locator("[data-preview-pose]").input_value() == "sweep", "life animation selection")
         page.locator("[data-life-action=sweep]").scroll_into_view_if_needed()
         screenshot(page, "17-life-animations")
+        # v0.17.1: provisional animal studies; compare the actual preview canvases.
+        animal_state = page.evaluate("JSON.stringify(window.__game.colonyState())")
+        animal_tick = page.evaluate("window.__game.getState().simTick")
+        studies = page.locator("#animal-studies")
+        check(studies.locator("canvas[data-animal-study]").count() == 10, "ten animal study cards")
+        check(studies.locator("canvas[data-animal-direction]").count() == 8 and
+              studies.locator("canvas[data-animal-phase]").count() == 8,
+              "eight animal directions and eight phase previews")
+        check(studies.locator("canvas[data-animal-scale]").count() == 1, "animal scale reference is an actual human sprite")
+        check(studies.locator("canvas[data-animal-study]").evaluate_all(
+              "(els)=>els.every(c=>c.width===72&&c.height===64&&c.getContext('2d').getImageData(0,0,72,64).data.some((v,i)=>i%4===3&&v>0))"),
+              "all ten animal canvases contain actual native pixels")
+        choice = studies.locator("[data-animal-choice]")
+        direction = studies.locator("[data-animal-direction-select]")
+        pose = studies.locator("[data-animal-action]")
+        choice.select_option("butterfly")
+        check(pose.input_value() == "fly", "butterfly uses its supported flight action")
+        check(pose.locator("option").evaluate_all("(els)=>els.map(e=>e.value)") == ["idle", "fly", "rest"],
+              "butterfly does not offer land walking or feeding")
+        direction.select_option("back-left")
+        page.wait_for_function("document.querySelector('[data-animal-live]').dataset.animalDrawn.startsWith('butterfly|back-left|fly|')")
+        check(studies.locator("canvas[data-animal-phase]").evaluate_all(
+              "(els)=>new Set(els.map(c=>c.toDataURL())).size>=5"),
+              "actual flight phase canvases differ")
+        choice.select_option("deer")
+        pose.select_option("move")
+        direction.select_option("front-right")
+        page.wait_for_function("document.querySelector('[data-animal-live]').dataset.animalDrawn.startsWith('deer|front-right|move|')")
+        check(studies.locator("canvas[data-animal-phase]").evaluate_all(
+              "(els)=>new Set(els.map(c=>c.toDataURL())).size===8"),
+              "deer eight walk frames differ in actual browser")
+        check(page.evaluate("JSON.stringify(window.__game.colonyState())") == animal_state and
+              page.evaluate("window.__game.getState().simTick") == animal_tick,
+              "animal design controls do not change colony or advance time")
+        studies.scroll_into_view_if_needed()
+        studies.locator("[data-animal-live]").scroll_into_view_if_needed()
+        screenshot(page, "25-animal-motion")
+        studies.locator("[data-animal-study=dog]").scroll_into_view_if_needed()
+        screenshot(page, "26-animal-catalog")
+
         page.locator("[data-preview-pose]").select_option("idle")
         check(page.evaluate("window.GritCharacterArt.FACE_DESIGNS.length") == 10, "all approved faces loaded into runtime")
         check(page.locator("[data-character-live]").inner_text().find("リナ") >= 0, "live resident data")
@@ -294,6 +334,9 @@ def review(browser, url, out):
         screenshot(page, "11-touch-landscape")
         page.locator("#dev-tab-characters").tap()
         screenshot(page, "15-developer-characters-mobile")
+        page.locator("[data-animal-live]").scroll_into_view_if_needed()
+        check(page.locator("[data-animal-live]").is_visible(), "animal preview accessible on landscape phone")
+        screenshot(page, "27-animal-mobile")
         page.locator("#dev-tab-game").tap()
         page.touchscreen.tap(*game_point(page, 1180, 300))
         page.wait_for_function("window.__game.getState().camera.touchMoveMode")
