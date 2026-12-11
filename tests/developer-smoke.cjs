@@ -111,11 +111,11 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(checks===576,'576 actual individual frames: eight directions, eight distinct walk/haul frames and planted feet');
   const bodyWidths=Object.keys(runtime.BUILDS).map(build=>{const p={...runtime.appearanceFor('player'),build};const pix=pixelMap(art.frame('F01','front','idle','#f4efd7',null,'A',p));return pix.slice(40*48,41*48).filter(Boolean).length;});
   check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
-  check(panel.querySelectorAll('canvas[data-life-action]').length===11,'eleven life and work preview cards');
-  check(runtime.ACTIONS.length===11&&new Set(runtime.ACTIONS.map(a=>a.id)).size===11,'eleven named life poses');
+  check(panel.querySelectorAll('canvas[data-life-action]').length===13,'thirteen life and work preview cards');
+  check(runtime.ACTIONS.length===13&&new Set(runtime.ACTIONS.map(a=>a.id)).size===13,'thirteen named life poses');
   const jobCases=[
     ['gather','wood','chop'],['gather','stone','mine'],['gather','food','forage'],['gather','water','draw-water'],
-    ['construct',null,'hammer'],['demolish',null,'demolish'],['clean',null,'sweep'],['eat',null,'eat'],['drink',null,'drink'],['rest',null,'rest']
+    ['construct',null,'hammer'],['demolish',null,'demolish'],['clean',null,'sweep'],['eat',null,'eat'],['drink',null,'drink'],['rest',null,'rest'],['sow',null,'sow'],['harvest',null,'harvest']
   ];
   for(const [type,kind,expected] of jobCases){
     check(runtime.actionFor({type,phase:'working',siteId:null},kind)===expected,'working '+expected+' maps to correct art');
@@ -144,11 +144,13 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     }
     if(signatures.size<(action.id==='rest'||action.id==='sleep'?2:4))throw Error('insufficient distinct art '+action.id+'/'+direction);
   }
-  check(lifeFrames===2816,'2816 life-action frames stay within sprite and selection bounds with planted standing feet');
-  const toolProfiles=profiles[0],toolColors={chop:'#b4bdb5',mine:'#b4bdb5',hammer:'#b4bdb5',demolish:'#b99a5d',sweep:'#d9be80',eat:'#e1b974',drink:'#a8d2d3','draw-water':'#a8d2d3'};
+  check(lifeFrames===3328,'3328 life-action frames stay within sprite and selection bounds with planted standing feet');
+  const toolProfiles=profiles[0],toolColors={chop:'#b4bdb5',mine:'#b4bdb5',hammer:'#b4bdb5',demolish:'#b99a5d',sweep:'#d9be80',eat:'#e1b974',drink:'#a8d2d3','draw-water':'#a8d2d3',sow:'#e1b974',harvest:'#b4bdb5'};
   for(const [action,ink] of Object.entries(toolColors)){
     const p=toolProfiles;check(Array.from({length:8},(_,i)=>pixelMap(art.frame(p.faceId,'right',action+'-'+i,'#f4efd7',null,p.bodyId,p))).some(pixels=>pixels.includes(ink)),'tool pixels visible '+action);
   }
+  const p0=profiles[0];
+  for(const dir of runtime.DIRECTIONS){const a=art.frame(p0.faceId,dir,'carry-0','#f4efd7','grain',p0.bodyId,p0),b=art.frame(p0.faceId,dir,'carry-0','#f4efd7','wood',p0.bodyId,p0);check(JSON.stringify(pixelMap(a))!==JSON.stringify(pixelMap(b)),'grain sheaf differs from wood cargo '+dir);}
   const lifeBefore=JSON.stringify(g.colonyState());
   const lifeButton=panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='preview-life'&&b.dataset.id==='sweep');
   click(lifeButton);
