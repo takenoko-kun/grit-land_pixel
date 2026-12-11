@@ -2,6 +2,11 @@
 // No third-party packages required. Canvas and DOM are mocked; this does not replace a real browser test.
 'use strict';
 function runTests(html,log,artSource=''){
+  const originalHtml=html;
+  // Fixture: earlier feature regressions assume their technologies are learned.
+  // Seed only initial knowledge/paid points in the test source. The separate
+  // development-smoke suite tests the unmodified, initially locked game.
+  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
   const source=html.split('<script>')[1].split('</script>')[0];
   let count=0;
   function check(ok,label){if(!ok)throw Error('FAIL: '+label);count++;log('PASS: '+label);}
@@ -13,7 +18,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,research:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -462,9 +467,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','research'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,research','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -508,7 +513,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,research:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1060,7 +1065,7 @@ function runTests(html,log,artSource=''){
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
   const store=new Map();
   let failWriteKey=null,failRead=false;
-  function boot(){
+  function boot(acquiredKnowledge=true){
     const events={},nodes={};
     function canvas(){
       const handlers={};
@@ -1070,7 +1075,7 @@ function runTests(html,log,artSource=''){
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
     win.document=doc;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0])(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
   const a=boot(),g=a.game;check(g.getState().colony.pawns.length===3,'full game starts with three residents');
@@ -1086,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v14'));legacy.version=13;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v13',legacyText);store.delete('grit-land-pixel-save-v14');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v13')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v15'));legacy.version=14;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v14',legacyText);store.delete('grit-land-pixel-save-v15');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v14')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1213,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v14';
-  check(safe.getState().saveStatus.version===14&&safe.getState().saveStatus.colonyVersion===16&&safe.save(),'new root v14 and colony v16 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v15';
+  check(safe.getState().saveStatus.version===15&&safe.getState().saveStatus.colonyVersion===17&&safe.save(),'new root v15 and colony v17 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===14&&good.colony.version===16&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===15&&good.colony.version===17&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1501,7 +1506,7 @@ function runTests(html,log,artSource=''){
   check(pu.productionState().batches.length===1&&pu.productionState().batches[0].recipe==='bake','actual cancel tool removes station head only');
   clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
   pu.input('escape');for(const p of pu.colonyState().pawns)pu.setColonyPriority(p.id,'off');
-  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1220,327);pu.step(0);
+  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1170,327);pu.step(0);
   check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
   pu.input('c');pu.setSpeed(6);
   // Inspect the live visual state while the already validated production fixture runs.
@@ -1615,6 +1620,50 @@ function runTests(html,log,artSource=''){
   store.set(saveKey,raw);check(au.load(),'reload initial autonomous state for debug shortcut');
   au.input('c');au.step(0);clickJoin(810,292);au.step(0);clickJoin(910,530);au.step(0);
   check(get().demoUnlocked&&!get().autonomous,'actual developer test-unlock button is explicit and marks provenance');
+  }
+
+  {
+  // The production source is unmodified here: unlocks must be earned, not
+  // inherited from the preceding acquired-knowledge regression fixtures.
+  store.clear();const researchUI=boot(false),ru=researchUI.game,canvas=researchUI.doc.getElementById('game');
+  const clickResearch=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  ru.setSpeed(0);
+  check(ru.developmentState().unlocked.length===0&&ru.developmentState().categories.every(c=>c.balance===0),'actual new game starts with locked technology and zero points');
+  const start=ru.getState().player;let mill=null;
+  for(let dx=-4;dx<=4&&!mill;dx++)for(let dy=-4;dy<=4&&!mill;dy++){
+    const x=Math.floor(start.x)+dx+.5,y=Math.floor(start.y)+dy+.5;
+    if(ru.canPlaceBuild('mill',x,y).accepted)mill={x,y};
+  }
+  check(!!mill&&ru.canPlaceBuild('bed',mill.x,mill.y).reason==='TECH_REQUIRED','actual placement gate rejects a new bed');
+  ru.input('b');ru.step(0);clickResearch(480,111);ru.step(0);
+  check(ru.getState().buildMode!=='bed','locked bed palette does not enter placement mode');
+  clickResearch(990,148);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
+  ru.input('escape');
+  const planned=ru.placeBuild('mill',mill.x,mill.y);check(planned.accepted&&ru.save(),'unlocked mill blueprint saves');
+  const fixture=JSON.parse(store.get(saveKey)),plot=fixture.colony.plots.find(p=>p.id===planned.id);
+  plot.status='built';plot.progress=12;fixture.colony.inventory.created.wood+=6;fixture.colony.inventory.consumed.wood+=6;
+  fixture.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});
+  store.set(saveKey,JSON.stringify(fixture));check(ru.load(),'paid mill fixture without any earned research points');
+  ru.input('c');ru.step(0);clickResearch(810,292);ru.step(0);clickResearch(900,183);ru.step(0);
+  check(ru.getState().developmentTab,'actual person tab opens development and research screen');
+  clickResearch(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
+  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory==='build','actual category research start');
+  clickResearch(535,566);ru.step(0);clickResearch(1230,327);ru.step(0);
+  check(ru.workState().residents[0].priorities.research===1,'actual tenth work cell enables research');
+  clickResearch(680,183);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
+  ru.setSpeed(6);for(let i=0;i<25&&!ru.developmentState().technologies[0].affordable;i++)ru.step(60);
+  ru.setSpeed(0);check(ru.developmentState().technologies[0].affordable&&ru.developmentState().researchEarned.build>=8,'real research job earns enough building points');
+  clickResearch(880,294);ru.step(0);
+  check(ru.developmentState().unlocked.includes('furniture')&&ru.developmentState().spent.build===8,'actual unlock button spends points and enables furniture');
+  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory===null&&!ru.developmentState().workers.length,'actual research stop releases the workstation');
+  check(ru.save(),'development and technology save');
+  const raw=store.get(saveKey),loaded=boot(false).game;
+  check(loaded.save()&&store.get(saveKey)===raw&&loaded.developmentState().unlocked.includes('furniture'),'unmodified game restores earned technology and ledger');
+  loaded.input('b');loaded.step(0);const loadedCanvas=canvas;
+  const unlocked=loaded.canPlaceBuild('bed',mill.x+1,mill.y);
+  check(unlocked.reason!=='TECH_REQUIRED'&&loaded.canPlaceFarm(mill.x+2,mill.y).reason==='TECH_REQUIRED','restored unlock affects only matching category');
+  const bad=JSON.parse(raw);bad.colony.development.spent.build=0;store.set(saveKey,JSON.stringify(bad));
+  check(!loaded.load()&&loaded.developmentState().unlocked.includes('furniture'),'full-game inconsistent spend is rejected without mutation');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
