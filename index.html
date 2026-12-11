@@ -32,6 +32,8 @@
   #compact-ui[data-layout="portrait"] {left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom))}
   #compact-ui[data-layout="landscape"] {right:max(8px,env(safe-area-inset-right));width:min(352px,calc(100vw - 16px));max-height:var(--compact-max-height,90vh)}
   #compact-ui[data-layout="landscape"][data-open="false"] {width:auto;box-shadow:none}
+  #compact-ui[data-layout="portrait"][data-open="false"] {bottom:auto}
+  #compact-toggle {flex-shrink:0}
   #compact-toggle {width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px}
   #compact-body {padding:8px 10px 12px;overflow:auto;overscroll-behavior:contain;min-height:0;touch-action:pan-y;scrollbar-width:thin}
   #compact-ui button,#compact-ui summary {font:600 14px/1.35 "Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;min-height:44px;cursor:pointer;touch-action:manipulation}
