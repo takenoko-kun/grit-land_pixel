@@ -108,6 +108,14 @@ function runLongRun(html,artSource,log=console.log){
   function audit(v,walk,tick){
     const inv=v.inventory,ids=new Map(),jobs=new Set(),claimed=new Map(),stops=new Map(),sites=new Map(),cargo=new Map(),plots=new Map(v.plots.map(p=>[p.id,p])),residents=new Map(v.pawns.map(p=>[p.id,p])),cells=new Map(v.stockpiles.cells.map(c=>[c.id,c]));
     const stock=Object.fromEntries(resources.map(k=>[k,0])),total={...stock},stored=new Map(),inbound=new Map(),materials=new Map();
+    const clean=v.cleaning,memberKeys=new Set(),dirtyKeys=new Set(),areaIds=new Set(clean.areas.map(a=>a.id));
+    must(areaIds.size===2&&clean.areas.every(a=>Number.isInteger(a.priority)&&a.priority>=1&&a.priority<=4),'invalid home area priority',tick);
+    for(const m of clean.memberships){const k=key(m);must(Number.isInteger(m.x)&&Number.isInteger(m.y)&&areaIds.has(m.areaId)&&!memberKeys.has(k),'duplicate or invalid cleaning membership',tick);memberKeys.add(k);}
+    for(const d of clean.dirt){
+      const k=key(d);must(Number.isInteger(d.x)&&Number.isInteger(d.y)&&!dirtyKeys.has(k)&&Object.keys(d.types).length>0,'duplicate or invalid dirt tile',tick);dirtyKeys.add(k);
+      for(const [kind,t] of Object.entries(d.types))must(['dust','mud','vomit'].includes(kind)&&Number.isFinite(t.amount)&&t.amount>0&&t.amount<=1&&Number.isInteger(t.style)&&t.style>=0&&t.style<=0xffffffff,'dirt amount or style range',tick);
+    }
+    must(v.cleaningView.memberships.length===memberKeys.size&&v.cleaningView.dirtyTiles.length===dirtyKeys.size,'cleaning projection mismatch',tick);
     for(const p of v.pawns){
       must(walk(p.x,p.y),'resident on blocked cell',tick);
       must([p.food,p.thirst,p.rest,...Object.values(p.conditions)].every(n=>Number.isFinite(n)&&n>=0&&n<=100),'need/condition range',tick);
@@ -247,9 +255,16 @@ function runLongRun(html,artSource,log=console.log){
     else accepted=g.setWorkEnabled(true);
     return {kind:commands[n],accepted};
   }
-  let audits=0,reloads=0,comparisons=0,operations=0;
+  let audits=0,reloads=0,comparisons=0,operations=0,areaEdits=0;
   for(let i=0;i<TICKS;i++){
     if(i===18000)must(a.g.plots.length===4&&a.g.plots.every(p=>p.status==='built'),'initial four constructions must finish before mixed actions',i);
+    if(i>=18000&&i%3600===0){
+      const id=i%7200===0?'home-a':'home-b',x=8+(i/3600)%4;
+      for(const f of [a,b]){
+        must(f.g.setCleanArea(id,x,8,x+1,9).accepted&&f.g.setCleanPriority(id,1+(i/3600)%4),'mixed cleaning-area edit rejected',i);
+      }
+      areaEdits++;
+    }
     if(i>=18000&&i%600===0){
       const oldRng=rng,c=command(a.g,i),newRng=rng;rng=oldRng;
       const d=command(b.g,i);
@@ -271,7 +286,7 @@ function runLongRun(html,artSource,log=console.log){
   }
   check(audits===2400&&reloads===80&&comparisons===80,'mixed-command two-day run passes 2400 state/path audits and 80 exact restore/replay comparisons');
   check(operations===210&&commands.every(k=>stats[k].attempted>0&&stats[k].accepted>0),'all ten mixed command families execute successfully during seeded stress');
-  check(JSON.stringify(a.g.snapshot())===JSON.stringify(b.g.snapshot()),'final mixed-command state matches uninterrupted control');
+  check(JSON.stringify(a.g.snapshot())===JSON.stringify(b.g.snapshot())&&areaEdits===35&&a.g.cleaningState().memberships.length>0,'final mixed-command state, dirt and 35 area edits match uninterrupted control');
   check(a.g.state().inventory.created.water===36&&a.g.state().inventory.consumed.water===36,'mixed commands do not duplicate finite water');
   const gridMetrics={ticks:TICKS,seed:'0x5eed214',stateAudits:audits,saveRoundTrips:reloads,replayComparisons:comparisons,operations,commands:stats,finalStock:a.g.state().stock,health:a.g.healthState().map(p=>p.score)};
   log('LONG_RUN_METRICS '+JSON.stringify({generated:worldMetrics,mixed:gridMetrics,resupply:{addedWater:36,health:recovered.pawns.map(p=>p.health.score),waterConsumed:recovered.inventory.consumed.water-beforeRecovery.inventory.consumed.water}}));
