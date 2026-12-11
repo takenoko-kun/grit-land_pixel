@@ -67,6 +67,9 @@
   #compact-ui .compact-card-actions:empty {display:none}
   #compact-ui button:disabled {opacity:.62;background:#29352f;color:#b4b9ae;cursor:not-allowed}
   #compact-manager-nav {margin-bottom:6px}
+  #compact-manager[data-view="work"] #compact-manager-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #compact-manager[data-view="work"] #compact-manager-list .compact-card {padding:3px}
+  #compact-manager[data-view="work"] #compact-manager-list .compact-card-actions {margin-top:0}
   #compact-manager-close {width:100%;margin-top:8px}
   @media(max-width:340px) {#compact-ui .compact-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -4662,6 +4665,7 @@ const compactBuildTools=[['wall','木壁'],['floor','木床'],['door','木扉'],
 function renderCompactManager(){
   const view=compactManagerView(),manager=compactNode('compact-manager'),placement=compactNode('compact-placement');
   manager.hidden=!view;placement.hidden=!buildMode;
+  if(manager.getAttribute?.('data-view')!==(view||''))manager.setAttribute?.('data-view',view||'');
   if(buildMode){
     const label=compactBuildTools.find(r=>r[0]===buildMode)?.[1]||buildMode;
     compactText('compact-placement-info',label+'：'+(zoneAnchor?'反対側の角を指定してください':'マップ上の対象をタップしてください'));
