@@ -10,6 +10,7 @@ on:
       - 'tests/system-long-run.cjs'
       - 'tests/farming-smoke.cjs'
       - 'tests/production-smoke.cjs'
+      - 'tests/person-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
       - 'tests/system-long-run.cjs'
       - 'tests/farming-smoke.cjs'
       - 'tests/production-smoke.cjs'
+      - 'tests/person-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -35,6 +37,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run individual skill regression
+        run: node tests/person-smoke.cjs
       - name: Run production regression
         run: node tests/production-smoke.cjs
       - name: Run farming regression and two-day replay
