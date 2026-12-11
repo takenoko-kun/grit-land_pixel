@@ -2,11 +2,11 @@
 
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
-確認対象: [ed96fb2](https://github.com/takenoko-kun/grit-land_pixel/commit/ed96fb21f2fdb0db17ba66f2bc3a75bec049deab)（M2長時間統合テスト・全回帰）  
-現在地: **M2の現行基本機能と長時間統合検証が完了。次はM3清掃・農業・生産。有限水源の長期補給・実機性能は残件。**  
-次の着手項目: **SYS-300 汚れ・清掃区域 → SYS-301 清掃Job → SYS-302〜304 農業・加工・生産**
+確認対象: [f4f105e](https://github.com/takenoko-kun/grit-land_pixel/commit/f4f105ec56cb353c2d629966516a50e0ebfed384)（M3汚れ・清掃区域と全回帰）  
+現在地: **M2基本開発・長時間検証完了。M3の汚れ・清掃区域・清潔度基盤を実装済み。次は清掃Job。**  
+次の着手項目: **SYS-301 自動/手動清掃Job・家具前清掃 → SYS-302〜304 農業・加工・生産**
 
-[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md)
+[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 
 ## 1. この文書の役割
 
@@ -36,7 +36,7 @@
 | M0 | 起動・開発基盤 | 実装済（試作） | ブラウザ起動、共通リポジトリ、反復可能なテスト |
 | M1 | グリッド・移動・時間・保存 | 一部実装（移動・建築時の経路整合・通知・保存検証の基本実装済） | 厳密な連続最短経路・身体幅・多数通知・実機性能 |
 | M2 | 住民AI・生活・物流・建築 | 基本実装・長時間モック検証済 | 初期4資源・現行6職種・4種建築の範囲。恒常的な供給・製品バランス・実機品質は後続 |
-| M3 | 清掃・農業・生産 | 未着手 | 小麦栽培→製粉→乾燥パン、清掃ルールの統合 |
+| M3 | 清掃・農業・生産 | 一部実装（汚れ・清掃区域） | 自動/手動清掃・家具前清掃、小麦栽培→製粉→乾燥パン |
 | M4 | 住民の個性・研究・発展 | 未着手 | 技能・心情・加入制限・技術解放・保存 |
 | M5 | 医療・戦闘・襲撃 | 未着手 | 防衛・負傷・治療の循環、襲撃時自動停止 |
 | M6 | 世界・交易・外交・複数拠点 | 未着手 | 人員・物資の重複なし、往復・交易・共通時計 |
@@ -52,7 +52,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 優先順 | ID | 次に作る内容 | 確認すること |
 | --- | --- | --- | --- |
 | 並行残件 | SYS-111 | 経路の厳密化・多数通知・性能 | 複雑障害物の厳密最短経路、身体幅、10件以上の通知閲覧、実機負荷 |
-| 1 | SYS-300〜301 | 清掃・汚れ・区域 | 地面の汚れ、区域と担当ON/OFF、清掃Jobの予約・中断・保存 |
+| 1 | SYS-301 | 清掃Job | 区域優先度・住民別掃除ON/OFF、手動/自動の予約・中断、家具前清掃・保存 |
 | 2 | SYS-302〜304 | 小麦・加工・生産 | 栽培から食事までの循環、数量保存 |
 
 一つの作業で上記すべてを完了させる前提にしない。依存を満たす小さな変更ごとにテスト・統合し、本書を更新する。
@@ -89,7 +89,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### M3 — 清掃・農業・生産
 
-- [ ] **SYS-300** タイルの汚れ・種類別強度、手動清掃区域、1タイル1エリア、区域優先度1〜4。
+- [x] **SYS-300** 塵/泥/嘔吐物の独立量・種類別上限・行動由来の発生、雨洗浄、床材別必要清掃量/タイル清潔度、2つの手動ホームエリア（1タイル最大1所属、直接移管、優先度1〜4）、タイル詳細・汚れ強調・外観/区域保存を実装しモック検証済み。嘔吐物は発生イベント接続待ち。清掃Job・住民別掃除ON/OFF・家具前清掃、部屋評価/屋根、疾病・血液・動物汚れは未実装。[詳細](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 - [ ] **SYS-301** 自動/単発手動清掃、隣接利用・対角制約、予約、区域解除やOFF時の中断、家具前清掃。
 - [ ] **SYS-302** 畑指定、小麦の種まき・成長・成熟・収穫、収穫物の運搬、温度との接続。
 - [ ] **SYS-303** 製粉・薪を使う乾燥パン加工、作業台/かまど、加工指示、材料予約・消費・出力。
@@ -143,7 +143,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 現在のモック自動テスト全659項目合格（2026-12-11、長時間専用14項目を追加）。GitHub Actionsに専用の長時間検証ワークフローを追加。
+- [x] **SYS-Q00** 現在のモック自動テスト全720項目合格（2026-12-11、汚れ/区域の61項目を追加）。長時間専用テストでも汚れ・区域監査と35回の区域編集を追加検証。
 - [ ] **SYS-Q01** 各変更の正常・異常・競合・取消・保存往復の回帰テストを継続追加。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** 60FPS目標の実測、シミュレーションTick時間・長時間メモリ・10〜20住民＋戦闘/動物/複数拠点の負荷測定。
@@ -157,20 +157,21 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - 仕事は現行6列の数値設定と全体ON/OFFに変更。列順は建築→運搬→木材→石材→食料→採水、初期値・取消後3秒の再選択猶予は仮値。排他停止枠・連続区間移動・壁完成前の全経路検証・指示別通知は基本実装済。代替停止先各軸±8タイル、壁完成待ち再検証0.5秒は仮値。極端な密集時の停止、厳密な連続最短経路/身体幅、通知10件以上の個別閲覧は残件。
 - 生活欲求と飢餓・脱水・疲労の蓄積/回復を独立管理。健康指標20〜100、移動・通常作業倍率の下限35%は非致死の暫定モデル。係数、回復速度、優先閾値と供給バランスは仮値。身体部位、治療、死亡/行動不能、温度・水質疾患は未接続。
 - 長時間検証では、実生成マップで1日目終了時までに水36個を使い切り、2日目に全住民が脱水最大・健康65となった。食料の採集・消費は継続。恒常水源・採水/浄化・供給バランスはSYS-E02等で扱う。検証用給水はテストデータのみで、製品の資源生成や回復係数を変更していない。
-- 保存形式はゲームv7／集落snapshot v9。従来の動的建築・区域・在庫・Job・仕事設定・時計に加え、住民の飢餓/脱水/疲労の蓄積値と生活行動再評価タイマーを保持し、候補検証で不正な値を拒否する。旧v1〜v6キーは削除せず移行しないため新規開始が必要（GL-14-04）。
+- 汚れの種類係数/量・雨洗浄速度/床材の基礎清潔度・初期ホームA=2/B=3・1回の区域指定上限512タイルは仮値。清掃区域は既知の有効地面に明示指定し、建築で自動追加しない。現時点の雨洗浄は屋根未実装のため屋外扱い。嘔吐物データは対応済みだが食品反応・動物・血液のイベントは後続。
+- 保存形式はゲームv8／集落snapshot v10。従来の動的建築・区域・在庫・Job・健康・時計に加え、清掃区域の優先度/一意な所属、種類別汚れ量・永続外観属性・専用乱数状態を保持する。不正な量・種類・座標・重複所属・外観属性は候補検証で拒否。旧v1〜v7キーは削除せず移行しないため新規開始が必要（GL-14-04）。
 - 既存の探索/描画機能は維持しつつ、追加仕様の最終的な見た目・操作の配置は担当間で調整する。
 
 ## 6. テスト記録
 
-最新確認日: 2026-12-11（JST）。対象: [ed96fb2](https://github.com/takenoko-kun/grit-land_pixel/commit/ed96fb21f2fdb0db17ba66f2bc3a75bec049deab)（ゲーム本体は前回と同一）。
+最新確認日: 2026-12-11（JST）。対象: [f4f105e](https://github.com/takenoko-kun/grit-land_pixel/commit/f4f105ec56cb353c2d629966516a50e0ebfed384)。
 
 | テスト | 最新結果 | 検証方法 |
 | --- | --- | --- |
-| `tests/colony-smoke.cjs` | 499/499 合格 | GitHub取得のHTML/キャラクターJSをJS実行環境で起動。健康悪化・回復・能力・生活AI・保存等48項目増 |
+| `tests/colony-smoke.cjs` | 560/560 合格 | GitHub取得のHTML/キャラクターJSをJS実行環境で起動。汚れの量・発生/雨・床材・区域指定/移管/解除・保存拒否・UI等61項目増 |
 | `tests/visual-smoke.cjs` | 44/44 合格 | 同上。描画・HUD・探索・ズーム・タッチ・神殿到達の回帰 |
 | `tests/developer-smoke.cjs` | 102/102 合格 | 最新v0.11描画・キャラクター・開発者ビュー・単一HTMLリリースの回帰。保存キー更新に対応 |
-| `tests/system-long-run.cjs` | 14/14 合格 | 2種類の2日間実行、対照再現・2,520回の定期監査・92回の復元・検証用水補給 |
-| 合計 | **659/659 合格** | 上記4スイートの合計。定期監査回数は別集計 |
+| `tests/system-long-run.cjs` | 14/14 合格 | 2種類の2日間実行、対照再現・2,520回の定期監査・92回の復元・検証用水補給。汚れ/区域の監査と35回の区域編集を追加 |
+| 合計 | **720/720 合格** | 上記4スイートの合計。定期監査回数は別集計 |
 | Windows Chrome実画面・実音声 | 今回未実施 | 既存[ブラウザ検証Actions](../.github/workflows/design-browser-review.yml)の結果・Windows実機は別途確認 |
 | 60FPS・長時間負荷 | 実機未計測 | 長時間の論理整合のみ専用モックテストで確認。ブラウザ負荷・FPSは別途測定 |
 | リリースHTMLの出力 | モック44項目合格（別枠） | 開発者用スクリプト除去・構文・既存描画操作を確認。合計へ重複加算なし |
@@ -218,6 +219,8 @@ node tests/system-long-run.cjs
 
 | 2026-12-11 | SYS-214（基本完了） | 実生成/混合操作マップの各2日、2,520監査・92復元、対照再現、資源枯渇と検証用補給。専用14＋既存645＝659合格。CI追加、ゲーム・保存形式変更なし。[詳細](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) | [ed96fb2](https://github.com/takenoko-kun/grit-land_pixel/commit/ed96fb21f2fdb0db17ba66f2bc3a75bec049deab) |
 
+| 2026-12-11 | SYS-300（基本完了） | 塵/泥/嘔吐物の独立状態・雨洗浄・床材別清潔度、Home A/Bの一意な所属と優先度、タイル詳細/強調、保存v8／集落v10。560+44+102+14=720合格。長時間区域編集・再現確認。清掃JobはSYS-301。[詳細](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) | [f4f105e](https://github.com/takenoko-kun/grit-land_pixel/commit/f4f105ec56cb353c2d629966516a50e0ebfed384) |
+
 次回記録テンプレート:
 
 ```md
@@ -244,6 +247,7 @@ node tests/system-long-run.cjs
 - [Pixel版M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md)
 - [Pixel版M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md)
 - [Pixel版M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md)
+- [Pixel版M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 - [旧版の段階別デモ実装計画 M0〜M8](specs/grit-land/DEMO_IMPLEMENTATION_PLAN.md)
 - [旧版の現行仕様サマリー](specs/grit-land/CURRENT_IMPLEMENTATION_SPEC.md)
 - [正式仕様索引](specs/grit-land/README.md)／[採用済み](specs/grit-land/ADOPTED_FEATURES.md)／[不採用](specs/grit-land/REJECTED_FEATURES.md)／[未決定](specs/grit-land/OPEN_DECISIONS.md)
