@@ -246,6 +246,16 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
   check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
+  check(panel.querySelectorAll('canvas[data-interior-study]').length===6&&dev.INTERIOR_STUDIES.length===6,'six separate developer-only interior studies');
+  check(panel.querySelector('[data-architecture-live]').innerHTML.includes('42px'),'native architecture scale displayed');
+  const room=panel.querySelectorAll('canvas[data-interior-study]').find(c=>c.dataset.interiorStudy==='room-cutaway');
+  check(room.ops.some(o=>o.k==='drawImage'),'room study composites actual existing building assets');
+  check(dev.INTERIOR_STUDIES.every(([id])=>!dev.BUILDINGS.some(b=>b[0]===id)),'prototype furniture stays separate from actual construction catalog');
+  const js=html.split('<script>')[1].split('</script>')[0];
+  const overlap=new Function(js.slice(js.indexOf('const ARCHITECTURE_ART='),js.indexOf('function architectureCutaways('))+'\nreturn architectureOverlap;')();
+  const person={x:0,y:0,depth:1,height:36,halfWidth:10,bottom:5};
+  check(overlap({x:0,y:16,depth:2},person)&&!overlap({x:0,y:16,depth:0},person)&&!overlap({x:80,y:16,depth:2},person)&&!overlap({x:0,y:100,depth:2},person),'cutaway only for a foreground structure with overlapping projected actor bounds');
+  check(g.developerInfo().architecture.scale.doorClear>=36&&g.developerInfo().architecture.scale.wallHeight===42,'longest character fits the shared door lintel scale');
   check(panel.querySelector('[data-production-live]').innerHTML.includes('小麦粉'),'live production diagnostics in building tab');
   check(JSON.stringify(g.colonyState())===current,'catalog drawing is read-only');
   check(!g.renderDeveloperBuilding('unknown',a.doc.createElement('canvas')),'invalid building preview rejected');
@@ -268,6 +278,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
+  check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
