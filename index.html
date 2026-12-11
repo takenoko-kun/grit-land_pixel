@@ -2427,9 +2427,9 @@ function actorVisual(actor,now=elapsed){
   // The simulation position and pathfinding stay at the original stop.
   if(pose.startsWith('sleep-')){
     const plot=colony.plots.find(p=>p.id===j.siteId&&p.kind==='bed'&&p.status==='built');
-    if(plot){x=plot.x;y=plot.y;z=10;bed=true;dir=5;}
+    if(plot){x=plot.x;y=plot.y;z=2;bed=true;dir=5;}
   }
-  if(pose.startsWith('rest-'))dir=5;
+  if(pose.startsWith('rest-')||pose.startsWith('sleep-')&&!bed){dir=5;z=-8;}
   return {pose,face:rt?.directionFor(dir)||'front',x,y,z,bed};
 }
 function drawPlayer(now,actor=player){
