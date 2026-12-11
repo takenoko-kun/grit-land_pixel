@@ -92,7 +92,7 @@ function runLongRun(html,artSource,log=console.log){
 
 
   const DAY_TICKS=72000,TICKS=DAY_TICKS*2,dt=1/60;
-  const resources=['wood','stone','food','water'],quantityTypes=['eat','drink','buildFetch','haulPickup'];
+  const resources=['wood','stone','food','water','grain'],quantityTypes=['eat','drink','buildFetch','haulPickup'];
   const ordinary=['gather','haulPickup','deliver','buildFetch','buildDeliver','construct','demolish'];
   const key=p=>Math.floor(p.x)+','+Math.floor(p.y);
   const must=(ok,message,at)=>{if(!ok)throw Error(message+' @ tick '+at);};
@@ -189,7 +189,7 @@ function runLongRun(html,artSource,log=console.log){
     }
   }
   // Actual generated world: two game days, with 12 storage round trips.
-  const saveKey='grit-land-pixel-save-v9';
+  const saveKey='grit-land-pixel-save-v10';
   const live=boot().game,initial=live.colonyState();
   check(live.setSpeed(6)&&live.planBuild('wall-1')&&live.planBuild('bed-1'),'generated world accepts initial building orders');
   let liveChecks=0,roundTrips=0,dayOne=null,finalRaw=null;

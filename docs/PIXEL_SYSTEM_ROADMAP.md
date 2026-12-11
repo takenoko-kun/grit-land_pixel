@@ -3,7 +3,7 @@
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
 確認対象: [ef9af0f](https://github.com/takenoko-kun/grit-land_pixel/commit/ef9af0f9cbdaff3591653904e5c290037bd20d86)（M3清掃Job・家具前清掃と全回帰）  
-現在地: **M2基本開発・長時間検証完了。M3汚れ・清掃区域・自動/手動清掃・家具前清掃を基本実装。次は農業。**  
+現在地: **M2基本開発・長時間検証完了。M3汚れ・清掃区域・自動/手動清掃・家具前清掃を基本実装。農業の実装ブランチで検証中。**  
 次の着手項目: **SYS-302 農地・小麦の種まき/成長/収穫 → SYS-303〜304 加工・生産・保存検証**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md)
@@ -91,7 +91,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 - [x] **SYS-300** 塵/泥/嘔吐物の独立量・種類別上限・行動由来の発生、雨洗浄、床材別必要清掃量/タイル清潔度、2つの手動ホームエリア（1タイル最大1所属、直接移管、優先度1〜4）、タイル詳細・汚れ強調・外観/区域保存を実装しモック検証済み。嘔吐物は発生イベント接続待ち。清掃Job・住民別掃除ON/OFF・家具前清掃はSYS-301で追加済み。部屋評価/屋根、疾病・血液・動物汚れは未実装。[詳細](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md)
 - [x] **SYS-301** 現行範囲の自動/単発手動清掃、掃除ON/OFF、区域数値と固定仕事列順、経路距離/座標順による対象・作業位置選択、1タイル排他予約、区域移管/解除、手動再指示の冪等性、OFF・中断・外因消失時の進捗/予約処理、動的必要量と完了時一括除去、寝床前清掃/再汚染、UI/保存を実装・モック検証済み。厳密連続最短経路・多数住民/大規模区域の性能、後続家具/疾病/部屋効果は残件。[詳細](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md)
-- [ ] **SYS-302** 畑指定、小麦の種まき・成長・成熟・収穫、収穫物の運搬、温度との接続。
+- [ ] **SYS-302** 実装中：畑指定、小麦の種まき・成長・成熟・収穫、収穫物の運搬、温度との接続。回帰・統合確認待ち。[実装記録](PIXEL_SYSTEM_M3_FARM_PROGRESS.md)
 - [ ] **SYS-303** 製粉・薪を使う乾燥パン加工、作業台/かまど、加工指示、材料予約・消費・出力。
 - [ ] **SYS-304** 生産の失敗・中断・取消・保存、食品の清潔度/安全性と後続の腐敗への接続。物資増殖を防止。
 
