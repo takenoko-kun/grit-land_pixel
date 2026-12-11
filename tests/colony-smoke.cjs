@@ -2,6 +2,11 @@
 // No third-party packages required. Canvas and DOM are mocked; this does not replace a real browser test.
 'use strict';
 function runTests(html,log,artSource=''){
+  const originalHtml=html;
+  // Fixture: earlier feature regressions assume their technologies are learned.
+  // Seed only initial knowledge/paid points in the test source. The separate
+  // development-smoke suite tests the unmodified, initially locked game.
+  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
   const source=html.split('<script>')[1].split('</script>')[0];
   let count=0;
   function check(ok,label){if(!ok)throw Error('FAIL: '+label);count++;log('PASS: '+label);}
@@ -13,7 +18,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,research:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -462,9 +467,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','research'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,research','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -508,7 +513,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,research:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1086,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v14'));legacy.version=13;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v13',legacyText);store.delete('grit-land-pixel-save-v14');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v13')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v15'));legacy.version=14;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v14',legacyText);store.delete('grit-land-pixel-save-v15');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v14')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1213,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v14';
-  check(safe.getState().saveStatus.version===14&&safe.getState().saveStatus.colonyVersion===16&&safe.save(),'new root v14 and colony v16 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v15';
+  check(safe.getState().saveStatus.version===15&&safe.getState().saveStatus.colonyVersion===17&&safe.save(),'new root v15 and colony v17 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===14&&good.colony.version===16&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===15&&good.colony.version===17&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1501,7 +1506,7 @@ function runTests(html,log,artSource=''){
   check(pu.productionState().batches.length===1&&pu.productionState().batches[0].recipe==='bake','actual cancel tool removes station head only');
   clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
   pu.input('escape');for(const p of pu.colonyState().pawns)pu.setColonyPriority(p.id,'off');
-  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1220,327);pu.step(0);
+  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1170,327);pu.step(0);
   check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
   pu.input('c');pu.setSpeed(6);
   // Inspect the live visual state while the already validated production fixture runs.
