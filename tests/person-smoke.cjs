@@ -54,6 +54,39 @@ function runPersonTests(html,log=console.log){
  check(until(b,()=>b.pawns[0].job?.type==='productionDeliver'),'production transports physical ingredient');
  check(skill(b,'production').xp===0,'transporting ingredients grants no production XP');check(until(b,()=>b.productionState().completed.mill===1,90),'mill completes');
  check(Math.abs(skill(b,'production').xp-6)<1e-7&&skill(b,'research').xp===0,'actual production XP; no research or cleaning XP');
+
+ const clean=make();clean.setCleanEnabled('settler-1',true);clean.emitDirt('dust',6,5,.5);
+ const cleanBefore=JSON.stringify(clean.personState());
+ check(clean.manualClean('settler-1',6,5).accepted&&until(clean,()=>clean.cleaningState().cleanedTiles===1),'cleaning remains available independently of skills');
+ check(JSON.stringify(clean.personState())===cleanBefore,'cleaning grants no dedicated or other skill XP');
+ // Long-running individual growth, with deterministic save/replay. No free
+ // XP or material injection: only repeated farm jobs and ordinary health.
+ const x=make();let y=make();let audits=0,reloads=0;
+ const score=s=>s.level*60+s.xp,baselineLevels=x.personState();
+ let prev=baselineLevels.map(p=>p.skills.map(score));
+ function command(c,t){
+   if(t===0){c.editFarm(true,8,7,10,8);c.setWorkPriority('settler-1','farm',1);c.setWorkPriority('settler-2','farm',1);c.setWorkPriority('settler-3','haul',1);}
+   if(t===18000)c.setWorkEnabled(false);
+   if(t===24000)c.setWorkEnabled(true);
+   if(t===60000){c.setFarmTemperature(43);}
+   if(t===66000)c.setFarmTemperature(20);
+   if(t===96000)c.setWorkPriority('settler-2','farm',0);
+   if(t===102000)c.setWorkPriority('settler-2','farm',1);
+ }
+ for(let t=0;t<144000;t++){
+   command(x,t);command(y,t);x.update(1/60);y.update(1/60);
+   if((t+1)%120===0){
+     const people=x.personState(),n=people.map(p=>p.skills.map(score));
+     for(let i=0;i<people.length;i++){
+       const p=people[i];if(p.background!==baselineLevels[i].background||p.trait!==baselineLevels[i].trait)throw Error('identity reroll at '+t);
+       for(let j=0;j<p.skills.length;j++){const s=p.skills[j];if(s.level<1||s.level>10||s.xp<0||s.xp>=60||s.level===10&&s.xp!==0||n[i][j]+1e-9<prev[i][j]||s.id!=='farm'&&n[i][j]!==score(baselineLevels[i].skills[j]))throw Error('skill invariant at '+t);}
+     }
+     prev=n;audits++;
+   }
+   if((t+1)%6000===0){if(JSON.stringify(x.snapshot())!==JSON.stringify(y.snapshot()))throw Error('profile replay at '+t);const next=make(1234);if(!next.restore(y.snapshot()))throw Error('profile reload at '+t);y=next;reloads++;}
+ }
+ const levels=x.personState().map(p=>p.skills.find(s=>s.id==='farm').level),initial=baselineLevels.map(p=>p.skills.find(s=>s.id==='farm').level);
+ check(audits===1200&&reloads===24&&levels.some((lv,i)=>lv>initial[i])&&JSON.stringify(x.snapshot())===JSON.stringify(y.snapshot()),'two-day skill replay: '+audits+' audits / '+reloads+' reloads / levels '+initial.join(',')+' -> '+levels.join(','));
  log(count+' person checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');

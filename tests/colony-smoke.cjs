@@ -1497,6 +1497,24 @@ function runTests(html,log,artSource=''){
   const corruptProd=JSON.parse(productionRaw);corruptProd.colony.production.completed.bake++;store.set(saveKey,JSON.stringify(corruptProd));
   check(!productionReload.load(),'full game rejects forged production completion counter');
   }
+
+  {
+  // Actual resident-detail / work navigation and immutable profiles at pause.
+  store.clear();const personalUI=boot(),pg=personalUI.game,canvas=personalUI.doc.getElementById('game');
+  const clickPerson=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  pg.setSpeed(0);const before=JSON.stringify(pg.personState()),tick=pg.getState().simTick;
+  pg.input('c');pg.step(0);clickPerson(810,292);pg.step(0);
+  check(pg.getState().personTab&&pg.getState().colonyOpen,'resident management opens real individual skills tab');
+  check(pg.personState().every(p=>p.skills.length===4&&p.backgroundLabel&&p.traitLabel),'person view exposes four skill rows, background and trait');
+  pg.step(120);check(JSON.stringify(pg.personState())===before&&pg.getState().simTick===tick,'viewing profiles while paused cannot grant XP');
+  clickPerson(535,566);pg.step(0);check(pg.getState().workTab&&!pg.getState().personTab,'person tab navigates back to work matrix');
+  clickPerson(1100,183);pg.step(0);check(pg.getState().personTab&&!pg.getState().workTab,'work matrix opens person details');
+  check(pg.save(),'game saves resident attributes');
+  const raw=store.get(saveKey),loaded=boot().game;
+  check(loaded.save()&&store.get(saveKey)===raw&&JSON.stringify(loaded.personState())===before,'game restores exact resident attributes');
+  const bad=JSON.parse(raw);bad.colony.pawns[0].person.skills.farm.xp=-1;store.set(saveKey,JSON.stringify(bad));
+  check(!loaded.load()&&JSON.stringify(loaded.personState())===before,'game rejects bad XP without modifying profile');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
