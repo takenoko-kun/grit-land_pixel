@@ -703,6 +703,121 @@ function runTests(html,log,artSource=''){
   rejectZone('reject missing destination of in-flight cargo',s=>s.pawns.find(p=>p.job?.storeId===ownerA).job.storeId='zone-999@5,5',captured);
   rejectZone('reject delivery anchor not matching reserved storage cell',s=>s.pawns.find(p=>p.job?.storeId===ownerA).job.anchor.x+=1,captured);
   rejectZone('reject saved inbound claim plus stored items exceeding capacity',s=>fixtureMint(s,'wood',1,'stock',ownerA),captured);
+  // SYS-213: conditions accumulate independently, recover gradually, and
+  // change only future movement/work rates, never previously earned progress.
+  const lifeLayout={continuous:true,camp:{x:8.5,y:8.5},starts:[{x:2.5,y:3.5},{x:2.5,y:4.5},{x:2.5,y:5.5}]};
+  function lifeFixture(configure=()=>{},layout=lifeLayout){
+    const f=gridSim(layout),v=f.g.snapshot();configure(v);
+    if(!f.g.restore(v))throw Error('life fixture restore');
+    return f;
+  }
+  let lf=lifeFixture(),life=lf.g;
+  check(life.healthState().every(p=>p.score===100&&p.moveFactor===1&&p.workFactor===1&&!p.symptoms.length),'healthy residents start with full capabilities');
+  lf=lifeFixture(v=>{fixtureStock(v,'water',0);v.pawns[0].thirst=0;});life=lf.g;
+  const beforeDry=life.pawns[0].food;
+  run(life,15);
+  let dry=life.healthState()[0];
+  check(dry.thirst===0&&dry.conditions.dehydration>30&&dry.conditions.starvation===0&&dry.conditions.exhaustion===0&&dry.score<100,'prolonged water shortage causes independent dehydration and declining health');
+  check(dry.food<beforeDry&&dry.food>35&&dry.moveFactor<1&&dry.workFactor<1,'dehydration affects movement and work without changing food into water');
+  const drySave=life.snapshot(),dryRaw=JSON.stringify(drySave),dryCopy=lifeFixture();
+  check(dryCopy.g.restore(drySave)&&JSON.stringify(dryCopy.g.snapshot())===dryRaw,'dehydration severity and life check timer restore exactly');
+  const hydrated=cloneSave(drySave);fixtureStock(hydrated,'water',4);hydrated.pawns[0].retry=0;
+  check(life.restore(hydrated),'replenish physical drinking water in fixture');
+  const waterBefore=life.stock.water;
+  check(until(life,()=>life.pawns[0].thirst>35,25),'water shortage ends only after reachable drinking job completes');
+  const afterDrink=life.healthState()[0];
+  check(life.stock.water===waterBefore-1&&afterDrink.conditions.dehydration>0&&afterDrink.score<100&&ledgerOK(life),'drinking consumes one physical unit without instantly erasing accumulated dehydration');
+  run(life,25);
+  check(life.healthState()[0].conditions.dehydration===0&&life.healthState()[0].score===100,'adequate hydration gradually clears dehydration and restores health');
+
+  lf=lifeFixture(v=>{fixtureStock(v,'food',0);v.pawns[0].food=0;});life=lf.g;run(life,12);
+  const hungryLife=life.healthState()[0];
+  check(hungryLife.conditions.starvation>15&&hungryLife.conditions.dehydration===0&&hungryLife.score<100&&hungryLife.thirst>35,'food shortage causes starvation independently of drinking');
+  const mealLife=life.snapshot();fixtureStock(mealLife,'food',4);mealLife.pawns[0].retry=0;
+  check(life.restore(mealLife)&&until(life,()=>life.pawns[0].food>35,25)&&life.healthState()[0].conditions.starvation>0,'meal restores need while accumulated starvation remains');
+  check(until(life,()=>life.healthState()[0].conditions.starvation===0,35)&&life.healthState()[0].conditions.dehydration===0&&ledgerOK(life),'starvation recovers over sustained adequate nutrition');
+
+  lf=lifeFixture(v=>{v.pawns[0].food=5;v.pawns[0].thirst=30;});life=lf.g;
+  life.update(1/60);
+  check(life.pawns[0].job?.type==='eat'&&life.state().mealsReserved===1,'critical hunger takes precedence over noncritical thirst');
+  check(until(life,()=>life.pawns[0].job?.type==='drink',25),'routine drink is reconsidered after critical meal');
+  lf=lifeFixture(v=>{v.pawns[0].food=5;v.pawns[0].thirst=5;});life=lf.g;
+  life.update(1/60);
+  check(life.pawns[0].job?.type==='drink','equally critical food and water needs retain fixed drink-first tie order');
+  const sat=life.snapshot();sat.pawns[0].conditions={starvation:100,dehydration:100,exhaustion:100};
+  check(life.restore(sat)&&life.healthState()[0].score===20&&life.healthState()[0].moveFactor===.35&&life.healthState()[0].workFactor===.35,'provisional severity saturation retains nonfatal recovery capability');
+
+  const freshWalk=lifeFixture(),slowWalk=lifeFixture(v=>{v.pawns[0].rest=40;v.pawns[0].conditions.exhaustion=80;});
+  const fresh= freshWalk.g,slow=slowWalk.g;
+  check(fresh.moveResidents(id1,12.5,3.5)[0].accepted&&slow.moveResidents(id1,12.5,3.5)[0].accepted,'healthy and fatigued residents accept same direct route');
+  run(fresh,1);run(slow,1);
+  check(Math.abs(fresh.pawns[0].x-5)<1e-7&&Math.abs(slow.pawns[0].x-(2.5+2.5*.76))<1e-7&&slow.pawns[0].job?.type==='move'&&stopInvariant(slow,slowWalk.valid),'exhaustion slows actual movement without changing destination ownership');
+  const freshBuild=construction(4),slowBuild=construction(4);
+  function beginMeasuredBuild(f,condition){
+    const v=f.c.snapshot();v.pawns[0].rest=40;v.pawns[0].conditions.exhaustion=condition;
+    v.plots[0].status='planned';fixtureStock(v,'wood',0);fixtureMint(v,'wood',4,'plot','wall-1');
+    // fixtureStock removes the previous test stock, and fixtureMint accounts
+    // for the delivered construction lot once.
+    if(!f.c.restore(v))throw Error('measured work fixture');
+    if(!until(f.c,()=>f.c.pawns[0].job?.type==='construct'&&f.c.pawns[0].job.phase==='working',15))throw Error('measured construction did not start');
+  }
+  beginMeasuredBuild(freshBuild,0);beginMeasuredBuild(slowBuild,80);
+  const progressHealthy=freshBuild.c.plots[0].progress,progressSlow=slowBuild.c.plots[0].progress,workId=slowBuild.c.pawns[0].job.jobId;
+  run(freshBuild.c,1);run(slowBuild.c,1);
+  check(Math.abs(freshBuild.c.plots[0].progress-progressHealthy-1)<1e-7&&Math.abs(slowBuild.c.plots[0].progress-progressSlow-.72)<1e-7,'fatigue scales future construction work rate and preserves previous progress');
+  check(slowBuild.c.pawns[0].job.jobId===workId&&slowBuild.c.plots[0].materials===4&&ledgerOK(slowBuild.c),'nonzero capability reduction retains current job and reserved materials');
+
+  const isolation={...lifeLayout,blocks:Array.from({length:16},(_,y)=>'7,'+y),sites:[{id:'wood-1',kind:'wood',x:4.5,y:3.5}]};
+  lf=lifeFixture(v=>{v.pawns[0].food=0;v.pawns[0].rest=100;fixtureProfile(v.pawns[0],'wood');},isolation);life=lf.g;
+  life.update(1/60);
+  const isolatedJob=life.pawns[0].job?.jobId;
+  check(life.pawns[0].job?.type==='gather','unreachable stocked food does not prevent starting available gathering work');
+  run(life,1.7);
+  check(life.pawns[0].job?.jobId===isolatedJob&&life.pawns[0].job?.type==='gather','unreachable need does not repeatedly cancel current executable job');
+  check(until(life,()=>life.inventoryView().created.wood>0,20)&&life.healthState()[0].conditions.starvation>0&&ledgerOK(life),'isolated worker can complete collection despite unavailable meals');
+
+  lf=lifeFixture(v=>{v.pawns[0].rest=0;v.pawns[0].conditions.exhaustion=50;},isolation);life=lf.g;
+  life.update(1/60);
+  const localRest=life.pawns[0].job;
+  check(localRest?.type==='rest'&&!localRest.siteId&&localRest.anchor.x<7,'resident with unreachable camp can rest at a legal local position');
+  check(until(life,()=>life.pawns[0].rest>=90,20)&&life.healthState()[0].conditions.exhaustion<50&&stopInvariant(life,lf.valid),'local rest recovers fatigue without violating exclusive stops');
+  check(until(life,()=>life.healthState()[0].conditions.exhaustion===0,30),'fatigue burden gradually clears after sufficient rest');
+
+  lf=lifeFixture(v=>{v.pawns[0].rest=0;v.pawns[0].food=60;v.pawns[0].thirst=60;});life=lf.g;
+  life.update(1/60);
+  check(life.pawns[0].job?.type==='rest','sleeping resident has active rest job');
+  const urgentSleep=life.snapshot();urgentSleep.pawns[0].thirst=0;urgentSleep.pawns[0].needRetry=0;
+  check(life.restore(urgentSleep),'seed emergency thirst during rest');
+  life.update(1/60);
+  check(life.pawns[0].job?.type==='drink'&&life.state().drinksReserved===1,'reachable critical thirst interrupts rest and reserves exactly one drink');
+  const keepSleep=lifeFixture(v=>{fixtureStock(v,'water',0);v.pawns[0].rest=0;v.pawns[0].thirst=0;},isolation);
+  keepSleep.g.update(1/60);const sleepId=keepSleep.g.pawns[0].job.jobId;run(keepSleep.g,1.2);
+  check(keepSleep.g.pawns[0].job?.type==='rest'&&keepSleep.g.pawns[0].job.jobId===sleepId,'unavailable critical drink does not repeatedly interrupt useful local sleep');
+
+  const haulHealth=workFixture(false,true);setProfile(haulHealth.g,id1,{haul:1});
+  check(until(haulHealth.g,()=>haulHealth.g.pawns[0].job?.type==='deliver',20),'health interruption fixture begins physical transport');
+  const carry=haulHealth.g.pawns[0].cargo,carrySeed=haulHealth.g.snapshot();
+  carrySeed.pawns[0].thirst=5;carrySeed.pawns[0].needRetry=0;
+  check(haulHealth.g.restore(carrySeed),'restore carrying resident with critical thirst');
+  haulHealth.g.update(1/60);
+  check(haulHealth.g.pawns[0].job?.type==='drink'&&!haulHealth.g.pawns[0].cargo&&haulHealth.g.groundStacks().some(v=>v.id===carry.stackId&&v.amount===carry.amount)&&!haulHealth.g.inventoryView().destinationReservations.some(r=>r.pawnId===id1)&&ledgerOK(haulHealth.g),'need interruption drops physical cargo and releases destination claim before drinking');
+  const stableHealth=haulHealth.g.snapshot(),stableHealthRaw=JSON.stringify(stableHealth);
+  function rejectHealth(label,modify){
+    const v=cloneSave(stableHealth);modify(v);
+    check(!haulHealth.g.restore(v)&&JSON.stringify(haulHealth.g.snapshot())===stableHealthRaw,label);
+  }
+  rejectHealth('reject missing health condition',v=>delete v.pawns[0].conditions.exhaustion);
+  rejectHealth('reject unknown health condition',v=>v.pawns[0].conditions.magic=5);
+  rejectHealth('reject negative severity',v=>v.pawns[0].conditions.dehydration=-1);
+  rejectHealth('reject excessive severity',v=>v.pawns[0].conditions.starvation=101);
+  rejectHealth('reject nonfinite severity',v=>v.pawns[0].conditions.exhaustion=Infinity);
+  rejectHealth('reject invalid need planning cooldown',v=>v.pawns[0].needRetry=.81);
+  const healthView=haulHealth.g.healthState();healthView[0].conditions.starvation=99;
+  check(haulHealth.g.healthState()[0].conditions.starvation!==99,'health display state is a detached copy');
+  const lifeReplay=workFixture(false,true);
+  check(lifeReplay.g.restore(stableHealth)&&JSON.stringify(lifeReplay.g.snapshot())===stableHealthRaw,'active recovery job restores exact conditions and claims');
+  for(let i=0;i<600;i++){haulHealth.g.update(1/60);lifeReplay.g.update(1/60);}
+  check(JSON.stringify(haulHealth.g.snapshot())===JSON.stringify(lifeReplay.g.snapshot()),'same ticks after health restoration reproduce needs, condition progression and inventory');
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function btoa(raw){let out='';for(let i=0;i<raw.length;i+=3){const n=(raw.charCodeAt(i)<<16)|((i+1<raw.length?raw.charCodeAt(i+1):0)<<8)|(i+2<raw.length?raw.charCodeAt(i+2):0);out+=alphabet[n>>18]+alphabet[(n>>12)&63]+(i+1<raw.length?alphabet[(n>>6)&63]:'=')+(i+2<raw.length?alphabet[n&63]:'=');}return out;}
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
@@ -999,6 +1114,22 @@ function runTests(html,log,artSource=''){
   clickStock(540,148);su.step(0);clickStock(pair.a.x,pair.a.y);
   check(su.stockpileState().zones.length===0,'map removal tool deletes selected stockpile area');
   su.input('escape');check(su.getState().buildMode===null&&su.getState().zoneAnchor===null,'exit cancels any in-progress corner preview');
+  // Full-game save, pause, health HUD and recovery progression.
+  store.clear();const healthUI=boot(),hu=healthUI.game;
+  hu.setSpeed(0);check(hu.save(),'initial health-enabled save writes successfully');
+  const healthSeed=JSON.parse(store.get(saveKey));
+  healthSeed.colony.pawns[0].conditions={starvation:20,dehydration:40,exhaustion:10};
+  healthSeed.colony.pawns[0].thirst=20;
+  store.set(saveKey,JSON.stringify(healthSeed));
+  check(hu.load()&&hu.healthState()[0].score===78,'game loads independent condition burdens and derives health index');
+  const frozenHealth=JSON.stringify(hu.healthState());hu.step(600);
+  check(JSON.stringify(hu.healthState())===frozenHealth,'health and needs do not advance during game pause');
+  hu.input('c');hu.step(0);check(hu.getState().colonyOpen,'health and needs are visible in resident management');
+  hu.input('c');hu.setSpeed(2);const healthStart=hu.getState().simTick;hu.step(120);
+  check(hu.getState().simTick-healthStart===240&&JSON.stringify(hu.healthState())!==frozenHealth,'health progresses with fixed simulation ticks at accelerated time');
+  check(hu.save(),'active health recovery state is valid in the full game');
+  const healthGameSave=store.get(saveKey),healthReload=boot().game;
+  check(healthReload.save()&&store.get(saveKey)===healthGameSave,'health-enabled game resumes identical serialized state');
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
