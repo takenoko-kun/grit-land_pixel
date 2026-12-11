@@ -151,6 +151,59 @@ function runVisualSmoke(html,log,artSource=''){
   resize(1280,720);check(node('compact-ui').hidden&&node('stage').style.top.includes('50%'),'desktop layout restored after orientation changes');
   const stateAfter=JSON.stringify(g.colonyState());tap('compact-speed-6');
   check(g.getState().simSpeed===0&&JSON.stringify(g.colonyState())===stateAfter,'hidden desktop native controls cannot issue commands');
+  // v0.16.4: native detailed management uses exactly the existing commands.
+  resize(390,844);if(node('compact-body').hidden)tap('compact-toggle');
+  tap('compact-colony');check(g.getState().colonyOpen&&!node('compact-manager').hidden,'native detailed management opens');
+  const children=n=>[n,...(n.children||[]).flatMap(children)];
+  const actionButton=action=>['compact-manager-people','compact-manager-tools','compact-manager-list'].flatMap(id=>children(node(id))).find(n=>n.getAttribute?.('data-action')===action);
+  const act=action=>{const b=actionButton(action);if(!b)throw Error('missing native action '+action);b.events.click();return b;};
+  const readOnly=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
+  tap('compact-tab-stock');check(g.getState().stockTab&&node('compact-manager-list').children.length===g.inventoryState().summary.length,'native inventory includes every actual item type');
+  tap('compact-tab-work');check(g.getState().workTab&&node('compact-manager-list').children.length===g.workState().columns.length,'native work screen contains all current job columns including medical');
+  const founder=g.workState().residents.find(p=>p.membership.canCommand);
+  check(!!founder,'commandable resident exists');
+  act('compact-work-select:'+founder.id);
+  const oldDoctor=founder.priorities.doctor,doctor=actionButton('work-cell:'+founder.id+':doctor');
+  render();check(doctor===actionButton('work-cell:'+founder.id+':doctor'),'stable native control survives rendering');
+  check(JSON.stringify(g.colonyState())===readOnly&&g.getState().simTick===tick,'browsing native management leaves authoritative state unchanged');
+  act('work-cell:'+founder.id+':doctor');
+  check(g.workState().residents.find(p=>p.id===founder.id).priorities.doctor===(oldDoctor+1)%5,'medical work priority uses existing command');
+  const cleanBefore=g.workState().residents.find(p=>p.id===founder.id).cleanEnabled;
+  act('clean-enabled:'+founder.id);check(g.workState().residents.find(p=>p.id===founder.id).cleanEnabled!==cleanBefore,'native cleaning toggle uses existing command');
+  const enabled=g.workState().enabled;act('work-toggle');check(g.workState().enabled!==enabled,'native work master toggle');act('work-toggle');
+  const auto=g.workState().residents.find(p=>p.membership.autonomous);
+  if(auto){
+    act('compact-work-select:'+auto.id);const locked=actionButton('work-cell:'+auto.id+':doctor'),profile=JSON.stringify(g.workState().residents.find(p=>p.id===auto.id).priorities);
+    check(locked.disabled,'autonomous resident controls visibly locked');locked.events.click();
+    check(JSON.stringify(g.workState().residents.find(p=>p.id===auto.id).priorities)===profile,'locked native control cannot alter settings');
+  }
+  tap('compact-tab-medical');check(g.getState().medicalTab&&node('compact-manager-list').children.length===6,'native medical detail shows six body parts');
+  act('medical-select:'+founder.id);
+  const part='rightLeg';check(g.demoInjury(founder.id,part,100),'existing injury event creates missing limb for native management test');render();
+  const order='medical-order:'+founder.id+':prosthetic:'+part;
+  check(!!actionButton(order)&&!actionButton(order).disabled,'native prosthetic order offered for missing limb');
+  act(order);check(g.medicalState().people.find(p=>p.id===founder.id).order?.mode==='prosthetic','native prosthetic order enters real medical queue');
+  check(actionButton(order).disabled,'duplicate procedure disabled');
+  act('medical-cancel:'+founder.id);check(!g.medicalState().people.find(p=>p.id===founder.id).order,'native procedure cancellation uses existing medical queue');
+  g.demoInjury(founder.id,'leftArm',20);render();const resting=g.medicalState().people.find(p=>p.id===founder.id).resting;
+  act('medical-rest:'+founder.id);check(g.medicalState().people.find(p=>p.id===founder.id).resting!==resting,'native recuperation command');
+  act('medical-rest:'+founder.id);
+  tap('compact-tab-research');check(g.getState().developmentTab&&node('compact-manager-list').children.length===g.developmentState().categories.length,'native research shows actual categories');
+  act('research:build');check(g.developmentState().researchCategory==='build','native research starts existing category');act('research-stop');
+  check(g.developmentState().researchCategory===null,'native research stops');
+  tap('compact-tab-build');check(g.getState().buildTab&&!!actionButton('build-mode:wall'),'native building plans and tools available');
+  if(!g.developmentState().technologies.find(t=>t.id==='wheat_cultivation').unlocked)check(actionButton('build-mode:farm-add').disabled,'unlearned farm placement is disabled');
+  const plan=g.colonyState().plots.slice(g.getState().buildPage*2,g.getState().buildPage*2+2).find(p=>p.status==='empty'&&g.canPlaceBuild(p.kind,p.x,p.y).accepted);
+  if(plan){act('plan:'+plan.id);check(g.colonyState().plots.find(p=>p.id===plan.id).status==='planned','native existing plot plan');act('cancel:'+plan.id);check(g.colonyState().plots.find(p=>p.id===plan.id).status==='empty','native plot cancellation');}
+  const stale=actionButton('build-mode:wall');act('build-mode:wall');
+  check(g.getState().buildMode==='wall'&&!g.getState().colonyOpen&&!node('compact-placement').hidden,'native build tool hands off to map placement');
+  stale.events.click();check(g.getState().buildMode==='wall','hidden old manager action is inert');
+  tap('compact-placement-back');check(g.getState().buildTab&&g.getState().colonyOpen&&g.getState().buildMode===null,'return from map placement to building manager');
+  tap('compact-manager-close');check(!g.getState().colonyOpen&&node('compact-manager').hidden,'native manager close');
+  resize(844,390);tap('compact-toggle');tap('compact-colony');tap('compact-tab-build');act('build-mode:wall');
+  check(g.getState().buildMode==='wall'&&node('compact-body').hidden,'landscape drawer folds to expose map for placement');
+  tap('compact-toggle');tap('compact-placement-exit');check(g.getState().buildMode===null,'native placement exit');
+  resize(1280,720);
   // v0.16.3: compare reference and optimized rendering at identical game state.
   g.setSpeed(0);g.setTime('day');g.setWeather('晴れ');g.setZoom(1);
   const perfBefore=JSON.stringify(g.colonyState()),exploredBefore=exploredCount();
