@@ -1112,6 +1112,21 @@ function runTests(html,log,artSource=''){
   m.setSpeed(0);check(m.save(),'save completed buildings and paused clock');
   const reload=boot().game;
   check(reload.getState().simSpeed===0&&reload.getState().simTick===m.getState().simTick&&reload.colonyState().plots.every(p=>p.status==='built')&&!reload.isWalkable(plot.x,plot.y),'reload clock, buildings and map collision');
+  // Verify actual built wall cutaway while the player stands just behind it.
+  const wall=reload.colonyState().plots.find(p=>p.kind==='wall'&&p.status==='built');
+  let behind=null;
+  for(const [dx,dy] of [[-1,0],[0,-1],[-1,-1]]){
+    const x=wall.x+dx,y=wall.y+dy;
+    if(reload.isWalkable(x,y)&&reload.goTo(x,y).accepted){behind={x,y};break;}
+  }
+  check(!!behind,'reachable position behind completed wall');
+  reload.setSpeed(6);
+  for(let i=0;i<24&&reload.getState().player.pathLength>0;i++)reload.step(60);
+  reload.setSpeed(0);reload.step(0);
+  const position=reload.getState().player;
+  check(Math.hypot(position.x-behind.x,position.y-behind.y)<.25&&reload.developerInfo().architecture.cutaways.includes(wall.id),'actual foreground wall cuts away when it would hide the player');
+  const beforeCutaway=JSON.stringify(reload.colonyState()),cutawayTick=reload.getState().simTick;
+  reload.step(0);check(JSON.stringify(reload.colonyState())===beforeCutaway&&reload.getState().simTick===cutawayTick&&!reload.isWalkable(wall.x,wall.y),'cutaway rendering preserves wall collision and simulation state');
   store.clear();const integrated=boot(),sg=integrated.game;
   const s0=sg.getState();check(s0.colony.stopOccupancy.length===3,'generated world starts with exclusive resident occupancy');
   const allIds=s0.colony.pawns.map(p=>p.id);allIds.forEach(id=>sg.setColonyPriority(id,'off'));
