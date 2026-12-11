@@ -54,6 +54,20 @@
   #compact-residents p[data-tone="dead"] {border-left-color:#9c9b91;color:#b6b8af}
   #compact-ui summary {display:flex;align-items:center;color:#e6d6a3}
   #compact-ui .compact-hint {font-size:12px;color:#a9beb0;margin:8px 0 0}
+  #compact-manager,#compact-placement {margin:10px 0;padding:9px;background:#14241f;border:1px solid #52695b;border-radius:7px}
+  #compact-manager h2,#compact-placement h2 {font-size:15px;margin:3px 0 8px;color:#ead6a6}
+  #compact-manager-title {font-size:14px;font-weight:600;color:#e5dbbc;margin:8px 0 5px}
+  #compact-manager-info,#compact-placement-info {font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;color:#bdcdbb;margin:6px 0}
+  #compact-ui .compact-card-list {display:grid;gap:6px;margin-top:8px;min-width:0}
+  #compact-ui .compact-card-list.two {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #compact-ui .compact-card {background:#20382e;border:1px solid #40594b;border-radius:5px;padding:7px;min-width:0;overflow-wrap:anywhere}
+  #compact-ui .compact-card-title {font-size:14px;font-weight:600;color:#ece4cb}
+  #compact-ui .compact-card-detail {font-size:13px;color:#c2d2bf;white-space:pre-wrap;margin:3px 0}
+  #compact-ui .compact-card-actions {display:grid;gap:5px;margin-top:5px}
+  #compact-ui .compact-card-actions:empty {display:none}
+  #compact-ui button:disabled {opacity:.62;background:#29352f;color:#b4b9ae;cursor:not-allowed}
+  #compact-manager-nav {margin-bottom:6px}
+  #compact-manager-close {width:100%;margin-top:8px}
   @media(max-width:340px) {#compact-ui .compact-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
@@ -65,7 +79,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.3</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.4</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -106,7 +120,32 @@
         <button id="compact-inventory" type="button">記録</button>
         <button id="compact-close-view" type="button">閉じる</button>
       </div>
-      <p class="compact-hint">地形をドラッグして視点移動、2本指で拡大・縮小。管理画面は上のゲーム画面で操作できます。</p>
+      <section id="compact-manager" aria-label="小画面用集落管理" hidden>
+        <h2>集落管理</h2>
+        <div id="compact-manager-nav" class="compact-grid two" role="group" aria-label="管理の種類">
+          <button id="compact-tab-residents" type="button" aria-pressed="false">住民</button>
+          <button id="compact-tab-work" type="button" aria-pressed="false">仕事</button>
+          <button id="compact-tab-medical" type="button" aria-pressed="false">医療</button>
+          <button id="compact-tab-build" type="button" aria-pressed="false">建築</button>
+          <button id="compact-tab-stock" type="button" aria-pressed="false">在庫</button>
+          <button id="compact-tab-research" type="button" aria-pressed="false">研究</button>
+        </div>
+        <div id="compact-manager-title"></div>
+        <div id="compact-manager-info"></div>
+        <div id="compact-manager-people" class="compact-card-list two"></div>
+        <div id="compact-manager-tools" class="compact-card-list two"></div>
+        <div id="compact-manager-list" class="compact-card-list"></div>
+        <button id="compact-manager-close" type="button">管理画面を閉じる</button>
+      </section>
+      <section id="compact-placement" aria-label="配置操作" hidden>
+        <h2>マップ指定モード</h2>
+        <div id="compact-placement-info"></div>
+        <div class="compact-grid two">
+          <button id="compact-placement-exit" type="button">指定を終了</button>
+          <button id="compact-placement-back" type="button">建築管理に戻る</button>
+        </div>
+      </section>
+      <p class="compact-hint">地形をドラッグして視点移動、2本指で拡大・縮小。集落管理は上のボタンから操作できます。</p>
       <details id="compact-resident-details" open>
         <summary>住民の状態・健康</summary>
         <div id="compact-residents"></div>
@@ -4383,7 +4422,8 @@ function cycleTime(){const modes=['auto','morning','day','dusk','night'];timeMod
 function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];updatePalette();notify(`天候：${weather}`);}
 function setSimSpeed(n){if(![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
 function togglePause(){setSimSpeed(simSpeed?0:lastSpeed);}
-function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';medicalTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a==='medical'){medicalTab=true;personTab=false;moodTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('medical-select:'))medicalSelected=a.slice(15);else if(a.startsWith('medical-rest:')){const p=colony.pawns.find(q=>q.id===a.slice(13));if(!p||!colony.setRecuperation(p.id,!p.medical.resting))notify('療養を指示できません');}else if(a.startsWith('medical-order:')){const [,id,mode,part]=a.split(':');if(!colony.queueSurgery(id,mode,part))notify('処置を予約できません');}else if(a.startsWith('medical-cancel:'))colony.cancelSurgery(a.slice(15));else if(a==='development'){medicalTab=false;developmentTab=true;personTab=false;moodTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('research:')){if(!colony.setResearch(a.slice(9)))notify('この研究は開始できません');}else if(a==='research-stop')colony.setResearch(null);else if(a.startsWith('unlock-tech:')){if(!colony.unlockTechnology(a.slice(12)))notify('習得できません');}else if(a==='tech-unavailable')notify('必要な発展ポイントが不足しているか習得済みです');else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='autonomy-locked')notify('自律期間中は直接指示できません');else if(a==='welcome-migrant'){const r=colony.welcomeMigrant();if(!r.accepted)notify(r.reason==='LIMIT'?'試作の加入は1人までです':'安全な加入場所がありません');}else if(a.startsWith('demo-unlock:')){if(DEVELOPER_TOOLS)colony.demoUnlock(a.slice(12));}else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
+function runUIAction(a){if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';medicalTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a==='medical'){medicalTab=true;personTab=false;moodTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('medical-select:'))medicalSelected=a.slice(15);else if(a.startsWith('medical-rest:')){const p=colony.pawns.find(q=>q.id===a.slice(13));if(!p||!colony.setRecuperation(p.id,!p.medical.resting))notify('療養を指示できません');}else if(a.startsWith('medical-order:')){const [,id,mode,part]=a.split(':');if(!colony.queueSurgery(id,mode,part))notify('処置を予約できません');}else if(a.startsWith('medical-cancel:'))colony.cancelSurgery(a.slice(15));else if(a==='development'){medicalTab=false;developmentTab=true;personTab=false;moodTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('research:')){if(!colony.setResearch(a.slice(9)))notify('この研究は開始できません');}else if(a==='research-stop')colony.setResearch(null);else if(a.startsWith('unlock-tech:')){if(!colony.unlockTechnology(a.slice(12)))notify('習得できません');}else if(a==='tech-unavailable')notify('必要な発展ポイントが不足しているか習得済みです');else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='autonomy-locked')notify('自律期間中は直接指示できません');else if(a==='welcome-migrant'){const r=colony.welcomeMigrant();if(!r.accepted)notify(r.reason==='LIMIT'?'試作の加入は1人までです':'安全な加入場所がありません');}else if(a.startsWith('demo-unlock:')){if(DEVELOPER_TOOLS)colony.demoUnlock(a.slice(12));}else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}}
+function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){runUIAction(h.action);return true;}}return false;}
 function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -4557,6 +4597,147 @@ const compactRows=new Map(),compactNodes=new Map();
 const compactNode=id=>{if(!compactNodes.has(id))compactNodes.set(id,document.getElementById(id));return compactNodes.get(id);};
 function compactText(id,value){const n=compactNode(id);if(n.textContent!==value)n.textContent=value;}
 function compactPressed(id,value){const n=compactNode(id),s=String(!!value);if(n.getAttribute?.('aria-pressed')!==s)n.setAttribute?.('aria-pressed',s);}
+// v0.16.4: responsive projections of existing management views.
+// Only the UI-selected resident lives here; all authoritative actions use
+// the same dispatch as the Canvas. DOM rows are keyed, not rebuilt on ticks.
+const compactTabs={residents:'住民管理',work:'仕事管理',medical:'medical',build:'建築管理',stock:'在庫管理',research:'development'};
+const compactCardLists=new Map();let compactWorkResident=null;
+function compactManagerView(){
+  if(!colonyOpen)return null;
+  return medicalTab?'medical':developmentTab?'research':workTab?'work':buildTab?'build':stockTab?'stock':personTab?'people':'residents';
+}
+function compactControlAllowed(){return !!compactLayout&&compactOpen&&developerTab==='game'&&gameStarted;}
+function compactManagerAction(action){
+  if(!compactControlAllowed())return;
+  if(action.startsWith('compact-work-select:'))compactWorkResident=action.slice(20);
+  else if(action.startsWith('build-mode:')){
+    runUIAction(action);
+    // Do not hide the map beneath the drawer during a placement instruction.
+    if(buildMode&&compactLayout==='landscape'){compactOpen=false;syncCompactVisibility();}
+  }else runUIAction(action);
+  renderCompactUI();
+}
+function compactCardAction(key,label,action,disabled=false,pressed=false){return {key,label,action,disabled,pressed};}
+function compactCardText(node,value){if(node.textContent!==value)node.textContent=value;}
+function compactCardList(id,rows,view){
+  const parent=compactNode(id);
+  let entries=compactCardLists.get(id);
+  if(!entries){entries=new Map();compactCardLists.set(id,entries);}
+  const active=new Set();
+  for(const data of rows){
+    active.add(data.key);
+    let row=entries.get(data.key);
+    if(!row){
+      const el=document.createElement('div'),title=document.createElement('div'),detail=document.createElement('div'),actions=document.createElement('div');
+      el.className='compact-card';title.className='compact-card-title';detail.className='compact-card-detail';actions.className='compact-card-actions';
+      el.setAttribute?.('data-card',data.key);el.appendChild(title);el.appendChild(detail);el.appendChild(actions);parent.appendChild(el);
+      row={el,title,detail,actions,buttons:new Map()};entries.set(data.key,row);
+    }
+    compactCardText(row.title,data.title||'');row.title.hidden=!data.title;
+    compactCardText(row.detail,data.detail||'');row.detail.hidden=!data.detail;
+    const keys=new Set();
+    for(const a of data.actions||[]){
+      keys.add(a.key);let entry=row.buttons.get(a.key);
+      if(!entry){
+        const button=document.createElement('button');button.type='button';entry={button,current:null};
+        button.addEventListener('click',()=>{
+          const current=entry.current;
+          if(!current||current.disabled||!compactControlAllowed()||compactManagerView()!==current.view)return;
+          compactManagerAction(current.action);
+        });
+        row.actions.appendChild(button);row.buttons.set(a.key,entry);
+      }
+      const button=entry.button;entry.current={...a,view};
+      compactCardText(button,a.label);button.disabled=!!a.disabled;
+      if(button.getAttribute?.('data-action')!==a.action)button.setAttribute?.('data-action',a.action);
+      if(button.getAttribute?.('aria-pressed')!==String(!!a.pressed))button.setAttribute?.('aria-pressed',String(!!a.pressed));
+    }
+    for(const [key,entry] of row.buttons)if(!keys.has(key)){entry.current=null;entry.button.remove?.();row.buttons.delete(key);}
+  }
+  for(const [key,row] of entries)if(!active.has(key)){for(const e of row.buttons.values())e.current=null;row.el.remove?.();entries.delete(key);}
+}
+const compactLockLabels={DEAD:'死亡',DOWNED:'行動不能',BREAKDOWN:'精神的不調',AUTONOMOUS:'自律期間中'};
+const compactBodyLabels={alive:'行動可能',down:'行動不能',dead:'死亡'};
+const compactBuildTools=[['wall','木壁'],['floor','木床'],['door','木扉'],['bed','寝床','furniture'],['mill','製粉台'],['oven','かまど'],['remove','取消・解体'],['door-toggle','扉開閉'],['stockpile','備蓄区域'],['remove-stockpile','区域解除'],['remove-floor','床のみ撤去'],['farm-add','小麦畑','wheat_cultivation'],['farm-remove','畑を解除'],['clean-a','ホームA'],['clean-b','ホームB'],['clean-remove','清掃区域解除'],['clean-inspect','清潔度詳細'],['prod-mill','製粉指示'],['prod-bake','製パン指示','baking'],['prod-cancel','加工取消']];
+function renderCompactManager(){
+  const view=compactManagerView(),manager=compactNode('compact-manager'),placement=compactNode('compact-placement');
+  manager.hidden=!view;placement.hidden=!buildMode;
+  if(buildMode){
+    const label=compactBuildTools.find(r=>r[0]===buildMode)?.[1]||buildMode;
+    compactText('compact-placement-info',label+'：'+(zoneAnchor?'反対側の角を指定してください':'マップ上の対象をタップしてください'));
+  }
+  if(!view)return;
+  const A=compactCardAction,people=[],tools=[],rows=[];
+  for(const id of Object.keys(compactTabs))compactPressed('compact-tab-'+id,id===view);
+  let title='',info='';
+  if(view==='work'){
+    const w=colony.workState();
+    if(!w.residents.some(p=>p.id===compactWorkResident))compactWorkResident=w.residents[0]?.id;
+    title='仕事優先度';info='1が最高、4が最低、OFFは担当しません。押すたびに切り替わります。';
+    tools.push({key:'work-switch',actions:[A('toggle',w.enabled?'通常仕事を停止':'通常仕事を再開','work-toggle',false,w.enabled)]});
+    for(const p of w.residents)people.push({key:'person:'+p.id,actions:[A('select',p.name,'compact-work-select:'+p.id,false,p.id===compactWorkResident)]});
+    const p=w.residents.find(q=>q.id===compactWorkResident);
+    if(p){
+      const locked=!p.membership.canCommand;
+      info=p.name+'：'+(locked?(compactLockLabels[p.membership.reason]||'設定不可'):'設定可能')+'\n'+info;
+      for(const c of w.columns){
+        const clean=c.id==='clean',n=clean?(p.membership.autonomous||p.cleanEnabled?1:0):p.effectivePriorities[c.id];
+        rows.push({key:'work:'+p.id+':'+c.id,actions:[A('priority',c.label+'　'+(clean?n?'ON':'OFF':n||'OFF')+(p.activeWork===c.id?' · 作業中':''),clean?'clean-enabled:'+p.id:'work-cell:'+p.id+':'+c.id,locked,p.activeWork===c.id)]});
+      }
+    }
+  }else if(view==='medical'){
+    const v=colony.medicalState();
+    if(!v.people.some(p=>p.id===medicalSelected))medicalSelected=v.people[0]?.id;
+    title='治療・療養・義肢';info='搬送 '+v.rescued+'回 / 手当て '+v.treated+'回 / 手術 '+v.amputations+'回 / 義肢 '+v.prostheses+'件\n木材 '+colony.stock.wood+'（木製義肢 '+v.woodCost+'）';
+    for(const p of v.people)people.push({key:'patient:'+p.id,actions:[A('select',p.name+' Lv.'+p.level,'medical-select:'+p.id,false,p.id===medicalSelected)]});
+    const p=v.people.find(q=>q.id===medicalSelected);
+    if(p){
+      info+='\n'+p.name+'：'+(compactBodyLabels[p.body.status]||p.body.status)+' / '+(p.doctor?'治療担当 '+(v.people.find(q=>q.id===p.doctor)?.name||p.doctor):'担当なし')+'\n移動 '+Math.round(p.body.moveFactor*100)+'% / 作業 '+Math.round(p.body.workFactor*100)+'%';
+      const eligible=p.resting||!!p.order||p.body.parts.some(q=>q.wound>=5);
+      tools.push({key:'recuperation',actions:[A('rest',p.resting?'療養解除':'療養を指示','medical-rest:'+p.id,!p.canRest||!eligible,p.resting)]});
+      if(p.order)tools.push({key:'cancel-surgery',detail:'予約：'+(p.body.parts.find(q=>q.id===p.order.part)?.label||p.order.part)+' '+(p.order.mode==='prosthetic'?'義肢':'手術'),actions:[A('cancel','処置予約を取消','medical-cancel:'+p.id,p.body.status==='dead')]});
+      for(const q of p.body.parts){
+        const mode=q.missing&&!q.prosthetic?'prosthetic':!q.missing&&q.severity>=60&&!['head','torso'].includes(q.id)?'amputate':null;
+        const actions=mode?[A('procedure',mode==='prosthetic'?'義肢を予約':'手術を予約','medical-order:'+p.id+':'+mode+':'+q.id,!!p.order||!!p.doctor||p.body.status==='dead')]:[];
+        rows.push({key:'body:'+p.id+':'+q.id,title:q.label,detail:q.prosthetic?'木製義肢':q.missing?'欠損':'傷 '+Math.ceil(q.wound)+' / 後遺症 '+Math.ceil(q.scar),actions});
+      }
+    }
+  }else if(view==='build'){
+    title='設計図・建築・区域';info='木材 '+colony.stock.wood+' / 予約 '+colony.woodReserved()+'\n道具を選択した後、マップ上で場所を指定してください。';
+    for(const [mode,label,tech] of compactBuildTools){
+      const locked=!!tech&&!colony.hasTechnology(tech),cost=colony.defs[mode]?.wood;
+      tools.push({key:'tool:'+mode,actions:[A('mode',label+(locked?' 未習得':cost?' 木材'+cost:''),'build-mode:'+mode,locked)]});
+    }
+    const pages=Math.max(1,Math.ceil(colony.plots.length/2));buildPage=clamp(buildPage,0,pages-1);
+    rows.push({key:'pages',title:'建築一覧 '+(buildPage+1)+' / '+pages,actions:[A('prev','前へ','build-page:-1',buildPage===0),A('next','次へ','build-page:1',buildPage>=pages-1)]});
+    for(const p of colony.plots.slice(buildPage*2,buildPage*2+2)){
+      const action=p.status==='empty'?'plan:':p.status==='planned'?'cancel:':p.demolish?'demolish-cancel:':'demolish:',label=p.status==='empty'?'建築指示':p.status==='planned'?'指示取消':p.demolish?'解体取消':'解体指示';
+      const actions=[A('plot',label,action+p.id)];
+      if(p.kind==='door'&&p.status==='built')actions.push(A('door',p.closed?'扉を開く':'扉を閉じる','door:'+p.id));
+      rows.push({key:'plot:'+p.id,title:colony.defs[p.kind].label+' '+Math.floor(p.x)+','+Math.floor(p.y),detail:plotStatusText(p)+' / 木材 '+colony.defs[p.kind].wood,actions});
+    }
+  }else if(view==='stock'){
+    title='在庫内訳';info='予約は総量に含まれる未取得・未消費の確保分です。';
+    for(const s of colony.inventorySummary())rows.push({key:'stock:'+s.kind,title:colony.labels[s.kind]+'　総量 '+s.total,detail:'保管 '+s.stock+' / 地面 '+s.ground+' / 運搬 '+s.cargo+'\n現場 '+(s.plot+s.order)+' / 予約 '+s.reserved});
+  }else if(view==='research'){
+    const v=colony.developmentState();title='文明発展・研究';info='製粉台 '+v.stations.length+'台 / 技能以外の一律速度上昇なし';
+    for(const c of v.categories){
+      const t=v.technologies.find(q=>q.category===c.id),active=v.researchCategory===c.id;
+      const actions=[A('research',active?'研究停止':'研究開始',active?'research-stop':'research:'+c.id,false,active)];
+      if(t)actions.push(A('unlock',t.unlocked?'習得済':t.affordable?'習得する':'ポイント不足','unlock-tech:'+t.id,!t.affordable));
+      rows.push({key:'research:'+c.id,title:c.label+' '+c.balance.toFixed(1)+' pt',detail:t?t.label+' '+t.cost+' pt\n'+t.description:'',actions});
+    }
+  }else{
+    title=view==='people'?'人物情報':'住民の状態';
+    info='住民ごとの仕事や治療を上のタブから設定できます。';
+    for(const p of colony.pawns){
+      const hp=colony.healthOf(p),m=colony.personView(p);
+      rows.push({key:'resident:'+p.id,title:p.name+' / '+colonyStatus(p),detail:'健康 '+Math.round(hp.score)+'%　心情 '+Math.round(p.mood.score)+'%\n'+m.backgroundLabel+' / '+m.traitLabel});
+    }
+  }
+  compactText('compact-manager-title',title);compactText('compact-manager-info',info);
+  compactCardList('compact-manager-people',people,view);compactCardList('compact-manager-tools',tools,view);compactCardList('compact-manager-list',rows,view);
+}
 function renderCompactUI(){
   if(!compactLayout||!compactOpen||developerTab!=='game')return;
   compactNode('compact-start').hidden=gameStarted;compactNode('compact-controls').hidden=!gameStarted;
@@ -4582,10 +4763,11 @@ function renderCompactUI(){
     if(row.getAttribute?.('data-tone')!==tone)row.setAttribute?.('data-tone',tone);
   }
   for(const [id,row] of compactRows)if(!liveIds.has(id)){row.remove();compactRows.delete(id);}
+  renderCompactManager();
 }
 function bindCompactUI(){
   const bind=(id,action,requiresStart=true)=>compactNode(id).addEventListener('click',()=>{
-    if(!compactLayout||developerTab!=='game'||requiresStart&&!gameStarted)return;
+    if(!compactLayout||developerTab!=='game'||requiresStart&&(!gameStarted||!compactOpen))return;
     action();renderCompactUI();
   });
   bind('compact-toggle',()=>{compactOpen=!compactOpen;syncCompactVisibility();},false);
@@ -4594,7 +4776,11 @@ function bindCompactUI(){
   bind('compact-zoom-out',()=>stepZoom(-1));bind('compact-zoom-reset',()=>setZoom(1));bind('compact-zoom-in',()=>stepZoom(1));
   bind('compact-follow',()=>{cam.follow=true;});bind('compact-touch-mode',()=>{touchMoveMode=!touchMoveMode;});
   bind('compact-save',()=>saveGame());
-  bind('compact-colony',()=>toggleColony());
+  bind('compact-colony',()=>{toggleColony();if(colonyOpen)runUIAction('住民管理');});
+  for(const [id,action] of Object.entries(compactTabs))bind('compact-tab-'+id,()=>{if(compactOpen&&colonyOpen)runUIAction(action);});
+  bind('compact-manager-close',()=>{if(colonyOpen)toggleColony();});
+  bind('compact-placement-exit',()=>setBuildMode(null));
+  bind('compact-placement-back',()=>{setBuildMode(null);if(!colonyOpen)toggleColony();runUIAction('建築管理');});
   bind('compact-map',()=>{setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;});
   bind('compact-inventory',()=>{setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;});
   bind('compact-close-view',()=>{setBuildMode(null);mapOpen=false;inventoryOpen=false;colonyOpen=false;});
