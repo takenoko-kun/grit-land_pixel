@@ -178,7 +178,7 @@ function runLongRun(html,artSource,log=console.log){
     }
   }
   // Actual generated world: two game days, with 12 storage round trips.
-  const saveKey='grit-land-pixel-save-v8';
+  const saveKey='grit-land-pixel-save-v9';
   const live=boot().game,initial=live.colonyState();
   check(live.setSpeed(6)&&live.planBuild('wall-1')&&live.planBuild('bed-1'),'generated world accepts initial building orders');
   let liveChecks=0,roundTrips=0,dayOne=null,finalRaw=null;
