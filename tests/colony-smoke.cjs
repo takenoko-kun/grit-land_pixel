@@ -1489,7 +1489,34 @@ function runTests(html,log,artSource=''){
   pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1220,327);pu.step(0);
   check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
   pu.input('c');pu.setSpeed(6);
-  for(let i=0;i<35&&pu.productionState().completed.bake===0;i++)pu.step(120);
+  // Inspect the live visual state while the already validated production fixture runs.
+  const seenMotions=new Set();let pausedMill=false,flourCargo=false;
+  const initialViews=pu.developerInfo().productionArt;
+  check(Object.values(initialViews).length===2&&Object.values(initialViews).every(v=>v.mode==='materials'&&!v.active),'queued stations display material waiting, not active equipment');
+  for(let i=0;i<420&&pu.productionState().completed.bake===0;i++){
+    pu.step(10);const info=pu.developerInfo(),state=pu.colonyState(),views=info.productionArt;
+    for(const p of state.pawns){
+      const pose=info.actors.find(a=>a.id===p.id).visual.pose;
+      if(p.cargo?.kind==='flour'&&pose.startsWith('carry'))flourCargo=true;
+      if(p.job?.type!=='produce')continue;
+      const b=info.production.batches.find(q=>q.id===p.job.batchId);
+      if(!b)throw Error('production visual job without batch');
+      if(p.job.phase==='working'){
+        if(!pose.startsWith(b.recipe+'-')||views[b.plotId]?.mode!=='active')throw Error('active production mismatch '+b.recipe);
+        seenMotions.add(b.recipe);
+        if(b.recipe==='mill'&&!pausedMill&&b.progress>.6){
+          const ratio=views[b.plotId].progress;
+          pu.setWorkEnabled(false);pu.step(1);
+          const stopped=pu.developerInfo().productionArt[b.plotId];
+          check(stopped?.mode==='paused'&&!stopped.active&&stopped.progress===ratio,'interrupted mill keeps progress and stops active visual');
+          pausedMill=true;pu.setWorkEnabled(true);
+        }
+      }else if(/^(mill|bake)-/.test(pose)||views[b.plotId]?.active)throw Error('production motion during transit');
+    }
+  }
+  check(seenMotions.has('mill')&&seenMotions.has('bake')&&flourCargo&&pausedMill,'actual mill, bake, flour transport and pause visuals observed');
+  const beforeProductionDraw=JSON.stringify(pu.colonyState()),productionTick=pu.getState().simTick;
+  pu.step(0);check(JSON.stringify(pu.colonyState())===beforeProductionDraw&&pu.getState().simTick===productionTick,'production drawing does not advance or mutate state');
   check(pu.productionState().completed.mill===1&&pu.productionState().completed.bake===1,'UI-created batches complete grain to flour to bread in generated world');
   pu.setSpeed(0);check(pu.save(),'full-game production save');
   const productionRaw=store.get(saveKey),productionReload=boot().game;
