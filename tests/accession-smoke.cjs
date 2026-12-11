@@ -45,6 +45,45 @@ function runAccessionTests(html,log=console.log){
  // Camp may have an open fourth tile; consume it with a stop reservation.
  blocked.moveResidents('settler-1',3.5,3.5);const bs=JSON.stringify(blocked.snapshot());
  check(!blocked.welcomeMigrant().accepted&&JSON.stringify(blocked.snapshot())===bs,'no free spawn stop rejects without generating identity or items');
+
+ // After the natural deadline the explicit demo flag remains valid as
+ // provenance, including if the test player continues for a year.
+ const elapsed=demo.snapshot();elapsed.accession.tick=elapsed.pawns[3].membership.unlockTick+1;
+ check(demoCopy.restore(elapsed)&&info(demoCopy).demoUnlocked&&!info(demoCopy).autonomous,'demo unlock provenance survives the natural deadline');
+
+ // Newcomer enters the actual shared labour/needs/social/inventory simulation.
+ const x=make(),y0=x.snapshot();
+ y0.pawns.forEach(p=>{p.food=100;p.thirst=100;p.rest=100;});
+ check(x.restore(y0),'two-day newcomer fixture');
+ x.setWorkEnabled(false);x.editFarm(true,8,4,9,5);
+ check(x.welcomeMigrant().accepted,'newcomer joins with ordinary work off');
+ let y=make();check(y.restore(x.snapshot()),'four-person replay fixture');
+ let audits=0,reloads=0,ordinary=0,life=0,commands=0,denied=0;
+ const profile=JSON.stringify(x.pawns[3].priorities);
+ const mint=(g,kind,n)=>{const s=g.snapshot();s.inventory.created[kind]+=n;s.stock[kind]+=n;s.inventory.stacks.push({id:'stack-'+s.inventory.nextStackId++,kind,amount:n,place:'stock',owner:'camp',x:null,y:null});if(!g.restore(s))throw Error('resupply');};
+ function command(g,t){
+   if(t===18000){mint(g,'food',100);mint(g,'water',100);}
+   if(t===36000)g.setWorkEnabled(true);
+   if(t===72000)g.setWorkEnabled(false);
+   if(t===90000)g.setWorkEnabled(true);
+   if(t===108000)g.setWorkEnabled(false);
+   if(t%18000===0){const a=g.moveResidents(id,8,8)[0];if(a.accepted)throw Error('newcomer move bypass');return a.reason;}
+   return null;
+ }
+ const jobs=['gather','haulPickup','deliver','construct','demolish','sow','harvest','produce','productionFetch','productionDeliver','clean'];
+ for(let t=0;t<144000;t++){
+   const a=command(x,t),b=command(y,t);if(a!==b)throw Error('command mismatch');if(a){commands++;if(a==='AUTONOMOUS'||a==='BREAKDOWN')denied++;}
+   x.update(1/60);y.update(1/60);
+   if((t+1)%120===0){
+     const s=x.state(),p=s.pawns.find(p=>p.id===id),m=info(x),stops=[...s.stopOccupancy,...s.stopReservations];
+     if(!m.autonomous||m.remainingTicks!==m.unlockTick-s.accession.tick||JSON.stringify(p.priorities)!==profile||s.pawns.length!==4||s.social.relations.length!==6||new Set(stops.map(t=>t.x+','+t.y)).size!==stops.length||s.inventory.summary.some(v=>v.total+v.consumed!==s.inventory.created[v.kind]))throw Error('four-person invariant at '+t);
+     if(jobs.includes(p.job?.type))ordinary++;if(['eat','drink','rest'].includes(p.job?.type))life++;
+     if(p.job?.type==='move'||p.job?.type==='clean'&&p.job.cleanMode==='manual')throw Error('direct job bypass');
+     audits++;
+   }
+   if((t+1)%6000===0){if(JSON.stringify(x.snapshot())!==JSON.stringify(y.snapshot()))throw Error('newcomer replay at '+t);const next=make();if(!next.restore(y.snapshot()))throw Error('newcomer reload at '+t);y=next;reloads++;}
+ }
+ check(audits===1200&&reloads===24&&ordinary>0&&life>0&&commands===denied&&JSON.stringify(x.snapshot())===JSON.stringify(y.snapshot())&&info(x).remainingDays===38,'two-day autonomous roster replay: '+audits+' audits / '+reloads+' reloads / '+ordinary+' work observations / '+life+' life observations / '+denied+' rejected direct commands / 38 days left');
  log(count+' accession checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');

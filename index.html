@@ -2321,7 +2321,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         const membership=v.membership;
         if(!fields(membership,['origin','joinedTick','unlockTick','demoUnlocked'])||typeof membership.demoUnlocked!=='boolean'||!integer(membership.joinedTick,0,accession.tick)||!integer(membership.unlockTick,0,Number.MAX_SAFE_INTEGER))reject();
         if(i<founderCount){if(membership.origin!=='founder'||membership.joinedTick!==0||membership.unlockTick!==0||membership.demoUnlocked)reject();}
-        else if(membership.origin!=='migration'||membership.unlockTick!==membership.joinedTick+YEAR_TICKS||membership.demoUnlocked&&(!hooks.allowDemoUnlock||membership.unlockTick<=accession.tick))reject();
+        else if(membership.origin!=='migration'||membership.unlockTick!==membership.joinedTick+YEAR_TICKS||membership.demoUnlocked&&!hooks.allowDemoUnlock)reject();
         const cpu=autonomousAt(membership,accession.tick);
         if(cpu&&(v.job?.type==='move'||v.job?.type==='clean'&&v.job.cleanMode==='manual'))reject();
         const person=v.person;

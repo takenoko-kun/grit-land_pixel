@@ -1581,6 +1581,38 @@ function runTests(html,log,artSource=''){
   const malformed=JSON.parse(raw);malformed.colony.pawns[0].mood.remaining=0;store.set(saveKey,JSON.stringify(malformed));
   check(!restored.load()&&JSON.stringify(restored.moodState())===before,'full game rejects inconsistent episode timer');
   }
+
+  {
+  // Actual newcomer button, all four rows and exact simulation-clock deadline.
+  store.clear();const accessionUI=boot(),au=accessionUI.game,canvas=accessionUI.doc.getElementById('game');
+  const clickJoin=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  au.setSpeed(0);const before=au.colonyState();
+  au.input('c');au.step(0);clickJoin(810,292);au.step(0);clickJoin(910,530);au.step(0);
+  const id='settler-4',get=()=>au.accessionState().people.find(p=>p.id===id);
+  check(au.getState().personTab&&au.colonyState().pawns.length===4&&get().autonomous&&get().remainingDays===40,'actual person screen invites one autonomous resident');
+  check(au.developerInfo().actors.some(a=>a.id===id&&a.profile&&a.name==='ダリア')&&au.moodState().relations.length===6,'new resident uses approved character art and social roster');
+  check(JSON.stringify(before.inventory.created)===JSON.stringify(au.inventoryState().created),'invitation does not mint resources');
+  const frozen=JSON.stringify(au.accessionState());au.step(60);check(JSON.stringify(au.accessionState())===frozen,'paused calendar never advances membership');
+  clickJoin(535,566);au.step(0);const priority=au.workState().residents[3].priorities.build;
+  clickJoin(438,456);au.step(0);
+  check(au.workState().residents[3].priorities.build===priority&&au.workState().residents[3].membership.autonomous,'actual fourth-row work cell is locked');
+  check(au.moveResidents(id,au.getState().player.x,au.getState().player.y)[0].reason==='AUTONOMOUS','actual move command rejects newcomer');
+  check(au.getState().moveNotices.some(n=>n.failures.some(f=>f.reason==='AUTONOMOUS')),'move rejection is visible in notice ledger');
+  au.setSpeed(6);const tick=au.getState().simTick;au.step(10);au.setSpeed(0);
+  check(au.getState().simTick===tick+60&&get().remainingTicks===2880000-60,'six-times speed advances 60 calendar ticks in ten frames');
+  check(au.save(),'full-game four-person save');
+  const raw=store.get(saveKey),res=boot().game;check(res.save()&&store.get(saveKey)===raw&&res.colonyState().pawns.length===4,'fresh game restores four-person save and timer exactly');
+  const late=JSON.parse(raw);late.simTick=late.colony.accession.tick=late.colony.pawns[3].membership.unlockTick-1;
+  store.set(saveKey,JSON.stringify(late));check(res.load()&&res.accessionState().people[3].remainingTicks===1,'game loads one-tick-before-unlock fixture');
+  res.step(10);check(res.accessionState().people[3].autonomous,'deadline does not pass while paused');
+  res.setSpeed(1);res.step(1);res.setSpeed(0);
+  check(!res.accessionState().people[3].autonomous&&res.setWorkPriority(id,'farm',1),'natural deadline releases newcomer on exact game tick');
+  const bad=JSON.parse(raw);bad.colony.accession.tick++;store.set(saveKey,JSON.stringify(bad));
+  check(!res.load()&&!res.accessionState().people[3].autonomous,'root/colony clock mismatch rejected atomically');
+  store.set(saveKey,raw);check(au.load(),'reload initial autonomous state for debug shortcut');
+  au.input('c');au.step(0);clickJoin(810,292);au.step(0);clickJoin(910,530);au.step(0);
+  check(get().demoUnlocked&&!get().autonomous,'actual developer test-unlock button is explicit and marks provenance');
+  }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
 }
