@@ -2,11 +2,11 @@
 
 最終更新: **2026-12-11（JST）**  
 担当: **システム実装**  
-確認対象: [5fc2654](https://github.com/takenoko-kun/grit-land_pixel/commit/5fc265413eebe1a386c5f70befefaadae2377751)（M4技能・個性・人物UI/保存）、最新生産デザイン統合版で全1,020モック項目合格。  
-現在地: **M3清掃・農業・食品生産・食中毒基礎を基本実装済み。M4の住民別技能・経験・経歴・性格を基本実装しモック検証済み。次は心情・記憶・社会関係。**  
-次の着手項目: **SYS-401 心情・記憶・精神的不調・社会関係 → SYS-402 加入と自律期間**
+確認対象: [e697fed](https://github.com/takenoko-kun/grit-land_pixel/commit/e697fed8dd8eddd2fec229cb8f636c85990825f8)（M4心情・記憶・不調・関係UI/保存）、最新建築デザイン統合版で全1,103モック項目合格。  
+現在地: **M3基本実装済み。M4技能・経歴・性格、心情・記憶・精神的不調と友好/不仲の基礎を実装・モック検証済み。次は住民加入と自律期間。**  
+次の着手項目: **SYS-402 外部加入・約1年の自律期間と操作解禁 → SYS-403 文明発展ポイント・研究・技術解放**
 
-[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md)
+[ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md)
 
 ## 1. この文書の役割
 
@@ -37,7 +37,7 @@
 | M1 | グリッド・移動・時間・保存 | 一部実装（移動・建築時の経路整合・通知・保存検証の基本実装済） | 厳密な連続最短経路・身体幅・多数通知・実機性能 |
 | M2 | 住民AI・生活・物流・建築 | 基本実装・長時間モック検証済 | 初期4資源・現行6職種・4種建築の範囲。恒常的な供給・製品バランス・実機品質は後続 |
 | M3 | 清掃・農業・生産 | 基本実装・長時間モック検証済 | 小麦栽培→製粉→乾燥パン、清潔度による食品リスク、温度による成長停止/枯死。動的温度・部屋・腐敗・実機は残件 |
-| M4 | 住民の個性・研究・発展 | 一部実装（技能・経験・経歴・性格） | 技能・心情・加入制限・技術解放・保存 |
+| M4 | 住民の個性・研究・発展 | 一部実装（技能・個性・心情・記憶・不調・関係基礎） | 技能・心情・加入制限・技術解放・保存 |
 | M5 | 医療・戦闘・襲撃 | 未着手 | 防衛・負傷・治療の循環、襲撃時自動停止 |
 | M6 | 世界・交易・外交・複数拠点 | 未着手 | 人員・物資の重複なし、往復・交易・共通時計 |
 | M7 | 生活拡充・家畜・信仰 | 未着手 | 出生・育児・家畜等の採用済み仕様を長期運営に接続 |
@@ -52,8 +52,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | 優先順 | ID | 次に作る内容 | 確認すること |
 | --- | --- | --- | --- |
 | 並行残件 | SYS-111 | 経路の厳密化・多数通知・性能 | 複雑障害物の厳密最短経路、身体幅、10件以上の通知閲覧、実機負荷 |
-| 1 | SYS-401 | 心情・記憶・社会関係 | 欲求・出来事・相互関係・不調と回復の基礎、保存 |
-| 2 | SYS-402 | 加入と自律期間 | 加入経路・約1年のCPU自律と直接操作制限・解禁 |
+| 1 | SYS-402 | 加入と自律期間 | 加入経路・約1年のCPU自律と直接操作制限・解禁 |
+| 2 | SYS-403 | 文明発展・研究 | 実作業/研究Job、カテゴリ別共通残高と技術解放 |
 
 一つの作業で上記すべてを完了させる前提にしない。依存を満たす小さな変更ごとにテスト・統合し、本書を更新する。
 
@@ -97,8 +97,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### M4 — 個性・心情・発展
 
-- [x] **SYS-400** 固定seedで住民別技能（建築/農業/生産/研究）、経歴・性格を生成し保存。建築/解体・播種/収穫・加工の有効進捗だけでXP成長、技能・健康・働き者の速度補正、仕事許可維持、人物UIと不正保存拒否をモック検証。研究Jobと穏やか/きれい好きの心情効果は後続。数値は仮値。[詳細](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md)
-- [ ] **SYS-401** 心情・記憶・採用済みの精神的不調と回復、友好・不仲などの社会関係の基盤。
+- [x] **SYS-400** 固定seedで住民別技能（建築/農業/生産/研究）、経歴・性格を生成し保存。建築/解体・播種/収穫・加工の有効進捗だけでXP成長、技能・健康・働き者の速度補正、仕事許可維持、人物UIと不正保存拒否をモック検証。研究Jobは後続。穏やか/きれい好きの心情効果はSYS-401で接続。数値は仮値。[詳細](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md)
+- [x] **SYS-401** 生活欲求・健康・現在タイルの清潔度・性格・期限付き記憶・近接関係による心情、継続低心情で仕事休止/静養/未予約木材の一度だけの破損・回復・指示制限、友好/不仲の対称関係、UIと保存を基本実装・モック検証済み。部屋平均・恋愛/結婚・本格的な交流イベントは後続。数値は仮値。[詳細](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md)
 - [ ] **SYS-402** 移住/救助/捕虜説得による加入、外部加入者の約1年自律、直接指示/仕事設定の制限と解禁。
 - [ ] **SYS-403** 文明共通のカテゴリ別発展ポイント、実作業/研究、技術解放。研究による一律15%速度上昇は採用しない。
 - [ ] **SYS-404** 個人差、加入状態、発展ポイント、技術・アンロックの保存と検証。
@@ -230,6 +230,8 @@ node tests/system-long-run.cjs
 
 | 2026-12-11 | SYS-400（基本完了） | 住民別技能/経験/経歴/性格、実作業XP・速度補正・人物UI、保存v12／集落v14。最新生産デザイン統合後663+44+165+15+26+66+41=1,020合格。技能2日間1,200監査、24復元、農業Lv.1→7/Lv.4→10、運搬担当Lv.4不変。[詳細](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) | [5fc2654](https://github.com/takenoko-kun/grit-land_pixel/commit/5fc265413eebe1a386c5f70befefaadae2377751) |
 
+| 2026-12-11 | SYS-401（基本完了） | 心情/記憶・性格/環境・友好/不仲・不調3種と回復、予約/物資保護・人物UI・保存v13／集落v15。建築デザイン統合後677+44+172+15+26+66+41+62=1,103合格。2日間1,200監査、24復元、5回の不調・1木材破損・回復。 [詳細](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) | [e697fed](https://github.com/takenoko-kun/grit-land_pixel/commit/e697fed8dd8eddd2fec229cb8f636c85990825f8) |
+
 次回記録テンプレート:
 
 ```md
@@ -261,6 +263,7 @@ node tests/system-long-run.cjs
 - [Pixel版M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md)
 - [Pixel版M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md)
 - [Pixel版M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md)
+- [Pixel版M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md)
 - [旧版の段階別デモ実装計画 M0〜M8](specs/grit-land/DEMO_IMPLEMENTATION_PLAN.md)
 - [旧版の現行仕様サマリー](specs/grit-land/CURRENT_IMPLEMENTATION_SPEC.md)
 - [正式仕様索引](specs/grit-land/README.md)／[採用済み](specs/grit-land/ADOPTED_FEATURES.md)／[不採用](specs/grit-land/REJECTED_FEATURES.md)／[未決定](specs/grit-land/OPEN_DECISIONS.md)

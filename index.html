@@ -668,7 +668,7 @@ let selected=[],mapOpen=false,inventoryOpen=false,colonyOpen=false,gameStarted=f
 let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,nextInsectAt=0,noiseGainNode=null,ambientOsc=[];
 const keys=Object.create(null),hitTargets=[],pointer={x:-999,y:-999},hudRegions=[];
 const builtWalls=new Set();
-let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,personTab=false,buildMode=null,buildPage=0,zoneAnchor=null,dirtHighlight=false,cleanWorkerId='settler-1';
+let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,personTab=false,moodTab=false,buildMode=null,buildPage=0,zoneAnchor=null,dirtHighlight=false,cleanWorkerId='settler-1';
 function baseWalkable(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!blocked[i];}
 function walkable(x,y){return baseWalkable(x,y)&&!builtWalls.has(idx(Math.floor(x),Math.floor(y)));}
 function nearestWalkable(x,y){let bx=clamp(Math.floor(x),0,MW-1),by=clamp(Math.floor(y),0,MH-1);if(walkable(bx,by))return {x:bx,y:by};for(let r=1;r<8;r++)for(let yy=by-r;yy<=by+r;yy++)for(let xx=bx-r;xx<=bx+r;xx++){if(Math.abs(xx-bx)!==r&&Math.abs(yy-by)!==r)continue;if(walkable(xx,yy))return {x:xx,y:yy};}return null;}
@@ -742,7 +742,7 @@ function astar(sx,sy,tx,ty){
 }
 
 function createMoveNotices(){
-  const reasonLabels={OUT_OF_BOUNDS:'マップ外',NO_STOP:'停止場所なし',UNREACHABLE:'到達不能',UNKNOWN_RESIDENT:'住民不明'};
+  const reasonLabels={OUT_OF_BOUNDS:'マップ外',NO_STOP:'停止場所なし',UNREACHABLE:'到達不能',UNKNOWN_RESIDENT:'住民不明',BREAKDOWN:'精神的不調で指示不可'};
   const reasonOrder=Object.keys(reasonLabels);
   const active=[],reported=new Map();
   let sequence=0;
@@ -823,6 +823,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return null;
   }
   function permitted(p,j,site=null){
+    if(inBreak(p)&&!lifeJob(j.type))return false;
     const kind=jobWork(j,site);
     if(kind==='clean')return j.cleanMode==='manual'?p.cleanEnabled:workEnabled&&(p.cleanEnabled||j.cleanStarted)&&!!areaAt(j.anchor.x,j.anchor.y);
     return !kind||workEnabled&&p.priorities[kind]>0;
@@ -895,6 +896,103 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       skills:skillIds.map(id=>({id,label:skillLabels[id],...v.skills[id],xpToNext:v.skills[id].level===SKILL_MAX?0:SKILL_XP,rate:skillFactor(p,id),available:id!=='research'}))};
   }
   function personState(){return ordered().map(personView);}
+
+  // SYS-401 provisional wellbeing and symmetric social relationships.
+  // Mood never overwrites the saved work profile or inventory ownership.
+  const moodRules={threshold:25,lowSeconds:30,duration:30,cooldown:120,memorySeconds:60,socialSeconds:12};
+  const memoryDefs={meal:{label:'食事をとった',effect:6},drink:{label:'水を飲んだ',effect:4},bed:{label:'寝床で休んだ',effect:8},groundRest:{label:'地面で休んだ',effect:3},illness:{label:'食中毒になった',effect:-12}};
+  const breakDefs={stop:'仕事休止',withdraw:'静養',damage:'物の破損'};
+  const initialMood=()=>({score:75,low:0,type:null,remaining:0,cooldown:0,memories:[],episodes:0});
+  const copyMood=m=>({...m,memories:m.memories.map(v=>({...v}))});
+  let socialTimer=0,moodRandomState=0x31c0ffee,damagedWood=0;
+  const relations=[];
+  const inBreak=p=>p.mood.type!==null;
+  const lifeJob=t=>['eat','drink','rest','settle'].includes(t);
+  function moodRandom(){moodRandomState=(Math.imul(moodRandomState,1664525)+1013904223)>>>0;return moodRandomState/4294967296;}
+  function remember(p,kind){
+    const m=p.mood,old=m.memories.find(v=>v.kind===kind);
+    if(old)old.remaining=moodRules.memorySeconds;
+    else {m.memories.push({kind,remaining:moodRules.memorySeconds});m.memories.sort((a,b)=>Object.keys(memoryDefs).indexOf(a.kind)-Object.keys(memoryDefs).indexOf(b.kind));}
+  }
+  function socialNear(a,b,radius=2.5){
+    if(Math.hypot(a.x-b.x,a.y-b.y)>radius)return false;
+    if(!valid(a.x,a.y)||!valid(b.x,b.y))return false;
+    if(hooks.segmentClear)return hooks.segmentClear(a.x,a.y,b.x,b.y);
+    // Small grid fixtures have no segment hook. Check intermediate cells
+    // rather than treating a wall as a social connection.
+    const dx=b.x-a.x,dy=b.y-a.y,steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*4));
+    let last={x:Math.floor(a.x),y:Math.floor(a.y)};
+    for(let i=1;i<=steps;i++){
+      const x=Math.floor(a.x+dx*i/steps),y=Math.floor(a.y+dy*i/steps);
+      if(!valid(x,y)||x!==last.x&&y!==last.y&&(!valid(x,last.y)||!valid(last.x,y)))return false;
+      last={x,y};
+    }
+    return true;
+  }
+  function moodFactors(p){
+    const cleanliness=tileCleanliness(p.x,p.y).cleanliness;
+    let nearby=0,total=0;
+    for(const rel of relations){
+      const id=rel.a===p.id?rel.b:rel.b===p.id?rel.a:null;
+      if(!id)continue;
+      const q=pawns.find(v=>v.id===id);
+      if(q&&socialNear(p,q)){nearby++;total+=rel.value;}
+    }
+    return {base:12,food:p.food*.23,water:p.thirst*.20,rest:p.rest*.18,health:healthOf(p).score*.24,
+      environment:cap(cleanliness*(p.person.trait==='tidy'?9:5),-12,4),personality:p.person.trait==='calm'?4:0,
+      memories:cap(p.mood.memories.reduce((n,m)=>n+memoryDefs[m.kind].effect,0),-16,16),social:nearby?total/nearby*.05:0};
+  }
+  function moodTarget(p){return cap(Object.values(moodFactors(p)).reduce((a,b)=>a+b,0),0,100);}
+  function moodView(p){
+    const m=copyMood(p.mood),factors=moodFactors(p);
+    return {id:p.id,name:p.name,...m,target:cap(Object.values(factors).reduce((a,b)=>a+b,0),0,100),factors,
+      label:m.type?breakDefs[m.type]:m.score<25?'強い不満':m.score<45?'不満':m.score>=75?'良好':'普通',
+      memories:m.memories.map(v=>({...v,label:memoryDefs[v.kind].label,effect:memoryDefs[v.kind].effect})),
+      relationships:relations.flatMap(rel=>{const id=rel.a===p.id?rel.b:rel.b===p.id?rel.a:null;if(!id)return [];return [{id,name:pawns.find(q=>q.id===id)?.name||id,value:rel.value,label:rel.value>=25?'友好':rel.value<=-25?'不仲':'普通'}];})};
+  }
+  function socialSnapshot(){return {timer:socialTimer,randomState:moodRandomState,damagedWood,relations:relations.map(v=>({...v}))};}
+  function moodState(){return {...socialSnapshot(),rules:{...moodRules},people:ordered().map(moodView)};}
+  function nearbyDamageCandidate(p){
+    return inventory.stacks.filter(s=>s.kind==='wood'&&(s.place==='stock'||s.place==='ground')&&reservedAmount(s.id)===0&&stackPoint(s)&&socialNear(p,stackPoint(s),1.5))
+      .sort((a,b)=>Math.hypot(p.x-stackPoint(a).x,p.y-stackPoint(a).y)-Math.hypot(p.x-stackPoint(b).x,p.y-stackPoint(b).y)||stackOrder(a,b))[0]||null;
+  }
+  function beginBreak(p){
+    const m=p.mood,type=Object.keys(breakDefs)[Math.floor(moodRandom()*3)];
+    // Pick before releasing this pawn's cargo/source reservations: an item
+    // dropped by the interruption must not become an instant damage target.
+    const target=type==='damage'?nearbyDamageCandidate(p):null;
+    m.type=type;m.low=0;m.remaining=moodRules.duration;m.cooldown=moodRules.cooldown;m.episodes++;
+    if(p.job&&!lifeJob(p.job.type))release(p);
+    if(target&&reservedAmount(target.id)===0&&consume(target,1))damagedWood++;
+    p.retry=0;announce(p.name+'：'+breakDefs[type]+'（精神的不調）',5);
+  }
+  function updateMood(p,dt){
+    const m=p.mood;
+    for(const v of m.memories)v.remaining=Math.max(0,v.remaining-dt);
+    m.memories=m.memories.filter(v=>v.remaining>1e-9);
+    const target=moodTarget(p);m.score=cap(m.score+cap(target-m.score,-dt*2,dt*2),0,100);
+    m.cooldown=Math.max(0,m.cooldown-dt);if(m.cooldown<1e-9)m.cooldown=0;
+    if(inBreak(p)){
+      m.remaining=Math.max(0,m.remaining-dt);m.low=0;
+      if(m.remaining<=1e-9){m.remaining=0;m.type=null;p.retry=0;announce(p.name+'：不調から回復しました');}
+      return;
+    }
+    if(m.cooldown>0||m.score>=moodRules.threshold){m.low=0;return;}
+    m.low=Math.min(moodRules.lowSeconds,m.low+dt);
+    if(m.low>=moodRules.lowSeconds-1e-9)beginBreak(p);
+  }
+  function updateSocial(dt){
+    socialTimer+=dt;
+    while(socialTimer>=moodRules.socialSeconds-1e-9){
+      socialTimer=Math.max(0,socialTimer-moodRules.socialSeconds);
+      for(const rel of relations){
+        const a=pawns.find(p=>p.id===rel.a),b=pawns.find(p=>p.id===rel.b);
+        if(!a||!b||inBreak(a)||inBreak(b)||a.job?.phase==='moving'||b.job?.phase==='moving'||!socialNear(a,b))continue;
+        const delta=a.mood.score>=55&&b.mood.score>=55?4:a.mood.score<40||b.mood.score<40?-4:0;
+        rel.value=cap(rel.value+delta,-100,100);
+      }
+    }
+  }
   const siteCaps={wood:40,stone:36,food:16,water:24};
   const defs={wall:{label:'木壁',wood:4,seconds:10,demolition:5},bed:{label:'寝床',wood:6,seconds:12,demolition:6},floor:{label:'木床',wood:2,seconds:5,demolition:3},door:{label:'木扉',wood:4,seconds:10,demolition:5},mill:{label:'製粉台',wood:6,seconds:12,demolition:6},oven:{label:'かまど',wood:8,seconds:16,demolition:8}};
   // SYS-303/304: a batch stores labour only. Every delivered ingredient is
@@ -954,7 +1052,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!risk)return;
     foodRandomState=(Math.imul(foodRandomState,1664525)+1013904223)>>>0;
     if(foodRandomState/4294967296>=risk)return;
-    foodborne[p.id]=cap((foodborne[p.id]||0)+8,0,100);
+    foodborne[p.id]=cap((foodborne[p.id]||0)+8,0,100);remember(p,'illness');
     emitDirt('vomit',p.x,p.y,.5);announce(p.name+'：食中毒の症状');
   }
   const PLOT_LIMIT=2048;
@@ -1155,13 +1253,14 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const sites=layout.sites.map(s=>({...s,max:siteCaps[s.kind],amount:siteCaps[s.kind],regen:0}));
   const plots=[...fixedPlots.values()].map(p=>({...p,status:'empty',progress:0,closed:false,demolish:false,demolishProgress:0}));
   const reservations=new Map();
-  const pawns=layout.starts.map((s,i)=>({id:'settler-'+(i+1),name:['リナ','ガルド','ミラ'][i],person:initialPerson(i),priorities:initialProfile(i),cleanEnabled:true,x:s.x,y:s.y,occupiedStop:null,reservedStop:null,waitingStop:false,food:86-i*5,thirst:100,rest:91-i*4,conditions:{starvation:0,dehydration:0,exhaustion:0},needRetry:0,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14][i],clothLight:[20,31,16][i],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}}));
+  const pawns=layout.starts.map((s,i)=>({id:'settler-'+(i+1),name:['リナ','ガルド','ミラ'][i],person:initialPerson(i),mood:initialMood(),priorities:initialProfile(i),cleanEnabled:true,x:s.x,y:s.y,occupiedStop:null,reservedStop:null,waitingStop:false,food:86-i*5,thirst:100,rest:91-i*4,conditions:{starvation:0,dehydration:0,exhaustion:0},needRetry:0,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14][i],clothLight:[20,31,16][i],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}}));
   const same=(p,t)=>Math.floor(p.x)===Math.floor(t.x)&&Math.floor(p.y)===Math.floor(t.y);
   const getPlot=id=>plots.find(s=>s.id===id);
   // Inventory is the only owner of physical items. UI stock, cargo and delivered
   // building materials are read-only projections, never second inventory ledgers.
   const resourceZeros=()=>Object.fromEntries(resources.map(k=>[k,0]));
   const inventory={nextStackId:1,nextJobId:1,stacks:[],created:resourceZeros(),consumed:resourceZeros()};
+  for(let i=0;i<pawns.length;i++)for(let j=i+1;j<pawns.length;j++)relations.push({a:pawns[i].id,b:pawns[j].id,value:0});
   const stackOrder=(a,b)=>Number(a.id.slice(6))-Number(b.id.slice(6));
   const stackById=id=>inventory.stacks.find(s=>s.id===id);
   const owned=(place,owner)=>inventory.stacks.filter(s=>s.place===place&&s.owner===owner);
@@ -1430,6 +1529,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function manualClean(id,x,y){
     const p=pawns.find(q=>q.id===id);
     if(!p)return {accepted:false,reason:'UNKNOWN_RESIDENT'};
+    if(inBreak(p))return {accepted:false,reason:'BREAKDOWN'};
     if(!p.cleanEnabled)return {accepted:false,reason:'CLEAN_OFF'};
     if(!pointOK({x,y})||areaTileReason(x,y))return {accepted:false,reason:'INVALID_TILE'};
     const t=cell({x,y}),k=cleanKey(t.x,t.y);
@@ -1441,7 +1541,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     startClean(p,t,a,'manual');return {accepted:true,jobId:p.job.jobId};
   }
   function setCleanEnabled(id,value){
-    const p=pawns.find(q=>q.id===id);if(!p||typeof value!=='boolean')return false;
+    const p=pawns.find(q=>q.id===id);if(!p||inBreak(p)||typeof value!=='boolean')return false;
     p.cleanEnabled=value;
     const j=p.job;
     if(!value&&j?.type==='clean'&&(j.cleanMode==='manual'||!j.cleanStarted)){release(p);p.retry=0;}
@@ -1545,6 +1645,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const anchor=pointOK({x,y})?cell({x,y}):null;
     for(const p of ordered()){
       if(!requests.delete(p.id))continue;
+      if(inBreak(p)){results.push({id:p.id,accepted:false,reason:'BREAKDOWN'});continue;}
       if(!anchor||hooks.inBounds?.(anchor.x,anchor.y)===false){results.push({id:p.id,accepted:false,reason:'OUT_OF_BOUNDS'});continue;}
       const j=p.job;
       // Repeated orders to an unchanged, still valid destination are idempotent.
@@ -1564,7 +1665,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return results;
   }
   function cancelMove(id){
-    const p=pawns.find(v=>v.id===id);if(!p||p.job?.type!=='move')return false;
+    const p=pawns.find(v=>v.id===id);if(!p||inBreak(p)||p.job?.type!=='move')return false;
     release(p);p.retry=.8;return true;
   }
   function stopState(){
@@ -1601,7 +1702,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   // Preview the entire life-maintenance job before interrupting ordinary work.
   // Inaccessible stock must never trigger a release/reacquire loop.
-  function needPlan(p,urgentOnly=false){
+  function needPlan(p,urgentOnly=false,forceRest=false){
     const options=[{type:'drink',kind:'water',need:p.thirst},{type:'eat',kind:'food',need:p.food}];
     // A critical need beats a routine one; retain drink-before-food tie order.
     options.sort((a,b)=>Number(b.need<=10)-Number(a.need<=10));
@@ -1610,7 +1711,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const c=supplyOptions(p,v.type,v.kind)[0];
       if(c)return {type:v.type,site:null,anchor:cell(stackPoint(c.s)),a:c.a,extra:{stackId:c.s.id,amount:1}};
     }
-    if(urgentOnly||p.rest>30)return null;
+    if(urgentOnly||(forceRest?p.rest>=85:p.rest>30))return null;
     const beds=[];
     for(const bed of plots.filter(s=>s.kind==='bed'&&s.status==='built'&&!s.demolish&&!reservations.has(s.id))){
       const a=approach(p,bed,'rest');if(a)beds.push({bed,a});
@@ -1633,8 +1734,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function choose(p){
     // Cargo belongs only to a live transport job.
     if(p.cargo){dropCargo(p);return;}
-    if(startNeed(p,needPlan(p)))return;
-    if(!workEnabled)return;
+    if(startNeed(p,needPlan(p,false,p.mood.type==='withdraw')))return;
+    if(inBreak(p)||!workEnabled)return;
     // First compare 1..4, then the exact work-table column order. A failed
     // candidate never prevents a lower-ranked executable job.
     for(let level=1;level<=4;level++)for(const kind of workOrder){
@@ -1737,7 +1838,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!p.occupiedStop||!same(p,p.occupiedStop)||!freeStop(p,p.occupiedStop)||!workPosition(j.type,site,p.occupiedStop,valid,j.anchor)){replan(p);return;}
     if(j.type==='move'||j.type==='settle'){const cooldown=j.type==='settle'?Math.max(.8,p.retry):.8;release(p);p.retry=cooldown;return;}
     if(j.type==='rest'){
-      p.rest=cap(p.rest+dt*(j.siteId?20:13),0,100);if(p.rest>=95){emitDirt('dust',j.siteId?j.anchor.x:p.x,j.siteId?j.anchor.y:p.y,.15);release(p);}return;
+      p.rest=cap(p.rest+dt*(j.siteId?20:13),0,100);if(p.rest>=95){remember(p,j.siteId?'bed':'groundRest');emitDirt('dust',j.siteId?j.anchor.x:p.x,j.siteId?j.anchor.y:p.y,.15);release(p);}return;
     }
     if(regular(j.type))dt*=workFactor(p);
     if(j.type==='clean'){
@@ -1846,7 +1947,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }else if(j.type==='eat'||j.type==='drink'){
       const s=claimSource(p,j);
       if(s&&consume(s,1,j.jobId)){
-        if(j.type==='eat'){p.food=cap(p.food+45,0,100);eatRisk(p,s.risk||0);}else p.thirst=cap(p.thirst+60,0,100);
+        if(j.type==='eat'){p.food=cap(p.food+45,0,100);remember(p,'meal');eatRisk(p,s.risk||0);}else{p.thirst=cap(p.thirst+60,0,100);remember(p,'drink');}
         emitDirt('dust',p.x,p.y,.15);
       }
     }else if(j.type==='buildFetch'){
@@ -1870,7 +1971,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       p.food=cap(p.food-dt*.55,0,100);p.thirst=cap(p.thirst-dt*.65,0,100);
       if(p.job?.type!=='rest'||p.job.phase!=='working')p.rest=cap(p.rest-dt*.4,0,100);
       if(regular(p.job?.type)&&!permitted(p,p.job)){release(p);p.retry=0;}
-      updateHealth(p,dt);
+      updateHealth(p,dt);updateMood(p,dt);
       p.needRetry=Math.max(0,p.needRetry-dt);
       const ordinary=normalJob(p.job),sleep=p.job?.type==='rest',manual=p.job?.type==='clean'&&p.job.cleanMode==='manual';
       if((ordinary||sleep||manual)&&p.needRetry<=0&&((ordinary&&(p.rest<=30||p.food<=35||p.thirst<=35))||((sleep||manual)&&(p.food<=10||p.thirst<=10)))){
@@ -1880,10 +1981,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(!p.job){p.retry-=dt;if(p.retry<=0){if(p.waitingStop||!p.occupiedStop||!freeStop(p,p.occupiedStop))recoverStop(p);if(!p.job&&!p.waitingStop)choose(p);p.retry=.8;}}
       if(p.job){if(p.job.phase==='moving'){const x=Math.floor(p.x),y=Math.floor(p.y);advance(p,dt);if(x!==Math.floor(p.x)||y!==Math.floor(p.y))emitDirt('mud',p.x,p.y,.10);}else{p.walking=false;work(p,dt);}}
     }
+    updateSocial(dt);
   }
   function setWorkPriority(id,kind,value){
     const p=pawns.find(p=>p.id===id);
-    if(!p||!kinds.includes(kind)||!Number.isInteger(value)||value<0||value>4)return false;
+    if(!p||inBreak(p)||!kinds.includes(kind)||!Number.isInteger(value)||value<0||value>4)return false;
     if(p.priorities[kind]===value)return true;
     p.priorities[kind]=value;
     if(value===0&&jobWork(p.job)===kind){release(p);p.retry=0;}
@@ -1906,19 +2008,19 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return true;
   }
   function setPriority(id,role){
-    const p=pawns.find(p=>p.id===id);if(!p||!['off',...kinds].includes(role))return false;
+    const p=pawns.find(p=>p.id===id);if(!p||inBreak(p)||!['off',...kinds].includes(role))return false;
     p.priorities=profileFor(role);
     if(regular(p.job?.type)&&!permitted(p,p.job)){release(p);p.retry=0;}
     else if(!p.job)p.retry=0;
     return true;
   }
   function cancelResidentAction(id){
-    const p=pawns.find(p=>p.id===id);if(!p||!p.job)return false;
+    const p=pawns.find(p=>p.id===id);if(!p||inBreak(p)||!p.job)return false;
     if(p.job.type==='move')return cancelMove(id);
     if(!regular(p.job.type))return false;
     release(p);p.retry=3;return true;
   }
-  function workState(){return {enabled:workEnabled,columns:workColumns.map(c=>({...c})),residents:ordered().map(p=>({id:p.id,name:p.name,priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job)}))};}
+  function workState(){return {enabled:workEnabled,columns:workColumns.map(c=>({...c})),residents:ordered().map(p=>({id:p.id,name:p.name,priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),breakdown:p.mood.type}))};}
   const plotLayer=p=>p.kind==='floor'?'floor':'structure';
   function plotAt(x,y,layer=null){const rows=plots.filter(p=>p.status!=='empty'&&same(p,{x,y}));return (layer?rows.find(p=>plotLayer(p)===layer):rows.find(p=>plotLayer(p)==='structure')||rows[0])||null;}
   function placementReason(kind,x,y){
@@ -1979,7 +2081,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     p.closed=closed;announce(closed?'木扉を閉じました':'木扉を開きました');return true;
   }
   function plotSnapshot(p){return {id:p.id,kind:p.kind,x:p.x,y:p.y,status:p.status,materials:p.materials,progress:p.progress,closed:p.closed,demolish:p.demolish,demolishProgress:p.demolishProgress};}
-  function snapshot(){return {version:14,production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
+  function snapshot(){return {version:15,social:socialSnapshot(),production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),mood:copyMood(p.mood),x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
   // Validate an isolated candidate; do not modify live walls, jobs or inventory.
   // The returned closure commits only already-validated, copied values.
   function prepareRestore(s){
@@ -1999,7 +2101,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       return result;
     }
     try{
-      if(!record(s)||s.version!==14||!integer(s.nextPlotId,1,Number.MAX_SAFE_INTEGER)||!integer(s.nextZoneId,1,Number.MAX_SAFE_INTEGER)||typeof s.workEnabled!=='boolean'||!fields(s.stock,resources)||resources.some(k=>!integer(s.stock[k],0,1e9)))reject();
+      if(!record(s)||s.version!==15||!integer(s.nextPlotId,1,Number.MAX_SAFE_INTEGER)||!integer(s.nextZoneId,1,Number.MAX_SAFE_INTEGER)||typeof s.workEnabled!=='boolean'||!fields(s.stock,resources)||resources.some(k=>!integer(s.stock[k],0,1e9)))reject();
       const newStock=Object.fromEntries(resources.map(k=>[k,s.stock[k]]));
       const siteRows=byId(s.sites,sites),pawnRows=byId(s.pawns,pawns);
       const oldWallKeys=new Set(plots.filter(blocksPlot).map(key));
@@ -2071,6 +2173,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if((f.stage==='empty'||f.stage==='dead')&&(f.growth!==0||f.exposure!==0)||f.stage==='growing'&&f.growth>=wheat.grow||f.stage==='mature'&&f.growth!==wheat.grow)reject();
         const row={...f};nextFields.set(k,row);allSites.set(row.id,row);lastFarm=row;
       }
+      const social=s.social;
+      if(!fields(social,['timer','randomState','damagedWood','relations'])||!finite(social.timer,0,moodRules.socialSeconds)||social.timer>=moodRules.socialSeconds||!integer(social.randomState,0,0xffffffff)||!integer(social.damagedWood,0,1e9)||!Array.isArray(social.relations)||social.relations.length!==relations.length)reject();
+      const nextRelations=relations.map((pair,i)=>{const v=social.relations[i];if(!fields(v,['a','b','value'])||v.a!==pair.a||v.b!==pair.b||!integer(v.value,-100,100))reject();return {...v};});
       const prod=s.production;
       if(!fields(prod,['nextBatchId','completed','batches','foodRandomState','foodborne'])||!integer(prod.nextBatchId,1,Number.MAX_SAFE_INTEGER)||!fields(prod.completed,Object.keys(recipes))||Object.values(prod.completed).some(n=>!integer(n,0,1e8))||!integer(prod.foodRandomState,0,0xffffffff)||!fields(prod.foodborne,pawns.map(p=>p.id))||Object.values(prod.foodborne).some(n=>!finite(n,0,100))||!Array.isArray(prod.batches)||prod.batches.length>BATCH_LIMIT)reject();
       const newBatches=new Map();let previousBatch=0;
@@ -2115,7 +2220,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       }
       for(const p of newPlots)if((materialsByPlot.get(p.id)||0)!==p.materials)reject();
       if(inv.consumed.grain!==2*prod.completed.mill||inv.created.flour!==2*prod.completed.mill||inv.consumed.flour!==2*prod.completed.bake||inv.created.food<4*prod.completed.bake)reject();
-      if(inv.consumed.wood!==newPlots.reduce((n,p)=>n+(p.status==='built'?defs[p.kind].wood:0),0)+prod.completed.bake||inv.consumed.stone!==0)reject();
+      if(inv.consumed.wood!==newPlots.reduce((n,p)=>n+(p.status==='built'?defs[p.kind].wood:0),0)+prod.completed.bake+social.damagedWood||inv.consumed.stone!==0)reject();
       const newInventory={nextStackId:inv.nextStackId,nextJobId:inv.nextJobId,stacks:[...stackMap.values()].sort(stackOrder),created:{...inv.created},consumed:{...inv.consumed}};
       const jobIds=new Set(),quantityClaims=new Map();
 
@@ -2141,11 +2246,16 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const cleanClaims=new Set(),savedFurniture=(x,y)=>newPlots.some(q=>q.kind==='bed'&&q.status==='built'&&same(q,{x,y}));
       const newPawns=ordered().map(p=>{
         const v=pawnRows.get(p.id);
-        if(!fields(v,['id','person','x','y','food','thirst','rest','conditions','needRetry','cleanEnabled','priorities','cargo','job','path','retry','dir','step','walking','occupiedStop','reservedStop','waitingStop']))reject();
+        if(!fields(v,['id','person','mood','x','y','food','thirst','rest','conditions','needRetry','cleanEnabled','priorities','cargo','job','path','retry','dir','step','walking','occupiedStop','reservedStop','waitingStop']))reject();
         if(!pointOK(v)||!canWalk(v.x,v.y)||(!fields(v.priorities,kinds)||kinds.some(k=>!integer(v.priorities[k],0,4)))||['food','rest','thirst'].some(k=>!finite(v[k],0,100))||!fields(v.conditions,Object.keys(conditionRules))||Object.keys(conditionRules).some(k=>!finite(v.conditions[k],0,100))||!finite(v.needRetry,0,.8)||typeof v.cleanEnabled!=='boolean'||!finite(v.retry,0,3)||!integer(v.dir,0,7)||!finite(v.step,0,1e12)||typeof v.walking!=='boolean'||typeof v.waitingStop!=='boolean')reject();
         const person=v.person;
         if(!fields(person,['background','trait','skills'])||!Object.hasOwn(backgroundDefs,person.background)||!Object.hasOwn(traitDefs,person.trait)||!fields(person.skills,skillIds))reject();
         for(const k of skillIds){const skill=person.skills[k];if(!fields(skill,['level','xp'])||!integer(skill.level,1,SKILL_MAX)||!finite(skill.xp,0,SKILL_XP)||skill.xp>=SKILL_XP||skill.level===SKILL_MAX&&skill.xp!==0)reject();}
+        const mood=v.mood;
+        if(!fields(mood,['score','low','type','remaining','cooldown','memories','episodes'])||!finite(mood.score,0,100)||!finite(mood.low,0,moodRules.lowSeconds)||mood.low>=moodRules.lowSeconds||!finite(mood.remaining,0,moodRules.duration)||!finite(mood.cooldown,0,moodRules.cooldown)||!integer(mood.episodes,0,1e9)||!Array.isArray(mood.memories)||mood.memories.length>Object.keys(memoryDefs).length)reject();
+        if(mood.type===null){if(mood.remaining!==0||mood.cooldown>0&&mood.low!==0||mood.score>=moodRules.threshold&&mood.low!==0||mood.cooldown>0&&!mood.episodes)reject();}
+        else if(!Object.hasOwn(breakDefs,mood.type)||mood.remaining<=0||mood.low!==0||Math.abs(mood.cooldown-mood.remaining-moodRules.cooldown+moodRules.duration)>1e-7||!mood.episodes||v.job&&!lifeJob(v.job.type))reject();
+        let lastMemory=-1;for(const m of mood.memories){const i=Object.keys(memoryDefs).indexOf(m?.kind);if(!fields(m,['kind','remaining'])||i<=lastMemory||!finite(m.remaining,0,moodRules.memorySeconds)||m.remaining<=0)reject();lastMemory=i;}
         const oc=v.occupiedStop,rs=v.reservedStop,j=v.job,c=v.cargo;
         if(oc!==null){claim(oc,p.id);if(!same(oc,v))reject();}
         if(rs!==null)claim(rs,p.id);
@@ -2221,10 +2331,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           if(site){if(newReservations.has(site.id))reject();newReservations.set(site.id,p.id);}
           job={...j,target:{...j.target},anchor:{...j.anchor}};
         }
-        return {id:p.id,person:copyPerson(person),x:v.x,y:v.y,food:v.food,thirst:v.thirst,rest:v.rest,conditions:{...v.conditions},needRetry:v.needRetry,cleanEnabled:v.cleanEnabled,priorities:{...v.priorities},
+        return {id:p.id,person:copyPerson(person),mood:copyMood(mood),x:v.x,y:v.y,food:v.food,thirst:v.thirst,rest:v.rest,conditions:{...v.conditions},needRetry:v.needRetry,cleanEnabled:v.cleanEnabled,priorities:{...v.priorities},
           cargo:c?{...c}:null,job,path:v.path.map(t=>({x:t.x,y:t.y})),retry:v.retry,dir:v.dir,step:v.step,walking:v.walking,
           occupiedStop:oc?{...oc}:null,reservedStop:rs?{...rs}:null,waitingStop:v.waitingStop};
       });
+      if(social.damagedWood>newPawns.reduce((n,p)=>n+p.mood.episodes,0))reject();
       for(const [id,amount] of quantityClaims)if(amount>stackMap.get(id).amount)reject();
       for(const id of new Set([...storedByOwner.keys(),...deliveryClaims.keys()]))if(id!=='camp'&&(storedByOwner.get(id)||0)+(deliveryClaims.get(id)||0)>ZONE_TILE_CAPACITY)reject();
       let applied=false;
@@ -2235,6 +2346,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         plots.splice(0,plots.length,...newPlots.map(v=>{const {materials,...data}=v;return attachPlot(data);}));nextPlotId=s.nextPlotId;zones.splice(0,zones.length,...newZones);nextZoneId=s.nextZoneId;
         for(const p of plots)if(blocksPlot(p))hooks.setWall?.(p,true);
         Object.assign(inventory,newInventory);workEnabled=s.workEnabled;
+        socialTimer=social.timer;moodRandomState=social.randomState;damagedWood=social.damagedWood;relations.splice(0,relations.length,...nextRelations);
         batches.splice(0,batches.length,...newBatches.values());nextBatchId=prod.nextBatchId;Object.assign(completed,prod.completed);foodRandomState=prod.foodRandomState;Object.assign(foodborne,prod.foodborne);
         farmland.clear();for(const [k,f] of nextFields)farmland.set(k,f);farmTemperature=fs.temperature;
         cleanAreas.splice(0,cleanAreas.length,...nextAreas);memberships.clear();for(const [k,v] of nextMemberships)memberships.set(k,v);dirt.clear();for(const [k,v] of nextDirt)dirt.set(k,v);dirtRandomState=clean.randomState;cleanedTiles=clean.cleanedTiles;
@@ -2247,8 +2359,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function restore(s){const candidate=prepareRestore(s);return !!candidate&&candidate.apply();}
   for(const p of ordered())placeAtLoad(p);
-  function state(){return {...snapshot(),people:personState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
-  return {camp,sites,plots,pawns,stock,labels,defs,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,personState,personView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
+  function state(){return {...snapshot(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
+  return {camp,sites,plots,pawns,stock,labels,defs,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
 }
 
 // Settlement placement is independent of simulation state and uses existing walkability.
@@ -2654,6 +2766,7 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
   }
 }
 function colonyStatus(p){
+  if(p.mood.type)return '不調：'+colony.moodView(p).label+(['eat','drink','rest'].includes(p.job?.type)?'・生活行動中':'');
   if(['productionFetch','productionDeliver','produce'].includes(p.job?.type))return p.job.type==='productionFetch'?'加工材料を取りに移動':p.job.type==='productionDeliver'?'加工材料を搬入中':p.job.phase==='moving'?'加工設備へ移動':'加工作業中';
   if(p.job?.type==='sow'||p.job?.type==='harvest')return (p.job.type==='sow'?'種まき':'小麦収穫')+(p.job.phase==='moving'?'へ移動':'中');
   if(p.job?.type==='clean')return p.job.phase==='moving'?'清掃場所へ移動':p.job.cleanMode==='manual'?'手動清掃中':'自動清掃中';
@@ -2676,9 +2789,9 @@ function colonyStatus(p){
   if(p.rest<=30)return '休息場所待ち';
   return '待機中';
 }
-function toggleColony(){buildMode=null;zoneAnchor=null;colonyOpen=!colonyOpen;mapOpen=false;inventoryOpen=false;if(!colonyOpen){buildTab=false;stockTab=false;workTab=false;personTab=false;}}
+function toggleColony(){buildMode=null;zoneAnchor=null;colonyOpen=!colonyOpen;mapOpen=false;inventoryOpen=false;if(!colonyOpen){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;}}
 function drawColonyOverlay(){
-  if(personTab){drawPersonOverlay();return;}
+  if(personTab){if(moodTab)drawMoodOverlay();else drawPersonOverlay();return;}
   if(workTab){drawWorkOverlay();return;}
   if(stockTab){drawStockOverlay();return;}
   if(buildTab){drawBuildOverlay();return;}
@@ -2688,10 +2801,10 @@ function drawColonyOverlay(){
   for(let i=0;i<colony.pawns.length;i++){
     const p=colony.pawns[i],y=236+i*88;
     rect(374,y,532,78,'#1c302e');
-    const health=colony.healthOf(p);
+    const health=colony.healthOf(p),mood=colony.moodView(p);
     pixelText(p.name,385,y+5,17,color(C.gold1));pixelText(colonyStatus(p),385,y+25,12,'#d2d9bd','left',168);
     pixelText(health.symptoms.length?health.symptoms.map(s=>s.label+Math.ceil(s.severity)).join(' '):'健康状態 良好',385,y+43,11,health.symptoms.length?'#e19b7e':'#a9b978','left',169);
-    pixelText('移動 '+Math.round(health.moveFactor*100)+'% 作業 '+Math.round(health.workFactor*100)+'%',385,y+59,11,'#b9c7ae');
+    pixelText('心情 '+Math.round(mood.score)+'% · '+mood.label,385,y+59,11,mood.score<25||mood.type?'#e19b7e':'#b9c7ae','left',169);
     for(const [j,value,label] of [[0,p.food,'食事'],[1,p.rest,'休息'],[2,p.thirst,'飲水'],[3,health.score,'健康']]){
       const yy=y+2+j*18;pixelText(label+' '+Math.round(value)+'%',562,yy,11,'#d6d1b3');
       rect(562,yy+13,150,4,color(C.ink));if(value>0)rect(563,yy+14,Math.max(1,Math.round(148*value/100)),2,color(value<30?C.gold0:C.grass2));
@@ -2724,7 +2837,31 @@ function drawPersonOverlay(){
       pixelText(s.level===10?'MAX':Math.floor(s.xp)+' / '+s.xpToNext+' XP',x,y+50,12,'#b9c7ae');
     });
   });
-  pixelText('穏やか・きれい好きの心情への効果は次の段階で接続。',285,525,12,'#b9c7ae');
+  pixelText('穏やか・きれい好きは心情に影響。研究は準備中。',285,525,12,'#b9c7ae');
+  drawPixelButton(1020,166,185,35,'心情・人間関係',C.grass2);hitTargets[hitTargets.length-1].action='心情管理';
+  drawPixelButton(285,550,160,37,'住民管理',C.grass2);
+  drawPixelButton(460,550,160,37,'仕事管理',C.grass2);
+  drawPixelButton(635,550,160,37,'在庫管理',C.grass2);
+  drawPixelButton(810,550,185,37,'集落を閉じる',C.gold1);
+}
+function drawMoodOverlay(){
+  panel(260,115,1008,490,C.gold1);pixelText('人物管理 · 心情・記憶・人間関係',640,134,20,color(C.gold1),'center');
+  pixelText('心情25%未満が30秒継続すると不調。通常仕事と直接指示を休止します。',285,178,14,'#d5d9c0','left',720);
+  pixelText('食事・飲水・休息は継続。不調は30秒、再発間隔120秒。',285,203,13,'#b9c7ae');
+  drawPixelButton(1020,166,185,35,'技能・経歴へ',C.grass2);hitTargets[hitTargets.length-1].action='人物管理';
+  const people=colony.moodState().people;
+  pixelText('心情・状態',300,241,14,color(C.gold1));pixelText('最近の記憶（効果 / 残り秒）',577,241,14,color(C.gold1));pixelText('住民との関係',1000,241,14,color(C.gold1));
+  people.forEach((p,i)=>{
+    const y=263+i*85;rect(282,y,958,80,'#1c302e');
+    pixelText(p.name+'　'+Math.round(p.score)+'%',299,y+7,17,p.score<25||p.type?'#e19b7e':color(C.gold1));
+    rect(299,y+29,230,7,'#0f1c1b');if(p.score>0)rect(300,y+30,Math.max(1,Math.round(228*p.score/100)),5,p.score<25?'#c27f6c':color(C.grass2));
+    pixelText(p.type?p.label+'　残り '+Math.ceil(p.remaining)+'秒':p.label+(p.cooldown>0?'　再発待ち '+Math.ceil(p.cooldown)+'秒':p.low>0?'　低心情 '+Math.floor(p.low)+'/30秒':''),299,y+42,12,'#d2d9bd','left',260);
+    pixelText('環境 '+p.factors.environment.toFixed(1)+' / 性格 '+p.factors.personality+' / 交流 '+p.factors.social.toFixed(1),299,y+61,11,'#b9c7ae','left',265);
+    if(!p.memories.length)pixelText('記憶なし',577,y+12,12,'#b9c7ae');
+    else p.memories.forEach((m,j)=>pixelText(m.label+' '+(m.effect>0?'+':'')+m.effect+' / '+Math.ceil(m.remaining)+'秒',577+(j%2)*196,y+9+Math.floor(j/2)*21,12,m.effect<0?'#e19b7e':'#c8d7b4','left',192));
+    p.relationships.forEach((q,j)=>pixelText(q.name+'　'+q.label+' '+(q.value>0?'+':'')+q.value,1000,y+9+j*23,12,q.value<0?'#e19b7e':'#c8d7b4','left',228));
+  });
+  pixelText('近くでの穏やかな交流は友好を、不満のある交流は不仲を育てます。',285,525,12,'#b9c7ae');
   drawPixelButton(285,550,160,37,'住民管理',C.grass2);
   drawPixelButton(460,550,160,37,'仕事管理',C.grass2);
   drawPixelButton(635,550,160,37,'在庫管理',C.grass2);
@@ -2745,11 +2882,11 @@ function drawWorkOverlay(){
   work.residents.forEach((p,i)=>{
     const y=301+i*59;rect(282,y,978,53,'#1c302e');
     pixelText(p.name,299,y+8,17,color(C.gold1));
-    pixelText(p.activeWork?work.columns.find(c=>c.id===p.activeWork).label:'—',299,y+30,12,'#b9c7ae');
+    pixelText(p.breakdown?'不調・設定不可':p.activeWork?work.columns.find(c=>c.id===p.activeWork).label:'—',299,y+30,11,p.breakdown?'#e19b7e':'#b9c7ae','left',96);
     work.columns.forEach((c,j)=>{
       const cleaning=c.id==='clean',n=cleaning?(p.cleanEnabled?1:0):p.priorities[c.id],x=left+j*step,active=p.activeWork===c.id;
-      drawPixelButton(x,y+8,j===8?70:82,37,n===0?'OFF':cleaning?'ON':String(n),n===0?C.stone1:n===1?C.grass3:n===2?C.grass2:C.gold0,active);
-      hitTargets[hitTargets.length-1].action=cleaning?'clean-enabled:'+p.id:'work-cell:'+p.id+':'+c.id;
+      drawPixelButton(x,y+8,j===8?70:82,37,n===0?'OFF':cleaning?'ON':String(n),p.breakdown||n===0?C.stone1:n===1?C.grass3:n===2?C.grass2:C.gold0,active&&!p.breakdown);
+      hitTargets[hitTargets.length-1].action=p.breakdown?'mood-locked':cleaning?'clean-enabled:'+p.id:'work-cell:'+p.id+':'+c.id;
     });
   });
   pixelText('通常仕事：OFF → 1 → 2 → 3 → 4　掃除：ON/OFF（区域の順位を使用）',285,491,13,'#b9c7ae');
@@ -2834,7 +2971,7 @@ function buildAtScreen(p){
   }
   if(buildMode==='clean-manual'){
     const r=colony.manualClean(cleanWorkerId,x,y);
-    const messages={CLEAN_OFF:'掃除設定をONにしてください',NO_DIRT:'汚れがありません',RESERVED:'担当済み：'+(r.holder||''),INVALID_TILE:'指定できないタイル',LIFE_NEED:'生活行動を優先しています',UNREACHABLE:'清掃位置に到達できません'};
+    const messages={BREAKDOWN:'精神的不調のため指示できません',CLEAN_OFF:'掃除設定をONにしてください',NO_DIRT:'汚れがありません',RESERVED:'担当済み：'+(r.holder||''),INVALID_TILE:'指定できないタイル',LIFE_NEED:'生活行動を優先しています',UNREACHABLE:'清掃位置に到達できません'};
     notify(r.accepted?'単発清掃を指示':messages[r.reason]||'清掃できません');return r.accepted;
   }
   if(buildMode==='clean-inspect'){
@@ -3239,7 +3376,7 @@ function selectedDetails(id){
   if(id==='player')return ['旅人','探索担当 · '+(player.walking?'移動中':'待機中')];
   if(o.kind==='farm-tile'){const stage={empty:'未播種',growing:'生育中',mature:'収穫可能',dead:'枯死'}[o.stage],worker=colony.pawns.find(p=>p.id===o.reservedBy);return ['小麦畑 '+Math.floor(o.x)+','+Math.floor(o.y),stage+' · 生育 '+o.percent+'% · '+colony.farmState().temperature+'℃','担当 '+(worker?.name||'なし')+' · 極端温度 '+Math.floor(o.exposure)+'秒'];}
   if(o.kind==='clean-tile'){const amounts=['dust','mud','vomit'].map((k,i)=>['塵','泥','嘔吐物'][i]+Math.round((o.types.find(v=>v.kind===k)?.amount||0)*100)+'%').join(' ');return ['タイル '+Math.floor(o.x)+','+Math.floor(o.y)+' '+o.floorLabel,amounts+' / 清潔度 '+o.cleanliness.toFixed(2),(o.areaId==='home-a'?'ホームA':o.areaId==='home-b'?'ホームB':'区域外')+(o.priority?' 優先'+o.priority:'')+' · 必要作業量 '+o.requiredWork.toFixed(2)];}
-  if(o.name){const hp=colony.healthOf(o),progress=colony.cleaningProgress(o),p=colony.personView(o);return [o.name,colonyStatus(o)+' · 健康 '+Math.round(hp.score)+'% / 飲水 '+Math.round(o.thirst)+'%',progress?'清掃進捗 '+Math.floor(progress.percent)+'% ('+progress.done.toFixed(1)+' / '+progress.required.toFixed(1)+')':p.backgroundLabel+' · '+p.traitLabel];}
+  if(o.name){const hp=colony.healthOf(o),progress=colony.cleaningProgress(o),p=colony.personView(o);return [o.name,colonyStatus(o)+' · 心情 '+Math.round(o.mood.score)+'% / 健康 '+Math.round(hp.score)+'%',progress?'清掃進捗 '+Math.floor(progress.percent)+'% ('+progress.done.toFixed(1)+' / '+progress.required.toFixed(1)+')':p.backgroundLabel+' · '+p.traitLabel];}
   if(id==='camp')return ['野営地','食事・休息・資源の搬入先'];
   if(o.zoneId)return ['備蓄区域 '+o.zoneId,'保管 '+o.used+'/'+o.capacity+' · 搬入予約 '+o.incoming+' · '+o.items.map(v=>colony.labels[v.kind]+v.amount).join(' ')];
   if(o.place==='ground')return [colony.labels[o.kind]+' · 地面','数量 '+o.amount+' / 予約 '+o.reserved+' · '+o.id,...(o.risk?['食品リスク '+Math.round(o.risk*100)+'%']:[])];
@@ -3277,7 +3414,7 @@ function drawUI(){
     hud(16,514,252,122,C.grass2);pixelText('住民  '+colony.pawns.length,29,524,15,'#d5e2c7');pixelText(colony.workState().enabled?'C  管理':'仕事停止中',253,525,12,'#a9bc9f','right');
     colony.pawns.forEach((p,i)=>{
       const y=551+i*24;rect(27,y+3,8,8,actorColors(p)[1]);pixelText(p.name,42,y,14,'#e9eddd');
-      const status=p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='haulPickup'?'取得中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?.type==='demolish'?'解体中':p.job?.type==='sow'?'種まき':p.job?.type==='harvest'?'収穫中':p.job?.type==='clean'||p.job?.cleanWork!==undefined?'清掃中':p.job?'建築中':'待機中';
+      const status=p.mood.type?'精神的不調':p.job?.type==='move'||p.job?.type==='settle'?'移動中':p.waitingStop?'場所待ち':p.cargo?'運搬中':p.job?.type==='gather'?'採集中':p.job?.type==='haulPickup'?'取得中':p.job?.type==='eat'?'食事中':p.job?.type==='drink'?'飲水中':p.job?.type==='rest'?'休息中':p.job?.type==='demolish'?'解体中':p.job?.type==='sow'?'種まき':p.job?.type==='harvest'?'収穫中':p.job?.type==='clean'||p.job?.cleanWork!==undefined?'清掃中':p.job?'建築中':'待機中';
       pixelText(status,101,y+1,12,'#b5c5b2');
       rect(166,y+3,81,4,'#0f1c1b');if(p.food>0)rect(166,y+3,Math.max(1,Math.round(81*p.food/100)),4,p.food<30?'#d18b72':'#a9b978');
       rect(166,y+10,81,3,'#0f1c1b');if(p.rest>0)rect(166,y+10,Math.max(1,Math.round(81*p.rest/100)),3,'#84b8b5');
@@ -3320,11 +3457,11 @@ function drawMoveNotices(){
 }
 function notify(message,seconds=3.2){notification=message;notificationTimer=seconds;}
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
-const SAVE_KEY='grit-land-pixel-save-v12',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'],REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
+const SAVE_KEY='grit-land-pixel-save-v13',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v12','grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'],REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
 const SAVE_MAX_CHARS=2000000;
 let autoSaveSuspended=false,lastSaveError='',legacySaveFound=false;
 function makeSaveData(){
-  return {version:12,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
+  return {version:13,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
     runToggle,collection:{...collection},discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),
     dayClock,timeMode,weather,weatherTimer,weatherRandomState,simSpeed,lastSpeed,simTick,moveOrderSequence,colony:colony.snapshot()};
 }
@@ -3334,7 +3471,7 @@ function prepareGameSave(d,exploredBytes=null){
   const integer=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
   const fields=(o,ks)=>record(o)&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k));
   const checkedIds=(a,known)=>Array.isArray(a)&&a.length<=known.size&&new Set(a).size===a.length&&a.every(id=>typeof id==='string'&&known.has(id));
-  if(!record(d)||d.version!==12||d.seed!==seed)return null;
+  if(!record(d)||d.version!==13||d.seed!==seed)return null;
   if(!integer(d.simTick,0,Number.MAX_SAFE_INTEGER)||!integer(d.moveOrderSequence,0,Number.MAX_SAFE_INTEGER)||
     ![0,1,2,6].includes(d.simSpeed)||![1,2,6].includes(d.lastSpeed)||d.simSpeed!==0&&d.simSpeed!==d.lastSpeed||
     !finite(d.dayClock,0,240)||d.dayClock>=240||!finite(d.weatherTimer,0,115)||!integer(d.weatherRandomState,0,0xffffffff)||
@@ -3387,7 +3524,7 @@ function prepareGameSave(d,exploredBytes=null){
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
-    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;stockTab=false;workTab=false;personTab=false;buildMode=null;buildPage=0;zoneAnchor=null;
+    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;buildMode=null;buildPage=0;zoneAnchor=null;
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
   }};
 }
@@ -3430,7 +3567,7 @@ function cycleTime(){const modes=['auto','morning','day','dusk','night'];timeMod
 function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];notify(`天候：${weather}`);}
 function setSimSpeed(n){if(![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
 function togglePause(){setSimSpeed(simSpeed?0:lastSpeed);}
-function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;}else if(a==='人物管理'){personTab=true;workTab=false;buildTab=false;stockTab=false;}else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
+function hitUI(x,y){for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';workTab=false;buildTab=false;stockTab=false;}else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
 function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -3643,7 +3780,7 @@ function developerInfo(){
       ...colony.pawns.map(p=>({id:p.id,name:p.name,x:p.x,y:p.y,action:colonyStatus(p),dir:p.dir,profile:actorAppearance(p),health:colony.healthOf(p),visual:actorVisual(p)}))],
     camp:{...colony.camp},
     sites:colony.sites.map(s=>({id:s.id,kind:s.kind,x:s.x,y:s.y,amount:s.amount,max:s.max})),
-    inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),people:colony.personState(),
+    inventory:colony.inventoryView(),work:colony.workState(),farming:colony.farmState(),production:colony.productionState(),productionArt:Object.fromEntries(productionVisuals()),people:colony.personState(),mood:colony.moodState(),
     architecture:{scale:{...ARCHITECTURE_ART},cutaways:[...architectureCutaways()]},
     plots:colony.state().plots,
     defs:Object.fromEntries(Object.entries(colony.defs).map(([k,v])=>[k,{...v}])),
@@ -3697,14 +3834,14 @@ window.__game={
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
-  personState(){return colony.personState();},
+  personState(){return colony.personState();},moodState(){return colony.moodState();},
   productionState(){return colony.productionState();},queueProduction(id,recipe){return colony.queueProduction(id,recipe);},cancelProduction(id){return colony.cancelProduction(id);},
   farmingState(){return colony.farmState();},canPlaceFarm(x,y){const reason=colony.farmPlacementReason(Number(x),Number(y));return {accepted:!reason,reason};},editFarm(add,x1,y1,x2=x1,y2=y1){return typeof add==='boolean'?colony.editFarm(add,Number(x1),Number(y1),Number(x2),Number(y2)):{accepted:false,reason:'UNKNOWN_KIND'};},setFarmTemperature(value){return colony.setFarmTemperature(value);},
   cleaningState(){return colony.cleaningState();},tileCleanliness(x,y){x=Number(x);y=Number(y);return Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&y>=0&&x<MW&&y<MH?colony.tileCleanliness(x,y):null;},setCleanArea(id,x1,y1,x2=x1,y2=y1){return colony.setCleanArea(id,Number(x1),Number(y1),Number(x2),Number(y2));},setCleanPriority(id,value){return colony.setCleanPriority(id,value);},
   healthState(){return colony.healthState();},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
-  getState(){return {simTick,simSpeed,saveStatus:{version:12,colonyVersion:14,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,personTab,buildMode,buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,cleanWorkerId,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  getState(){return {simTick,simSpeed,saveStatus:{version:13,colonyVersion:15,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,personTab,moodTab,buildMode,buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,cleanWorkerId,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 

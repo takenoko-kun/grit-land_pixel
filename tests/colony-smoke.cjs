@@ -1086,8 +1086,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v12'));legacy.version=11;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v11',legacyText);store.delete('grit-land-pixel-save-v12');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v11')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v13'));legacy.version=12;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v12',legacyText);store.delete('grit-land-pixel-save-v13');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v12')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1213,10 +1213,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v12';
-  check(safe.getState().saveStatus.version===12&&safe.getState().saveStatus.colonyVersion===14&&safe.save(),'new root v12 and colony v14 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v13';
+  check(safe.getState().saveStatus.version===13&&safe.getState().saveStatus.colonyVersion===15&&safe.save(),'new root v13 and colony v15 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===12&&good.colony.version===14&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===13&&good.colony.version===15&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1556,6 +1556,30 @@ function runTests(html,log,artSource=''){
   check(loaded.save()&&store.get(saveKey)===raw&&JSON.stringify(loaded.personState())===before,'game restores exact resident attributes');
   const bad=JSON.parse(raw);bad.colony.pawns[0].person.skills.farm.xp=-1;store.set(saveKey,JSON.stringify(bad));
   check(!loaded.load()&&JSON.stringify(loaded.personState())===before,'game rejects bad XP without modifying profile');
+  }
+
+  {
+  // Real mood UI navigation, locked controls, and paused save.
+  store.clear();const moodUI=boot(),mu=moodUI.game,canvas=moodUI.doc.getElementById('game');
+  const clickMood=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  mu.setSpeed(0);const initialMood=JSON.stringify(mu.moodState()),tick=mu.getState().simTick;
+  mu.input('c');mu.step(0);clickMood(810,292);mu.step(0);clickMood(1100,183);mu.step(0);
+  check(mu.getState().personTab&&mu.getState().moodTab,'actual person screen opens mood and relationships');
+  mu.step(120);check(JSON.stringify(mu.moodState())===initialMood&&mu.getState().simTick===tick,'paused mood UI is read-only');
+  clickMood(1100,183);mu.step(0);check(mu.getState().personTab&&!mu.getState().moodTab,'mood screen returns to skill screen');
+  check(mu.save(),'full game mood save');
+  const saved=JSON.parse(store.get(saveKey)),p=saved.colony.pawns[0];
+  p.mood={score:10,low:0,type:'stop',remaining:30,cooldown:120,memories:[{kind:'illness',remaining:60}],episodes:1};
+  store.set(saveKey,JSON.stringify(saved));check(mu.load(),'full game restores active breakdown fixture');
+  const before=JSON.stringify(mu.moodState());mu.input('c');mu.step(0);clickMood(700,565);mu.step(0);
+  const oldPriority=mu.workState().residents[0].priorities.build;clickMood(438,327);mu.step(0);
+  check(mu.workState().residents[0].priorities.build===oldPriority&&mu.workState().residents[0].breakdown==='stop','actual disabled work cell does not change prior setting');
+  check(mu.moveResidents('settler-1',p.x+1,p.y)[0].reason==='BREAKDOWN','full-game movement API refuses affected resident');
+  mu.step(0);check(mu.getState().moveNotices.some(n=>n.failures.some(f=>f.reason==='BREAKDOWN')),'rejected move produces actual notice');
+  check(mu.save(),'active episode root save');const raw=store.get(saveKey),restored=boot().game;
+  check(restored.save()&&store.get(saveKey)===raw&&JSON.stringify(restored.moodState())===before,'full game preserves active mood and timer exactly');
+  const malformed=JSON.parse(raw);malformed.colony.pawns[0].mood.remaining=0;store.set(saveKey,JSON.stringify(malformed));
+  check(!restored.load()&&JSON.stringify(restored.moodState())===before,'full game rejects inconsistent episode timer');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
