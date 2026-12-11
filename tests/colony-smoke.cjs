@@ -1065,7 +1065,7 @@ function runTests(html,log,artSource=''){
   function atob(raw){let out='';for(let i=0;i<raw.length;i+=4){const n=(alphabet.indexOf(raw[i])<<18)|(alphabet.indexOf(raw[i+1])<<12)|(Math.max(0,alphabet.indexOf(raw[i+2]))<<6)|Math.max(0,alphabet.indexOf(raw[i+3]));out+=String.fromCharCode(n>>16);if(raw[i+2]!=='=')out+=String.fromCharCode((n>>8)&255);if(raw[i+3]!=='=')out+=String.fromCharCode(n&255);}return out;}
   const store=new Map();
   let failWriteKey=null,failRead=false;
-  function boot(){
+  function boot(acquiredKnowledge=true){
     const events={},nodes={};
     function canvas(){
       const handlers={};
@@ -1075,7 +1075,7 @@ function runTests(html,log,artSource=''){
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
     win.document=doc;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0])(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
   const a=boot(),g=a.game;check(g.getState().colony.pawns.length===3,'full game starts with three residents');
@@ -1620,6 +1620,50 @@ function runTests(html,log,artSource=''){
   store.set(saveKey,raw);check(au.load(),'reload initial autonomous state for debug shortcut');
   au.input('c');au.step(0);clickJoin(810,292);au.step(0);clickJoin(910,530);au.step(0);
   check(get().demoUnlocked&&!get().autonomous,'actual developer test-unlock button is explicit and marks provenance');
+  }
+
+  {
+  // The production source is unmodified here: unlocks must be earned, not
+  // inherited from the preceding acquired-knowledge regression fixtures.
+  store.clear();const researchUI=boot(false),ru=researchUI.game,canvas=researchUI.doc.getElementById('game');
+  const clickResearch=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  ru.setSpeed(0);
+  check(ru.developmentState().unlocked.length===0&&ru.developmentState().categories.every(c=>c.balance===0),'actual new game starts with locked technology and zero points');
+  const start=ru.getState().player;let mill=null;
+  for(let dx=-4;dx<=4&&!mill;dx++)for(let dy=-4;dy<=4&&!mill;dy++){
+    const x=Math.floor(start.x)+dx+.5,y=Math.floor(start.y)+dy+.5;
+    if(ru.canPlaceBuild('mill',x,y).accepted)mill={x,y};
+  }
+  check(!!mill&&ru.canPlaceBuild('bed',mill.x,mill.y).reason==='TECH_REQUIRED','actual placement gate rejects a new bed');
+  ru.input('b');ru.step(0);clickResearch(480,111);ru.step(0);
+  check(ru.getState().buildMode!=='bed','locked bed palette does not enter placement mode');
+  clickResearch(990,148);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
+  ru.input('escape');
+  const planned=ru.placeBuild('mill',mill.x,mill.y);check(planned.accepted&&ru.save(),'unlocked mill blueprint saves');
+  const fixture=JSON.parse(store.get(saveKey)),plot=fixture.colony.plots.find(p=>p.id===planned.id);
+  plot.status='built';plot.progress=12;fixture.colony.inventory.created.wood+=6;fixture.colony.inventory.consumed.wood+=6;
+  fixture.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});
+  store.set(saveKey,JSON.stringify(fixture));check(ru.load(),'paid mill fixture without any earned research points');
+  ru.input('c');ru.step(0);clickResearch(810,292);ru.step(0);clickResearch(900,183);ru.step(0);
+  check(ru.getState().developmentTab,'actual person tab opens development and research screen');
+  clickResearch(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
+  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory==='build','actual category research start');
+  clickResearch(535,566);ru.step(0);clickResearch(1230,327);ru.step(0);
+  check(ru.workState().residents[0].priorities.research===1,'actual tenth work cell enables research');
+  clickResearch(680,183);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
+  ru.setSpeed(6);for(let i=0;i<25&&!ru.developmentState().technologies[0].affordable;i++)ru.step(60);
+  ru.setSpeed(0);check(ru.developmentState().technologies[0].affordable&&ru.developmentState().researchEarned.build>=8,'real research job earns enough building points');
+  clickResearch(880,294);ru.step(0);
+  check(ru.developmentState().unlocked.includes('furniture')&&ru.developmentState().spent.build===8,'actual unlock button spends points and enables furniture');
+  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory===null&&!ru.developmentState().workers.length,'actual research stop releases the workstation');
+  check(ru.save(),'development and technology save');
+  const raw=store.get(saveKey),loaded=boot(false).game;
+  check(loaded.save()&&store.get(saveKey)===raw&&loaded.developmentState().unlocked.includes('furniture'),'unmodified game restores earned technology and ledger');
+  loaded.input('b');loaded.step(0);const loadedCanvas=canvas;
+  const unlocked=loaded.canPlaceBuild('bed',mill.x+1,mill.y);
+  check(unlocked.reason!=='TECH_REQUIRED'&&loaded.canPlaceFarm(mill.x+2,mill.y).reason==='TECH_REQUIRED','restored unlock affects only matching category');
+  const bad=JSON.parse(raw);bad.colony.development.spent.build=0;store.set(saveKey,JSON.stringify(bad));
+  check(!loaded.load()&&loaded.developmentState().unlocked.includes('furniture'),'full-game inconsistent spend is rejected without mutation');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;

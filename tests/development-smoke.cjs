@@ -66,6 +66,38 @@ function runDevelopmentTests(html,log=console.log){
  cpu.setWorkEnabled(false);check(until(cpu,()=>cpu.pawns[3].job?.type==='research',40),'CPU research proceeds with direct work globally off');
  check(until(cpu,()=>points(cpu,'farm')>0,20),'newcomer contributes to same civilization ledger');
  const st=cpu.snapshot();check(make().restore(st),'autonomous research save with global off is valid');
+
+ // Two game days with actual research, then unlocked farms and processing.
+ const x=make();check(builtFixture(x),'two-day research and production fixture');
+ const seed=x.snapshot();for(const [kind,n] of [['food',500],['water',500],['wood',80]]){seed.inventory.created[kind]+=n;seed.stock[kind]+=n;seed.inventory.stacks.push({id:'stack-'+seed.inventory.nextStackId++,kind,amount:n,place:'stock',owner:'camp',x:null,y:null});}
+ check(x.restore(seed),'finite physical supplies for long-run research');
+ x.setWorkPriority('settler-1','research',1);x.setWorkPriority('settler-2','farm',1);x.setWorkPriority('settler-3','production',1);
+ x.setResearch('farm');
+ const y=make();check(y.restore(x.snapshot()),'research replay starts from identical snapshot');
+ let audits=0,reloads=0,active=0,unlocks=0;
+ const command=(g,t)=>{
+   const s=g.developmentState();
+   if(s.researchCategory==='farm'&&s.technologies.find(q=>q.id==='wheat_cultivation').affordable){if(!g.unlockTechnology('wheat_cultivation')||!g.editFarm(true,10,9,11,10).accepted)throw Error('farm unlock failed');g.setResearch('production');return 1;}
+   if(s.researchCategory==='production'&&s.technologies.find(q=>q.id==='baking').affordable){if(!g.unlockTechnology('baking'))throw Error('baking unlock failed');g.setResearch('build');return 1;}
+   if(s.researchCategory==='build'&&s.technologies.find(q=>q.id==='furniture').affordable){if(!g.unlockTechnology('furniture'))throw Error('furniture unlock failed');g.setResearch(null);return 1;}
+   if(t>12000&&t%7200===0&&s.unlocked.includes('baking')){g.queueProduction('mill-1','mill');g.queueProduction('oven-1','bake');}
+   if(t===72000)g.setResearch('farm');if(t===108000)g.setResearch(null);
+   return 0;
+ };
+ let previous=x.developmentState();
+ for(let t=0;t<144000;t++){
+   unlocks+=command(x,t);command(y,t);x.update(1/60);y.update(1/60);
+   if((t+1)%120===0){
+     const s=x.state(),v=x.developmentState();
+     for(const c of v.categories){if(c.balance<0||Math.abs(c.earned-c.spent-c.balance)>1e-7||v.workEarned[c.id]+1e-8<previous.workEarned[c.id]||v.researchEarned[c.id]+1e-8<previous.researchEarned[c.id])throw Error('point ledger at '+t);}
+     if(new Set(s.reservations.map(q=>q.siteId)).size!==s.reservations.length||s.inventory.summary.some(q=>q.total+q.consumed!==s.inventory.created[q.kind]))throw Error('shared workstation / stock at '+t);
+     if(v.workers.length)active++;
+     previous=v;audits++;
+   }
+   if((t+1)%6000===0){if(JSON.stringify(x.snapshot())!==JSON.stringify(y.snapshot()))throw Error('development replay '+t);if(!y.restore(y.snapshot()))throw Error('development restore '+t);reloads++;}
+ }
+ const end=x.developmentState();
+ check(audits===1200&&reloads===24&&unlocks===3&&active>0&&end.unlocked.length===3&&end.workEarned.farm>0&&end.workEarned.production>0&&JSON.stringify(x.snapshot())===JSON.stringify(y.snapshot()),'two-day research replay: '+audits+' audits / '+reloads+' reloads / '+unlocks+' unlocks / '+active+' active research observations / '+x.productionState().completed.mill+' mill / '+x.productionState().completed.bake+' bake');
  log(count+' development checks passed');return count;
 }
 const fs=require('node:fs'),path=require('node:path');
