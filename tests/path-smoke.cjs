@@ -140,7 +140,7 @@ const playerCode=source.slice(source.indexOf('function updatePlayer('),source.in
 for(const running of [false,true]){
   const player={x:1.5,y:5.5,path:route(),step:0,footstepTimer:0,running};
   const update=new Function('player','astar','walkable','bodyClear',`
-    const steerHero=()=>false,colony={tickHero:()=>false};
+    const steerHero=()=>false,colony={tickHero:()=>false,heldCart:()=>null,cartSpeed:()=>1};
     const runToggle=false,cam={},playFootstep=()=>{},updateCloth=()=>{},reveal=()=>{},elapsed=0,weather='晴れ';
     ${playerCode}
     return updatePlayer;

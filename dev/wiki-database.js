@@ -53,6 +53,14 @@ function make(game,state,dev,articles,wardrobe){
   sheet(base,'sites','採集地点','stone','採集地点を右クリックすると主人公が採集・運搬します。備蓄に入るのは搬入完了時です。',
     ['品目','座標','残量','上限','住民1回','主人公1回'],dev.sites.map(s=>row([labels[s.kind],Math.floor(s.x)+', '+Math.floor(s.y),s.amount,s.max,
       gather.find(v=>v[0]===(s.kind==='water'?'採水':labels[s.kind]))[2],s.kind==='food'?6:8],materials[s.kind][2],materials[s.kind][3],'item:'+s.kind)));
+  const logistics=game.logisticsState();
+  sheet(base,'logistics','倉庫・荷車','build','完成数と保管中の合計。荷車は積み荷の個数を表示。行を開くと必要な資材を計算できます。',
+    ['設備','広さ','容量','木材','石材','完成数','保管・積載'],Object.entries(game.logisticsCatalog()).map(([k,d])=>{
+      const list=logistics.filter(q=>q.kind===k&&q.built),cart=k==='cart',hub=k==='hub';
+      const tip=cart?'右クリックで連結。木材なら40個、食料なら60個まで。':hub?'初期設置。左クリックして物流ガイドを開けます。':'左クリックで品目の許可と在庫目標を指定。';
+      return row([d.name,cart?'移動':d.size+'×'+d.size,cart?'40〜60':hub?'無制限':d.capacity,d.wood||0,d.stone||0,list.length,list.reduce((n,q)=>n+q.used,0)],
+        cart?'work-cart':'work-depot',tip,'',hub?null:{wood:d.wood,...(d.stone?{stone:d.stone}:{})});
+    }));
   const structures={
     wall:['部屋の囲い・防衛','B → 木壁。地面をドラッグして離すと連続配置できます。赤い×は除外されます。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
     door:['部屋の出入口','B → 木扉。開いていても部屋の境界になります。閉めるには扉のマスと移動予約を空けます。','work-doors'],

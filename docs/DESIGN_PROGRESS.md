@@ -1,6 +1,6 @@
 # Grit-Land Pixel — デザイン改善・改良進捗
 
-**最終更新：2026-12-12（JST）**
+**最終更新：2026-12-13（JST）**
 
 **対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.36 矢と投石
 
@@ -393,3 +393,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-015](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で下部の「研究」を「技術」（T）に変更。技術ツリーは分野タブ、効果と費用、2列の習得経路を表示。[医療の実画面](images/system/practice-tree.png)。建物（B）に薬草畑を追加し、畑の描画で緑の葉と薄紫の花を区別。仕事の研究列を廃止。キャラクター・敵の描画素材に変更なし。Linux Chromiumで開発版・単一HTML版を検証。
 
 [SYS-016](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で「施工」を廃止し、下部を9項目に変更。建物（B）に指示件数を表示。[マップ上の建築操作](images/system/map-construction.png)では設計図の進捗と停止理由、右下に現場別の操作を表示。木扉は左クリックで開閉。キャラクターや建物の絵は変更なし。開発版と単一HTML版でマウスとタッチ操作を Linux Chromium で確認。Windows・スマートフォン実機は未確認。[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4)
+
+[SYS-017](PIXEL_SYSTEM_LOGISTICS.md)（2026-12-13）で[村の中心と在庫表示](images/system/village-logistics.png)を追加。建物（B）に倉庫3種と共有荷車を追加し、マップで受入設定、在庫目標、積み荷、採集範囲を確認できる。村の中心の旗と木の床、荷車は既存の描画部品で表現。デザイン担当の素材は変更なし。Linux Chromiumで開発版と単一HTML版の操作を検証。倉庫上の住民に重なった場合は別の床マスを選択。Windowsとスマートフォン実機での入力と表示は次回確認。[ba786b7](https://github.com/takenoko-kun/grit-land_pixel/commit/ba786b7e24901308889cba7ee9f822b5e1eb0308)
