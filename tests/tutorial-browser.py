@@ -127,6 +127,8 @@ def detours(browser, url):
     page.wait_for_selector('[data-stage="walk"]')
     page.click("#lesson-chapters")
     page.locator("#lesson-list button").last.click()
+    page.wait_for_selector('[data-target="settings"]')
+    page.mouse.click(*center(page.locator("#lesson-marker")))
     page.wait_for_selector('[data-target="保存"]')
     page.evaluate("() => {Storage.prototype.setItem=()=>{throw Error('Simulated quota')}}")
     page.mouse.click(*center(page.locator("#lesson-marker")))

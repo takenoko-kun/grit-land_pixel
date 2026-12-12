@@ -1086,7 +1086,7 @@ function runTests(html,log,artSource=''){
   key('c');check(g.getState().colonyOpen,'C opens settlement management');g.step(1);
   a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:800,clientY:270,shiftKey:false});
   check(g.getState().workTab,'resident work settings button opens priority matrix');g.step(0);
-  a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:735,clientY:325,shiftKey:false});
+  a.doc.getElementById('game').handlers.pointerdown({button:0,clientX:664,clientY:325,shiftKey:false});
   check(g.workState().residents[0].priorities.stone===1,'work priority UI click enables stone gathering');
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
@@ -1106,11 +1106,11 @@ function runTests(html,log,artSource=''){
   keys2(' ');check(m.getState().simSpeed===6,'Space resumes prior speed');
   keys2('c');m.step(1);
   const click=(x,y)=>live.doc.getElementById('game').handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  click(450,565);m.step(1);check(m.getState().buildTab,'build management accessible from colony UI');
+  click(454,675);m.step(1);check(m.getState().buildTab,'build management accessible from colony UI');
   const plot=m.colonyState().plots[0];
   check(m.isWalkable(plot.x,plot.y),'blueprint tile initially walkable');
-  click(800,286);m.step(1);check(m.colonyState().plots[0].status==='planned','UI places wall blueprint');
-  click(800,396);m.step(1);check(m.colonyState().plots[1].status==='planned','UI places bed blueprint');
+  click(1140,250);m.step(1);check(m.colonyState().plots[0].status==='planned','UI places wall blueprint');
+  click(1140,330);m.step(1);check(m.colonyState().plots[1].status==='planned','UI places bed blueprint');
   for(let i=0;i<6&&!m.colonyState().plots.every(p=>p.status==='built');i++)m.step(600);
   check(m.colonyState().plots.every(p=>p.status==='built'),'generated map: gather wood, carry, build wall and bed');
   check(!m.isWalkable(plot.x,plot.y),'generated map: wall blocks path');
@@ -1289,9 +1289,9 @@ function runTests(html,log,artSource=''){
   // Integrated game UI: location breakdown uses the same ledger as simulation.
   store.clear();const logisticsUI=boot(),lg=logisticsUI.game,lc=logisticsUI.doc.getElementById('game');
   lg.setSpeed(0);lg.input('c');lg.step(0);
-  lc.handlers.pointerdown({button:0,clientX:565,clientY:565,shiftKey:false});
+  lc.handlers.pointerdown({button:0,clientX:578,clientY:675,shiftKey:false});
   check(lg.getState().stockTab&&lg.getState().colonyOpen&&!lg.getState().buildTab,'inventory summary is reachable from colony menu');
-  lg.step(0);lc.handlers.pointerdown({button:0,clientX:450,clientY:565,shiftKey:false});
+  lg.step(0);lc.handlers.pointerdown({button:0,clientX:82,clientY:675,shiftKey:false});
   check(!lg.getState().stockTab&&lg.getState().colonyOpen,'inventory view returns to resident management');
   const isolatedView=lg.inventoryState();isolatedView.stacks[0].amount=9999;
   check(lg.inventoryState().stacks[0].amount!==9999,'debug inventory view is a detached copy, not mutable state');
@@ -1304,7 +1304,7 @@ function runTests(html,log,artSource=''){
   // Actual game input, work matrix and pause-independent settings.
   store.clear();const workUI=boot(),wu=workUI.game,wcanvas=workUI.doc.getElementById('game');
   const clickWork=(x,y)=>wcanvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  wu.setSpeed(0);wu.input('c');wu.step(0);clickWork(705,565);wu.step(0);
+  wu.setSpeed(0);wu.input('c');wu.step(0);clickWork(206,675);wu.step(0);
   check(wu.getState().workTab&&wu.getState().colonyOpen&&!wu.getState().stockTab&&!wu.getState().buildTab,'work matrix accessible from colony menu');
   const workTicks=wu.getState().simTick,firstSetting=wu.workState().residents[0].priorities.build;
   for(let i=1;i<=5;i++){
@@ -1318,13 +1318,13 @@ function runTests(html,log,artSource=''){
   check(wu.save(),'save disabled work matrix state');
   const workLoad=boot().game;
   check(!workLoad.workState().enabled&&JSON.stringify(workLoad.workState().residents.map(p=>p.priorities))===workRawProfiles,'full-game reload preserves work settings and global switch');
-  clickWork(905,183);wu.step(0);clickWork(360,565);
+  clickWork(905,183);wu.step(0);clickWork(82,675);
   check(wu.workState().enabled&&!wu.getState().workTab&&wu.getState().colonyOpen,'matrix re-enable and resident menu navigation work');
   // Integrated build palette input, zoom and persistence.
   store.clear();const buildingUI=boot(),bu=buildingUI.game,bc=buildingUI.doc.getElementById('game');
   const clickBuild=(x,y,button=0)=>bc.handlers.pointerdown({button,clientX:x,clientY:y,shiftKey:false});
-  bu.setSpeed(0);bu.input('c');bu.step(0);clickBuild(450,565);bu.step(0);
-  clickBuild(810,212);bu.step(0);
+  bu.setSpeed(0);bu.input('c');bu.step(0);clickBuild(454,675);bu.step(0);
+  clickBuild(330,675);bu.step(0);
   check(bu.getState().buildMode==='wall'&&!bu.getState().colonyOpen,'free-building button opens world placement palette');
   clickBuild(589,112);bu.step(0);
   check(bu.getState().buildMode==='floor','world palette selects floor tool');
@@ -1424,9 +1424,9 @@ function runTests(html,log,artSource=''){
   manualSeed.colony.cleaning.dirt.push({x:areaPair.x,y:areaPair.y,types:{dust:{amount:.5,style:123}}});
   store.set(saveKey,JSON.stringify(manualSeed));
   check(du.load(),'test-only dirt seeded through valid save');
-  du.input('c');du.step(0);clickDirt(700,565);du.step(0);
+  du.input('c');du.step(0);clickDirt(206,675);du.step(0);
   check(du.getState().workTab,'work matrix is open for cleaning permission');
-  clickDirt(1033,368);du.step(0);
+  clickDirt(894,368);du.step(0);
   check(!du.workState().residents[1].cleanEnabled&&du.workState().residents[0].cleanEnabled,'independent cleaning ON/OFF button changes only chosen resident');
   du.input('c');du.input('b');du.step(0);clickDirt(820,148);du.step(0);clickDirt(880,110);du.step(0);
   check(du.getState().buildMode==='clean-manual','cleaning palette opens single tile manual tool');
@@ -1459,8 +1459,8 @@ function runTests(html,log,artSource=''){
   check(fu.getState().zoneAnchor?.x===farmPair.x&&fu.farmingState().tiles.length===0,'first farm corner changes no biological state');
   clickFarm(farmPair.b.x,farmPair.b.y);fu.step(0);
   check(fu.farmingState().counts.empty===2&&fu.getState().zoneAnchor===null,'second farm corner creates two fields');
-  fu.input('escape');fu.input('c');fu.step(0);clickFarm(700,565);fu.step(0);
-  clickFarm(1110,327);fu.step(0);
+  fu.input('escape');fu.input('c');fu.step(0);clickFarm(206,675);fu.step(0);
+  clickFarm(971,327);fu.step(0);
   check(fu.workState().residents[0].priorities.farm===1&&fu.workState().residents[1].priorities.farm===0,'actual work cell changes only selected farmer');
   fu.input('c');fu.setSpeed(6);
   for(let i=0;i<20&&fu.farmingState().counts.growing===0;i++)fu.step(120);
@@ -1506,7 +1506,7 @@ function runTests(html,log,artSource=''){
   check(pu.productionState().batches.length===1&&pu.productionState().batches[0].recipe==='bake','actual cancel tool removes station head only');
   clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
   pu.input('escape');for(const p of pu.colonyState().pawns)pu.setColonyPriority(p.id,'off');
-  pu.input('c');pu.step(0);clickProd(700,565);pu.step(0);clickProd(1170,327);pu.step(0);
+  pu.input('c');pu.step(0);clickProd(206,675);pu.step(0);clickProd(1048,327);pu.step(0);
   check(pu.workState().residents[0].priorities.production===1&&pu.workState().residents[1].priorities.production===0,'actual matrix changes independent production priority');
   pu.input('c');pu.setSpeed(6);
   // Inspect the live visual state while the already validated production fixture runs.
@@ -1557,7 +1557,7 @@ function runTests(html,log,artSource=''){
   check(pg.getState().personTab&&pg.getState().colonyOpen,'resident management opens real individual skills tab');
   check(pg.personState().every(p=>p.skills.length===4&&p.backgroundLabel&&p.traitLabel),'person view exposes four skill rows, background and trait');
   pg.step(120);check(JSON.stringify(pg.personState())===before&&pg.getState().simTick===tick,'viewing profiles while paused cannot grant XP');
-  clickPerson(535,566);pg.step(0);check(pg.getState().workTab&&!pg.getState().personTab,'person tab navigates back to work matrix');
+  clickPerson(206,675);pg.step(0);check(pg.getState().workTab&&!pg.getState().personTab,'person tab navigates back to work matrix');
   clickPerson(1100,183);pg.step(0);check(pg.getState().personTab&&!pg.getState().workTab,'work matrix opens person details');
   check(pg.save(),'game saves resident attributes');
   const raw=store.get(saveKey),loaded=boot().game;
@@ -1579,7 +1579,7 @@ function runTests(html,log,artSource=''){
   const saved=JSON.parse(store.get(saveKey)),p=saved.colony.pawns[0];
   p.mood={score:10,low:0,type:'stop',remaining:30,cooldown:120,memories:[{kind:'illness',remaining:60}],episodes:1};
   store.set(saveKey,JSON.stringify(saved));check(mu.load(),'full game restores active breakdown fixture');
-  const before=JSON.stringify(mu.moodState());mu.input('c');mu.step(0);clickMood(700,565);mu.step(0);
+  const before=JSON.stringify(mu.moodState());mu.input('c');mu.step(0);clickMood(206,675);mu.step(0);
   const oldPriority=mu.workState().residents[0].priorities.build;clickMood(438,327);mu.step(0);
   check(mu.workState().residents[0].priorities.build===oldPriority&&mu.workState().residents[0].breakdown==='stop','actual disabled work cell does not change prior setting');
   check(mu.moveResidents('settler-1',p.x+1,p.y)[0].reason==='BREAKDOWN','full-game movement API refuses affected resident');
@@ -1601,7 +1601,7 @@ function runTests(html,log,artSource=''){
   check(au.developerInfo().actors.some(a=>a.id===id&&a.profile&&a.name==='ダリア')&&au.moodState().relations.length===6,'new resident uses approved character art and social roster');
   check(JSON.stringify(before.inventory.created)===JSON.stringify(au.inventoryState().created),'invitation does not mint resources');
   const frozen=JSON.stringify(au.accessionState());au.step(60);check(JSON.stringify(au.accessionState())===frozen,'paused calendar never advances membership');
-  clickJoin(535,566);au.step(0);const priority=au.workState().residents[3].priorities.build;
+  clickJoin(206,675);au.step(0);const priority=au.workState().residents[3].priorities.build;
   clickJoin(438,456);au.step(0);
   check(au.workState().residents[3].priorities.build===priority&&au.workState().residents[3].membership.autonomous,'actual fourth-row work cell is locked');
   check(au.moveResidents(id,au.getState().player.x,au.getState().player.y)[0].reason==='AUTONOMOUS','actual move command rejects newcomer');
@@ -1644,13 +1644,13 @@ function runTests(html,log,artSource=''){
   plot.status='built';plot.progress=12;fixture.colony.inventory.created.wood+=6;fixture.colony.inventory.consumed.wood+=6;
   fixture.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});
   store.set(saveKey,JSON.stringify(fixture));check(ru.load(),'paid mill fixture without any earned research points');
-  ru.input('c');ru.step(0);clickResearch(810,292);ru.step(0);clickResearch(900,183);ru.step(0);
+  ru.input('c');ru.step(0);clickResearch(810,292);ru.step(0);clickResearch(702,675);ru.step(0);
   check(ru.getState().developmentTab,'actual person tab opens development and research screen');
   clickResearch(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
   clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory==='build','actual category research start');
-  clickResearch(535,566);ru.step(0);clickResearch(1193,327);ru.step(0);
+  clickResearch(206,675);ru.step(0);clickResearch(1125,327);ru.step(0);
   check(ru.workState().residents[0].priorities.research===1,'actual tenth work cell enables research');
-  clickResearch(680,183);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
+  clickResearch(702,675);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
   ru.setSpeed(6);for(let i=0;i<25&&!ru.developmentState().technologies[0].affordable;i++)ru.step(60);
   ru.setSpeed(0);check(ru.developmentState().technologies[0].affordable&&ru.developmentState().researchEarned.build>=8,'real research job earns enough building points');
   clickResearch(880,294);ru.step(0);
@@ -1674,14 +1674,14 @@ function runTests(html,log,artSource=''){
     const seed=JSON.parse(store.get(saveKey));seed.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});fixtureStock(seed.colony,'wood',4);
     store.set(saveKey,JSON.stringify(seed));check(mg.load(),'medical UI fixture with paid wood');
     check(mg.demoInjury('settler-1','leftLeg',100),'developer injury hook exposes missing limb');
-    mg.input('c');mg.step(0);clickMed(810,292);mg.step(0);clickMed(730,183);mg.step(0);
+    mg.input('c');mg.step(0);clickMed(810,292);mg.step(0);clickMed(826,675);mg.step(0);
     check(mg.getState().medicalTab,'person screen opens actual medical management');
     clickMed(630,452);mg.step(0);
     check(mg.medicalState().people[0].order?.mode==='prosthetic'&&mg.medicalState().people[0].order?.part==='leftLeg','actual prosthesis button queues selected limb');
     clickMed(375,518);mg.step(0);check(mg.medicalState().people[0].resting,'actual recuperation button stops ordinary work');
-    clickMed(535,566);mg.step(0);clickMed(1235,386);mg.step(0);
+    clickMed(206,675);mg.step(0);clickMed(1202,386);mg.step(0);
     check(mg.workState().residents[1].priorities.doctor===1,'actual eleventh work cell enables doctor');
-    clickMed(515,183);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
+    clickMed(826,675);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
     const pause=JSON.stringify(mg.medicalState());mg.step(60);check(JSON.stringify(mg.medicalState())===pause,'paused medical view never advances treatment');
     mg.setSpeed(6);for(let i=0;i<30&&mg.medicalState().prostheses===0;i++)mg.step(60);
     mg.setSpeed(0);check(mg.medicalState().prostheses===1&&mg.bodyState()[0].parts.find(p=>p.id==='leftLeg').prosthetic,'real medical jobs complete the UI-issued prosthesis');

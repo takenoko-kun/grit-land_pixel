@@ -57,7 +57,7 @@ function make(game,state,dev,articles,wardrobe){
     wall:['部屋の囲い・防衛','B → 木壁。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
     door:['部屋の出入口','B → 木扉。開いていても部屋の境界になります。閉めるには扉のマスと移動予約を空けます。','work-doors'],
     floor:['清掃しやすい床','設備とは別の層に置けます。設備を残すときは「床のみ撤去」を選びます。','work-demolish'],
-    bed:['休息・救助','最初の固定枠は C → 建築管理から指示可能。自由配置には建築の「家具作り」が必要です。','work-bed'],
+    bed:['休息・救助','最初の固定枠は 建物（N）から指示可能。自由配置には建築の「家具作り」が必要です。','work-bed'],
     mill:['研究・製粉','B → 食品生産。製粉と研究は同じ台を共用します。研究停止で台を空けるか、2台目を建てましょう。','work-research'],
     oven:['乾燥パン','B → 食品生産。建てるだけなら未習得でも可能です。使用には生産の「製パン」が必要です。','work-bread']
   };
@@ -71,7 +71,7 @@ function make(game,state,dev,articles,wardrobe){
       [r.id==='bake'?'乾燥パン':r.label,dev.defs[r.station].label,units(r.inputs,labels),labels[r.output]+' ×'+r.yield,r.seconds+'秒'],'work-bread',
       (r.id==='bake'?'製パンの習得が必要です。乾燥パンは食料に加算されます。':'製粉に技術は不要です。製粉台を研究中の人が使っていないか確認します。')+' 主拠点で完了した回数は'+production.completed[r.id]+'回です。',
       'item:'+(r.id==='bake'?'bread':'flour'),r.inputs,{label:labels[r.output],count:r.yield})));
-  sheet(base,'tech','研究・技術','book','C → 仕事管理 → 発展・研究。製粉台での研究1回は基準'+tech.researchSeconds+'秒で4 pt。分野ごとに残高を使います。',
+  sheet(base,'tech','研究・技術','book','研究（T）。製粉台での研究1回は基準'+tech.researchSeconds+'秒で4 pt。分野ごとに残高を使います。',
     ['技術','分野','必要pt','保有pt','状態','効果'],tech.technologies.map(t=>{
       const cat=tech.categories.find(v=>v.id===t.category);
       return row([t.label,cat.label,t.cost,round(cat.balance),t.unlocked?'習得済み':t.affordable?'習得可能':'未習得',t.description],
@@ -107,7 +107,7 @@ function make(game,state,dev,articles,wardrobe){
         const n=id==='clean'?(p.cleanEnabled?'ON':''):p.priorities[id];
         return n&&c.pawns.find(q=>q.id===p.id).body.deathTick===null?[p.name+' '+n]:[];
       });
-      return row([label,jobs[id][0],list.join('、')||'設定なし'],jobs[id][1],id==='clean'?'掃除は住民のON／OFFと清掃区域の優先順位を組み合わせます。':'C → 仕事管理。優先度を変えても現在の仕事は原則続きます。');
+      return row([label,jobs[id][0],list.join('、')||'設定なし'],jobs[id][1],id==='clean'?'掃除は住民のON／OFFと清掃区域の優先順位を組み合わせます。':'仕事（Z）。優先度を変えても現在の仕事は原則続きます。');
     }));
   sheet(people,'traits','経歴・性格','heart','通常の初期技能はLv.1〜4で、対応する経歴があると＋2。親から技能を継承した子どもには追加補正があります。',
     ['名称','区分','補正','活かし方'],[
@@ -172,7 +172,7 @@ function make(game,state,dev,articles,wardrobe){
   copy(nature,'water','水源・回復周期','water','world-water','採水地点の残量が上限に達するまでの回復周期。雨が降っている間は井戸でも川でも同じ速さです。');
   copy(nature,'purify','水質・浄化','sip','world-clean-water','川からの採水には食中毒のリスクがあります。濾過・煮沸は1回につき最大4個が対象です。');
   copy(nature,'food','食料の保存','food','world-spoilage','乾燥保存は1回最大3個で劣化速度が通常の8％に。冷却壺は飲水1につき300秒、備蓄8個分に有効です。');
-  copy(nature,'services','環境作業','rain','world-env-jobs','J → 環境で作業を有効にします。担当は C → 仕事管理で決めます。消火当番は J → 環境で個別に指定します。');
+  copy(nature,'services','環境作業','rain','world-env-jobs','J → 環境で作業を有効にします。担当は 仕事（Z）で決めます。消火当番は J → 環境で個別に指定します。');
   sheet(nature,'cleaning','床材・汚れ','grid','清掃に必要な作業量は汚れの量と係数を掛けて合計し、床材の倍率を掛けた値です。',
     ['種類','清潔度への影響','清掃の作業量','雨による軽減'],[
       ['木床','基礎 ＋0.2','×1','—'],['踏み固め','基礎 0','×1.3','—'],['土','基礎 −0.1','×1.6','—'],
@@ -229,8 +229,8 @@ function make(game,state,dev,articles,wardrobe){
     if(points[s.id])for(const r of s.rows)r.pos=center(points[s.id][r.i]);
   }
   const route=[
-    ['備蓄を回す','初日','C → 仕事管理で食料・採水と運搬を確認。食料と飲水が備蓄に戻るまで、研究や大きな工事は控えます。','食料 '+c.stock.food+' ／ 飲水 '+c.stock.water,'work-priority','items'],
-    ['最初の寝床を作る','初日','木材6が集まったら C → 建築管理。最初の固定枠は家具作りを習得する前から使えます。','使用できる寝床 '+built('bed')+'台','work-bed','buildings'],
+    ['備蓄を回す','初日','仕事（Z）で食料・採水と運搬を確認。食料と飲水が備蓄に戻るまで、研究や大きな工事は控えます。','食料 '+c.stock.food+' ／ 飲水 '+c.stock.water,'work-priority','items'],
+    ['最初の寝床を作る','初日','木材6が集まったら 建物（N）。最初の固定枠は家具作りを習得する前から使えます。','使用できる寝床 '+built('bed')+'台','work-bed','buildings'],
     ['製粉台で農業を研究','生産','木材6で製粉台を作り、1人の研究優先度を1に。農業8 ptで小麦栽培を習得します。','製粉台 '+built('mill')+'台 ／ 小麦栽培 '+(learned('wheat_cultivation')?'習得済み':'未習得'),'work-research','tech'],
     ['小麦をパンに変える','生産','農業担当で小麦を育てます。製パンを習得し、かまどを建て、研究を止めて製粉を開始します。小麦2と木材1から食料4が目安です。','小麦畑 '+c.farmingView.tiles.length+'マス ／ 製パン '+(learned('baking')?'習得済み':'未習得'),'work-bread','recipes'],
     ['最初の襲撃に備える','防衛','襲撃が来たら、どの段階でも防衛を優先。時間が止まっている間に住民の配置を決め、撃退後は徴兵を解除して治療を確認します。','襲撃 '+run.waves+'回 ／ 住民 '+run.living+'人','fight-pause','difficulty'],

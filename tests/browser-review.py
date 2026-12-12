@@ -308,7 +308,7 @@ def review(browser, url, out):
         }""")
         wait_for_paint(page)
         screenshot(page, "16-release-preview")
-        page.mouse.click(*game_point(page, 1050, 672))
+        page.mouse.click(*game_point(page, 330, 675))
         page.wait_for_function("window.__game.getState().buildMode === 'wall'")
         check(True, "command bar opens construction")
         page.keyboard.press("Escape")
