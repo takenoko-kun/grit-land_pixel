@@ -18,6 +18,7 @@ on:
       - 'tests/m4-transitions.cjs'
       - 'tests/body-smoke.cjs'
       - 'tests/medical-smoke.cjs'
+      - 'tests/defense-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -36,6 +37,7 @@ on:
       - 'tests/m4-transitions.cjs'
       - 'tests/body-smoke.cjs'
       - 'tests/medical-smoke.cjs'
+      - 'tests/defense-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -67,6 +69,8 @@ jobs:
         run: node tests/body-smoke.cjs
       - name: Run medical care regression
         run: node tests/medical-smoke.cjs
+      - name: Run defense and combat regression
+        run: node tests/defense-smoke.cjs
       - name: Run colony regression
         run: node tests/colony-smoke.cjs
       - name: Run M4 research interruption and autonomy boundary

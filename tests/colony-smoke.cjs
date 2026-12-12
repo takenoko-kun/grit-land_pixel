@@ -1075,7 +1075,7 @@ function runTests(html,log,artSource=''){
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
     win.document=doc;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0])(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0])(doc,win,960,540,(k,f)=>{const previous=events[k];events[k]=previous?e=>{previous(e);f(e);}:f;},()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
   const a=boot(),g=a.game;check(g.getState().colony.pawns.length===3,'full game starts with three residents');
@@ -1091,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v17'));legacy.version=16;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v16',legacyText);store.delete('grit-land-pixel-save-v17');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v16')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v18'));legacy.version=17;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v17',legacyText);store.delete('grit-land-pixel-save-v18');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v17')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1218,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v17';
-  check(safe.getState().saveStatus.version===17&&safe.getState().saveStatus.colonyVersion===19&&safe.save(),'new root v17 and colony v19 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v18';
+  check(safe.getState().saveStatus.version===18&&safe.getState().saveStatus.colonyVersion===20&&safe.save(),'new root v18 and colony v20 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===17&&good.colony.version===19&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===18&&good.colony.version===20&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1690,6 +1690,53 @@ function runTests(html,log,artSource=''){
     check(fresh.save()&&store.get(saveKey)===raw&&fresh.medicalState().prostheses===1,'full-game medicine state restores exactly');
     const invalid=JSON.parse(raw);invalid.colony.medical.prostheses++;store.set(saveKey,JSON.stringify(invalid));
     check(!fresh.load()&&fresh.medicalState().prostheses===1,'full-game malformed medical count rejected atomically');
+  }
+  {
+    // Defense uses the unmodified generated map and the same inputs as the player.
+    store.clear();const scene=boot(false),d=scene.game,node=scene.doc.getElementById('game');
+    const press=(key,repeat=false)=>scene.events.keydown({key,repeat,preventDefault(){}});
+    const mouse=(name,x,y,button=0)=>node.handlers[name]({pointerType:'mouse',pointerId:21,button,buttons:1,clientX:x,clientY:y});
+    const click=(x,y,button=0)=>{mouse('pointerdown',x,y,button);mouse('pointerup',x,y,button);d.step(0);};
+    const view=()=>d.defenseState();
+    d.setSpeed(0);d.step(0);
+    const points=d.colonyState().pawns.map(p=>d.worldToScreen(p.x,p.y));
+    const x=points.map(q=>q.x),y=points.map(q=>q.y);
+    mouse('pointerdown',Math.min(...x)-25,Math.min(...y)-60);
+    mouse('pointermove',Math.max(...x)+25,Math.max(...y)+10);
+    mouse('pointerup',Math.max(...x)+25,Math.max(...y)+10);d.step(0);
+    check(d.getState().selected.length===3,'defense selects all three founders');
+    press('v');press('v',true);d.step(0);
+    check(view().drafted===3,'V drafts once on keydown while paused');
+    click(165,345);click(60,402);
+    check(view().people.every(p=>p.weapon==='club'&&p.reaction==='fight'),'multiple equipment and response controls');
+    click(65,345);press('c');d.step(0);click(178,310);
+    check(d.getState().colonyOpen&&view().drafted===0,'work button releases while management remains open');
+    click(72,310);check(view().drafted===3,'edge control drafts with management open');
+    press('v');press('c');d.step(0);check(view().drafted===0,'V releases from management');
+    d.setSpeed(6);check(!d.demoRaid(-1,0)&&d.getState().simSpeed===6,'failed trial leaves prior speed intact');
+    click(184,275);
+    const enemy=view().enemies[0],t=d.getState().simTick;
+    check(enemy&&d.getState().simSpeed===0&&!d.demoRaid(),'trial interrupts 6x immediately and does not stack');
+    const q=d.worldToScreen(enemy.x,enemy.y);click(q.x,q.y-18,2);
+    check(view().drafted===3&&view().people.every(p=>p.target===enemy.id),'enemy right-click orders all selected residents');
+    const before=JSON.stringify(view());d.step(300);
+    check(d.getState().simTick===t&&JSON.stringify(view())===before,'no attacks, movement, or cooldown changes during pause');
+    check(d.save(),'paused defense save');
+    const resumed=boot(false).game;
+    check(resumed.getState().simSpeed===0&&JSON.stringify(resumed.defenseState())===before,'defense roster, target, count and pause restored');
+    resumed.input('space');
+    check(resumed.getState().simSpeed===1,'Space resumes the saved trial pause at 1x even after 6x');
+    d.setSpeed(6);resumed.setSpeed(6);d.step(3);resumed.step(3);
+    check(d.getState().simTick===t+18&&view().enemies[0].hp<100&&view().people.some(p=>p.lastAttack),'only newly requested ticks run after resume');
+    check(d.save(),'save during pursuit and attack cooldown');
+    const mid=boot(false).game;
+    for(const game of [mid,d,resumed])game.step(130);
+    check(!view().enemies.length&&view().drafted===3&&view().people.every(p=>!p.target),'repelled trial clears enemy without releasing guard positions');
+    check([mid,resumed].every(game=>JSON.stringify(game.colonyState())===JSON.stringify(d.colonyState())),'defense replay identical from paused and mid-combat saves');
+    check(d.demoInjury('settler-1','torso',94)&&view().drafted===2,'incapacity updates colony-wide draft count');
+    const old=JSON.stringify(view()),bad=JSON.parse(store.get(saveKey));
+    bad.colony.pawns[0].combat.target='enemy-404';store.set(saveKey,JSON.stringify(bad));
+    check(!d.load()&&JSON.stringify(view())===old&&d.getState().saveStatus.autoSaveSuspended,'invalid combat reference preserves live session and blocks auto-save');
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;

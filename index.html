@@ -977,6 +977,188 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     dehydration:{need:'thirst',low:10,recovered:35,gain:2.4,heal:3.2,label:'脱水'},
     exhaustion:{need:'rest',low:10,recovered:45,gain:1.8,heal:3,label:'疲労'}
   };
+  // SYS-502. Provisional combat values in simulation ticks (60 Hz).
+  const arms={bow:{range:7,damage:12,wait:108},club:{range:1.5,damage:18,wait:84}};
+  const reactions=['fight','flee','ignore'],enemies=[];
+  let nextEnemyId=1;
+  const initialCombat=()=>({drafted:false,weapon:'bow',reaction:'flee',response:null,target:null,lastAttack:null});
+  const copyCombat=c=>({...c,lastAttack:c.lastAttack&&{...c.lastAttack}});
+  const defending=p=>p.combat.drafted||p.combat.response!==null;
+  const distanceTo=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  function defenders(ids){
+    const requested=new Set(Array.isArray(ids)?ids:[ids]);
+    const group=ordered().filter(p=>requested.has(p.id));
+    return group.length&&group.length===requested.size&&!group.some(controlReason)?group:null;
+  }
+  function clearDefense(p){
+    p.combat.drafted=false;p.combat.target=null;p.combat.response=null;
+  }
+  function interruptForDefense(p){
+    cancelPatientCare(p);release(p);p.retry=0;
+  }
+  function setDraft(ids,value){
+    const group=defenders(ids);if(!group||typeof value!=='boolean')return false;
+    for(const p of group){
+      if(p.combat.drafted===value)continue;
+      interruptForDefense(p);clearDefense(p);
+      p.combat.drafted=value;
+      if(value)p.medical.resting=false;
+    }
+    return true;
+  }
+  function setWeapon(ids,value){
+    const group=defenders(ids);
+    if(!group||typeof value!=='string'||!Object.hasOwn(arms,value))return false;
+    for(const p of group)p.combat.weapon=value;
+    return true;
+  }
+  function setReaction(ids,value){
+    const group=defenders(ids);if(!group||!reactions.includes(value))return false;
+    for(const p of group){
+      const c=p.combat;
+      if(c.response&&c.reaction!==value)endResponse(p);
+      c.reaction=value;
+    }
+    return true;
+  }
+  function orderAttack(ids,id){
+    const group=defenders(ids);
+    if(!group||!enemies.some(e=>e.id===id))return false;
+    setDraft(ids,true);
+    for(const p of group)p.combat.target=id;
+    return true;
+  }
+  function spawnEnemy(x,y){
+    if(!Number.isInteger(x)||!Number.isInteger(y)||enemies.length>=5||nextEnemyId>=1e9)return false;
+    const t=cell({x,y});
+    if(hooks.inBounds?.(x,y)===false||!freeStop(null,t)||hooks.joinBlocked?.(t.x,t.y)||
+       pawns.some(p=>!dead(p)&&same(p,t))||enemies.some(e=>same(e,t)))return false;
+    const id='enemy-'+nextEnemyId++;
+    enemies.push({id,...t,hp:100,occupiedStop:t,reservedStop:null,path:[],lastAttack:null});
+    return id;
+  }
+  function copyEnemy(e){
+    return {...e,occupiedStop:e.occupiedStop&&{...e.occupiedStop},reservedStop:e.reservedStop&&{...e.reservedStop},
+      path:e.path.map(t=>({...t})),lastAttack:e.lastAttack&&{...e.lastAttack}};
+  }
+  function defenseSnapshot(){return {nextEnemyId,enemies:enemies.map(copyEnemy)};}
+  function defenseState(){
+    return {...defenseSnapshot(),drafted:pawns.filter(p=>p.combat.drafted).length,
+      people:ordered().map(p=>({id:p.id,name:p.name,...copyCombat(p.combat),reason:controlReason(p)}))};
+  }
+  // Both checks use the same map segment and closed-corner rules as movement.
+  function nearestVisible(p,targets,radius){
+    let best=null,d=Infinity;
+    for(const q of targets){
+      const n=distanceTo(p,q);
+      if(n<d&&visibleWithin(p,q,radius)){best=q;d=n;}
+    }
+    return best;
+  }
+  function firstReachable(p,choices){
+    let reachable=null;
+    for(const t of choices){
+      if(!freeStop(p,t))continue;
+      const a=candidate(p,t,reachable);
+      if(a&&a.path.length&&legalPath(p,a.path))return a;
+      if(!a&&!reachable)reachable=hooks.reachableFrom?.(p)||null;
+    }
+    return null;
+  }
+  function fleeTo(p){
+    const minDistance=t=>Math.min(...enemies.map(e=>distanceTo(t,e)));
+    const base=cell(p),limit=minDistance(p)+1,options=[];
+    for(const r of [4,8])for(const dx of [-r,0,r])for(const dy of [-r,0,r]){
+      if(!dx&&!dy)continue;
+      const t={x:base.x+dx,y:base.y+dy};
+      if(minDistance(t)>limit&&freeStop(p,t))options.push(t);
+    }
+    options.sort((a,b)=>minDistance(b)-minDistance(a)||distanceTo(p,a)-distanceTo(p,b)||a.x-b.x||a.y-b.y);
+    return firstReachable(p,options);
+  }
+  function endResponse(p){
+    if(p.combat.response==='flee'&&p.job?.type==='move')release(p);
+    p.combat.response=null;p.retry=0;
+  }
+  function selfDefense(p){
+    const c=p.combat;if(c.drafted||c.reaction==='ignore'||inBreak(p))return;
+    if(c.response==='flee'&&p.job?.type==='move')return;
+    const threat=nearestVisible(p,enemies,c.reaction==='flee'?7:arms[c.weapon].range);
+    if(!threat){if(c.response)endResponse(p);return;}
+    if(c.reaction==='fight'){
+      if(!c.response){interruptForDefense(p);c.response='fight';}
+    }else{
+      const a=fleeTo(p);if(!a)return;
+      clearJob(p);c.response='flee';
+      setMotion(p,{type:'move',siteId:null,anchor:a.target,remaining:0,orderId:null},a);
+    }
+  }
+  function attackEvent(p,q,weapon){
+    const d=distanceTo(p,q);
+    return {tick:colonyTick,weapon,dx:d?(q.x-p.x)/d:1,dy:d?(q.y-p.y)/d:0};
+  }
+  // A normal shot can be intercepted by another hostile, never by a resident.
+  function firstHostile(p,target){
+    const dx=target.x-p.x,dy=target.y-p.y,length=dx*dx+dy*dy;
+    let best=target,limit=1;
+    if(length===0)return best;
+    for(const e of enemies){
+      const t=((e.x-p.x)*dx+(e.y-p.y)*dy)/length;
+      if(t>0&&t<limit&&Math.hypot(e.x-p.x-t*dx,e.y-p.y-t*dy)<.35&&visibleWithin(p,e,arms.bow.range)){
+        best=e;limit=t;
+      }
+    }
+    return best;
+  }
+  function defend(p){
+    const c=p.combat;
+    if(!(c.drafted||c.response==='fight')||p.job||!p.occupiedStop||
+       c.lastAttack&&colonyTick-c.lastAttack.tick<arms[c.lastAttack.weapon].wait)return;
+    const weapon=arms[c.weapon],priority=enemies.find(e=>e.id===c.target);
+    let target=priority&&visibleWithin(p,priority,weapon.range)?priority:nearestVisible(p,enemies,weapon.range);
+    if(!target)return;
+    if(c.weapon==='bow')target=firstHostile(p,target);
+    c.lastAttack=attackEvent(p,target,c.weapon);
+    target.hp-=weapon.damage*bodyCapability(p,'work');
+    if(target.hp>0)return;
+    enemies.splice(enemies.indexOf(target),1);
+    for(const q of pawns){
+      if(q.combat.target===target.id)q.combat.target=null;
+      if(!enemies.length&&q.combat.response)endResponse(q);
+    }
+    if(!enemies.length)announce('防衛成功。徴兵中の住民は配置を維持します',5);
+  }
+  function chase(e,targets){
+    const choices=[];
+    for(const q of targets){
+      const base=cell(q);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+        const t={x:base.x+dx,y:base.y+dy};
+        if(!same(t,q)&&!same(t,e)&&freeStop(e,t)&&visibleWithin(t,q,arms.club.range))choices.push(t);
+      }
+    }
+    choices.sort((a,b)=>distanceTo(e,a)-distanceTo(e,b)||a.x-b.x||a.y-b.y);
+    const a=firstReachable(e,choices);if(a){e.reservedStop=a.target;e.path=a.path;}
+  }
+  function updateEnemies(dt){
+    const residents=ordered();
+    for(const e of enemies){
+      const targets=residents.filter(p=>!dead(p)&&!down(p));
+      const q=nearestVisible(e,targets,arms.club.range);
+      if(q&&freeStop(e,e)){
+        e.occupiedStop=cell(e);e.reservedStop=null;e.path=[];
+        if(e.lastAttack&&colonyTick-e.lastAttack.tick<120)continue;
+        // Use a stable sequence independent of render frames and unrelated RNG.
+        const parts=bodyIds.filter(k=>!q.body.parts[k].missing);
+        const part=parts[(Math.floor(colonyTick/120)+Number(e.id.slice(6)))%parts.length];
+        e.lastAttack=attackEvent(e,q,'club');injureResident(q.id,part,18);
+      }else{
+        if(!e.path.length&&colonyTick%30===1)chase(e,targets);
+        if(e.path.length)advancePath(e,dt,.85);
+      }
+    }
+  }
+
   // SYS-500: provisional six-part body model. No damage from needs or dirt.
   const bodyLabels={head:'頭',torso:'胴',leftArm:'左腕',rightArm:'右腕',leftLeg:'左脚',rightLeg:'右脚'};
   const bodyIds=Object.keys(bodyLabels),limb=id=>id!=='head'&&id!=='torso';
@@ -1002,6 +1184,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return {status:dead(p)?'dead':down(p)?'down':'alive',deathTick:b.deathTick,parts,moveFactor:bodyCapability(p,'move'),workFactor:bodyCapability(p,'work')};
   }
   function stopForBody(p){
+    clearDefense(p);
     cancelPatientCare(p);clearJob(p);p.retry=0;p.reservedStop=null;
     if(dead(p)){p.occupiedStop=null;p.waitingStop=false;}
     else if(freeStop(p,p)){p.occupiedStop=cell(p);p.waitingStop=false;}
@@ -1074,8 +1257,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const medicalPatient=id=>pawns.find(p=>p.id===id)||null;
   const carriedBy=p=>{const q=p?.id?medicalHolder(p):null;return q?.job?.type==='rescueCarry'?q:null;};
   const bedPatient=(bed,except=null)=>pawns.find(q=>q!==except&&!dead(q)&&same(q,bed)&&q.occupiedStop&&(down(q)||q.medical.resting));
-  const rescueBedClaim=(t,p)=>pawns.some(q=>rescueJob(q.job?.type)&&q.job.patientId!==p.id&&same(getPlot(q.job.siteId)||{x:Infinity,y:Infinity},t));
-  const stationaryPatient=p=>!p.job||p.job.type==='rest'&&p.job.phase==='working';
+  const rescueBedClaim=(t,p)=>pawns.some(q=>rescueJob(q.job?.type)&&q.job.patientId!==p?.id&&same(getPlot(q.job.siteId)||{x:Infinity,y:Infinity},t));
+  const stationaryPatient=p=>!defending(p)&&(!p.job||p.job.type==='rest'&&p.job.phase==='working');
   const validSurgery=(body,order,min=40)=>!!order&&limb(order.part)&&Object.hasOwn(body.parts,order.part)&&(order.mode==='prosthetic'?body.parts[order.part].missing&&!body.parts[order.part].prosthetic:order.mode==='amputate'&&!body.parts[order.part].missing&&partDamage(body.parts[order.part])>=min);
   function careTarget(p){
     if(dead(p)||!stationaryPatient(p))return null;
@@ -1144,7 +1327,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     return false;
   }
-  function medicalState(){return {...medicalTotals,woodCost:PROSTHETIC_WOOD,people:ordered().map(p=>({id:p.id,name:p.name,...copyMedical(p.medical),body:bodyView(p),doctor:medicalHolder(p)?.id||null,careQuality:medicalHolder(p)?careQuality(medicalHolder(p),p):null,canRest:!controlReason(p),priority:p.priorities.doctor})),workers:ordered().filter(p=>medicalJob(p.job?.type)).map(p=>({id:p.id,name:p.name,patientId:p.job.patientId,mode:p.job.medicalMode,part:p.job.medicalPart,phase:p.job.phase,type:p.job.type,bedId:rescueJob(p.job.type)?p.job.siteId:null,remaining:p.job.remaining}))};}
+  function medicalState(){return {...medicalTotals,woodCost:PROSTHETIC_WOOD,people:ordered().map(p=>({id:p.id,name:p.name,...copyMedical(p.medical),body:bodyView(p),doctor:medicalHolder(p)?.id||null,careQuality:medicalHolder(p)?careQuality(medicalHolder(p),p):null,canRest:!controlReason(p)&&(!defending(p)||p.medical.resting),priority:p.priorities.doctor})),workers:ordered().filter(p=>medicalJob(p.job?.type)).map(p=>({id:p.id,name:p.name,patientId:p.job.patientId,mode:p.job.medicalMode,part:p.job.medicalPart,phase:p.job.phase,type:p.job.type,bedId:rescueJob(p.job.type)?p.job.siteId:null,remaining:p.job.remaining}))};}
   // SYS-400. Individual aptitude is independent of permission, health,
   // inventory and appearance. Use the approved M4 provisional balance.
   const skillIds=['build','farm','production','research'],skillLabels={build:'建築',farm:'農業',production:'生産',research:'研究'};
@@ -1274,7 +1457,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(old)old.remaining=moodRules.memorySeconds;
     else {m.memories.push({kind,remaining:moodRules.memorySeconds});m.memories.sort((a,b)=>Object.keys(memoryDefs).indexOf(a.kind)-Object.keys(memoryDefs).indexOf(b.kind));}
   }
-  function socialNear(a,b,radius=2.5){
+  function visibleWithin(a,b,radius=2.5){
     if(Math.hypot(a.x-b.x,a.y-b.y)>radius)return false;
     if(!valid(a.x,a.y)||!valid(b.x,b.y))return false;
     if(hooks.segmentClear)return hooks.segmentClear(a.x,a.y,b.x,b.y);
@@ -1296,7 +1479,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const id=rel.a===p.id?rel.b:rel.b===p.id?rel.a:null;
       if(!id)continue;
       const q=pawns.find(v=>v.id===id);
-      if(q&&!dead(q)&&!down(q)&&socialNear(p,q)){nearby++;total+=rel.value;}
+      if(q&&!dead(q)&&!down(q)&&visibleWithin(p,q)){nearby++;total+=rel.value;}
     }
     return {base:12,food:p.food*.23,water:p.thirst*.20,rest:p.rest*.18,health:healthScore(p)*.24,
       environment:cap(cleanliness*(p.person.trait==='tidy'?9:5),-12,4),personality:p.person.trait==='calm'?4:0,
@@ -1313,10 +1496,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function socialSnapshot(){return {timer:socialTimer,randomState:moodRandomState,damagedWood,relations:relations.map(v=>({...v}))};}
   function moodState(){return {...socialSnapshot(),rules:{...moodRules},people:ordered().map(moodView)};}
   function nearbyDamageCandidate(p){
-    return inventory.stacks.filter(s=>s.kind==='wood'&&(s.place==='stock'||s.place==='ground')&&reservedAmount(s.id)===0&&stackPoint(s)&&socialNear(p,stackPoint(s),1.5))
+    return inventory.stacks.filter(s=>s.kind==='wood'&&(s.place==='stock'||s.place==='ground')&&reservedAmount(s.id)===0&&stackPoint(s)&&visibleWithin(p,stackPoint(s),1.5))
       .sort((a,b)=>Math.hypot(p.x-stackPoint(a).x,p.y-stackPoint(a).y)-Math.hypot(p.x-stackPoint(b).x,p.y-stackPoint(b).y)||stackOrder(a,b))[0]||null;
   }
   function beginBreak(p){
+    clearDefense(p);
     const m=p.mood,type=Object.keys(breakDefs)[Math.floor(moodRandom()*3)];
     // Pick before releasing this pawn's cargo/source reservations: an item
     // dropped by the interruption must not become an instant damage target.
@@ -1347,7 +1531,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       socialTimer=Math.max(0,socialTimer-moodRules.socialSeconds);
       for(const rel of relations){
         const a=pawns.find(p=>p.id===rel.a),b=pawns.find(p=>p.id===rel.b);
-        if(!a||!b||dead(a)||dead(b)||down(a)||down(b)||inBreak(a)||inBreak(b)||a.job?.phase==='moving'||b.job?.phase==='moving'||!socialNear(a,b))continue;
+        if(!a||!b||dead(a)||dead(b)||down(a)||down(b)||inBreak(a)||inBreak(b)||a.job?.phase==='moving'||b.job?.phase==='moving'||!visibleWithin(a,b))continue;
         const delta=a.mood.score>=55&&b.mood.score>=55?4:a.mood.score<40||b.mood.score<40?-4:0;
         rel.value=cap(rel.value+delta,-100,100);
       }
@@ -1616,7 +1800,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const plots=[...fixedPlots.values()].map(p=>({...p,status:'empty',progress:0,closed:false,demolish:false,demolishProgress:0}));
   const reservations=new Map();
   function pawnShell(s,i){
-    return {id:'settler-'+(i+1),name:['リナ','ガルド','ミラ','ダリア'][i]||'住民'+(i+1),x:s.x,y:s.y,occupiedStop:null,reservedStop:null,waitingStop:false,food:86-i*5,thirst:100,rest:91-i*4,conditions:{starvation:0,dehydration:0,exhaustion:0},body:initialBody(),medical:initialMedical(i),needRetry:0,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14,22][i%4],clothLight:[20,31,16,23][i%4],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}};
+    return {id:'settler-'+(i+1),name:['リナ','ガルド','ミラ','ダリア'][i]||'住民'+(i+1),x:s.x,y:s.y,occupiedStop:null,reservedStop:null,waitingStop:false,food:86-i*5,thirst:100,rest:91-i*4,conditions:{starvation:0,dehydration:0,exhaustion:0},body:initialBody(),combat:initialCombat(),medical:initialMedical(i),needRetry:0,cargo:null,job:null,path:[],retry:0,dir:6,walking:false,step:0,clothDark:[18,30,14,22][i%4],clothLight:[20,31,16,23][i%4],clothL:{x:-8,y:-31},clothR:{x:8,y:-31}};
   }
   const pawns=layout.starts.map((s,i)=>({...pawnShell(s,i),person:initialPerson(i),mood:initialMood(),membership:founderMembership(),priorities:initialProfile(i),cleanEnabled:true}));
   function relationPairs(rows){const pairs=[];for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++)pairs.push({a:rows[i].id,b:rows[j].id,value:0});return pairs;}
@@ -1784,7 +1968,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const ordered=()=>pawns.slice().sort((a,b)=>Number(a.id.split('-').pop())-Number(b.id.split('-').pop()));
   const cell=t=>({x:Math.floor(t.x)+.5,y:Math.floor(t.y)+.5});
   const pointOK=t=>t&&Number.isFinite(t.x)&&Number.isFinite(t.y)&&Math.abs(t.x)<1e6&&Math.abs(t.y)<1e6;
-  const freeStop=(p,t)=>pointOK(t)&&valid(t.x,t.y)&&!rescueBedClaim(t,p)&&!pawns.some(q=>q!==p&&((q.occupiedStop&&same(q.occupiedStop,t))||(q.reservedStop&&same(q.reservedStop,t))));
+  function freeStop(p,t){
+    if(!pointOK(t)||!valid(t.x,t.y)||rescueBedClaim(t,p))return false;
+    const claimed=q=>q!==p&&(q.occupiedStop&&same(q.occupiedStop,t)||q.reservedStop&&same(q.reservedStop,t));
+    return !pawns.some(claimed)&&!enemies.some(claimed);
+  }
   function pathTo(p,t){
     if(!pointOK(t)||!valid(t.x,t.y)||!valid(p.x,p.y))return null;
     if(same(p,t))return [];
@@ -1897,6 +2085,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const p=pawns.find(q=>q.id===id);
     if(!p)return {accepted:false,reason:'UNKNOWN_RESIDENT'};
     if(controlReason(p))return {accepted:false,reason:controlReason(p)};
+    if(defending(p))return {accepted:false,reason:'DEFENDING'};
     if(!p.cleanEnabled)return {accepted:false,reason:'CLEAN_OFF'};
     if(!pointOK({x,y})||areaTileReason(x,y))return {accepted:false,reason:'INVALID_TILE'};
     const t=cell({x,y}),k=cleanKey(t.x,t.y);
@@ -2018,6 +2207,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(controlReason(p)){results.push({id:p.id,accepted:false,reason:controlReason(p)});continue;}
       if(!anchor||hooks.inBounds?.(anchor.x,anchor.y)===false){results.push({id:p.id,accepted:false,reason:'OUT_OF_BOUNDS'});continue;}
       const j=p.job;
+      p.combat.target=null;p.combat.response=null;
       // Repeated orders to an unchanged, still valid destination are idempotent.
       if(j?.type==='move'&&same(j.anchor,anchor)&&freeStop(p,j.target)){
         results.push({id:p.id,accepted:true,target:{...j.target}});continue;
@@ -2036,10 +2226,10 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function cancelMove(id){
     const p=pawns.find(v=>v.id===id);if(!p||controlReason(p)||p.job?.type!=='move')return false;
-    release(p);p.retry=.8;return true;
+    p.combat.target=null;p.combat.response=null;release(p);p.retry=.8;return true;
   }
   function stopState(){
-    const collect=k=>ordered().flatMap(p=>p[k]?[{pawnId:p.id,...p[k]}]:[]);
+    const collect=k=>[...ordered(),...enemies].flatMap(p=>p[k]?[{pawnId:p.id,...p[k]}]:[]);
     return {stopReservations:collect('reservedStop'),stopOccupancy:collect('occupiedStop'),waitingForStop:ordered().filter(p=>p.waitingStop).map(p=>p.id)};
   }
   // Legacy snapshots can contain several idle residents on the same tile.
@@ -2168,8 +2358,13 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(workPosition(j.type,site,cell(j.target),valid,j.anchor))a=candidate(p,j.target);
     const detail={};
     if(!a){p.reservedStop=null;a=j.type==='move'?normalStop(p,anchor,null,detail):jobStop(p,j.type,site,anchor);}
-    if(a){setMotion(p,{...j,anchor},a);return true;}
-    const manual=j.type==='move';
+    if(a){
+      setMotion(p,{...j,anchor},a);
+      if(!a.path.length&&p.combat.response==='flee')endResponse(p);
+      return true;
+    }
+    const manual=j.type==='move'&&p.combat.response!=='flee';
+    if(p.combat.response==='flee')p.combat.response=null;
     release(p);p.retry=.8;
     if(manual){if(j.orderId&&hooks.moveFailed)hooks.moveFailed(j.orderId,p.id,detail.reason||'NO_STOP');else announce(p.name+'：停止できる場所がありません',5);}
     return false;
@@ -2179,19 +2374,29 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!p.reservedStop||!freeStop(p,p.reservedStop)||!p.path.length||!stepAllowed(p,p.path[0])){
       if(!replan(p)||p.job?.phase!=='moving')return;
     }
-    const t=p.path[0];if(!t)return;
-    const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),factor=moveFactor(p)*(p.job.type==='rescueCarry'?.65:1),step=2.5*factor*dt;
+    const factor=moveFactor(p)*(p.job.type==='rescueCarry'?.65:1);
+    if(advancePath(p,dt,factor)){
+      p.job.phase='working';
+      if(p.job.type==='move'||p.job.type==='settle'){
+        const cooldown=p.job.type==='settle'?Math.max(.8,p.retry):.8;
+        clearJob(p);p.retry=cooldown;
+        if(p.combat.response==='flee')endResponse(p);
+      }
+    }
+  }
+  function advancePath(p,dt,factor){
+    const t=p.path[0];if(!t)return false;
+    const x=t.x+.5,y=t.y+.5,dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),step=2.5*factor*dt;
     // The old occupancy ends at actual movement, not merely at order admission.
     if(d>.001)p.occupiedStop=null;
     if(d<=step+.001){
       p.x=x;p.y=y;p.path.shift();
       if(!p.path.length){
-        p.occupiedStop={...p.reservedStop};p.reservedStop=null;p.job.phase='working';
-        if(p.job.type==='move'||p.job.type==='settle'){const cooldown=p.job.type==='settle'?Math.max(.8,p.retry):.8;clearJob(p);p.retry=cooldown;}
-        return;
+        p.occupiedStop={...p.reservedStop};p.reservedStop=null;
+        return true;
       }
     }else{p.x+=dx/d*step;p.y+=dy/d*step;}
-    if(d>.001){p.walking=true;p.step+=dt*10*factor;p.dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;}
+    if(p.job&&d>.001){p.walking=true;p.step+=dt*10*factor;p.dir=(Math.round((Math.atan2(dy,dx)+Math.PI)/(Math.PI/4))+8)%8;}
   }
   function threatensCell(p,plot){
     return !dead(p)&&(same(p,plot)||p.reservedStop&&same(p.reservedStop,plot)||p.occupiedStop&&same(p.occupiedStop,plot));
@@ -2207,7 +2412,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // Test a hypothetical obstacle synchronously. Keep every accepted stop and
   // every live work reservation; only publish new paths after all checks pass.
   function completeWall(plan){
-    const actors=[...ordered().filter(p=>!dead(p)),...(hooks.otherMovers?.()||[])];
+    const actors=[...ordered().filter(p=>!dead(p)),...enemies,...(hooks.otherMovers?.()||[])];
     if(actors.some(q=>threatensCell(q,plan))||inventory.stacks.some(s=>s.place==='ground'&&same(s,plan))||hooks.canBlock?.(plan)===false)return false;
     if(!hooks.setWall)return true;
     const replacements=[];let committed=false;
@@ -2424,13 +2629,18 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(regular(p.job?.type)&&!permitted(p,p.job)){release(p);p.retry=0;}
       updateHealth(p,dt);if(carriedBy(p))continue;updateBody(p,dt);if(down(p)){if(!p.occupiedStop&&freeStop(p,p)){p.occupiedStop=cell(p);p.waitingStop=false;}continue;}updateMood(p,dt);
       p.needRetry=Math.max(0,p.needRetry-dt);
+      if(enemies.length&&colonyTick%60===1)selfDefense(p);
       const ordinary=normalJob(p.job),sleep=p.job?.type==='rest',manual=p.job?.type==='clean'&&p.job.cleanMode==='manual';
       if((ordinary||sleep||manual)&&p.needRetry<=0&&((ordinary&&(p.rest<=30||p.food<=35||p.thirst<=35))||((sleep||manual)&&(p.food<=10||p.thirst<=10)))){
         p.needRetry=.8;
         startNeed(p,needPlan(p,sleep||manual));
       }
-      if(!p.job){p.retry-=dt;if(p.retry<=0){if(p.waitingStop||!p.occupiedStop||!freeStop(p,p.occupiedStop))recoverStop(p);if(!p.job&&!p.waitingStop)choose(p);p.retry=.8;}}
+      if(!p.job){p.retry-=dt;if(p.retry<=0){if(p.waitingStop||!p.occupiedStop||!freeStop(p,p.occupiedStop))recoverStop(p);if(!p.job&&!p.waitingStop&&!defending(p))choose(p);p.retry=.8;}}
       if(p.job){if(p.job.phase==='moving'){const x=Math.floor(p.x),y=Math.floor(p.y);advance(p,dt);if(p.job?.type==='rescueCarry'){const q=medicalPatient(p.job.patientId);if(q){q.x=p.x;q.y=p.y;}}if(x!==Math.floor(p.x)||y!==Math.floor(p.y))emitDirt('mud',p.x,p.y,.10);}else{p.walking=false;work(p,dt);}}
+    }
+    if(enemies.length){
+      for(const p of ordered())defend(p);
+      if(enemies.length)updateEnemies(dt);
     }
     invalidateMedicalTargets();updateSocial(dt);
   }
@@ -2466,7 +2676,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return true;
   }
   function cancelResidentAction(id){
-    const p=pawns.find(p=>p.id===id);if(!p||controlReason(p)||!p.job)return false;
+    const p=pawns.find(p=>p.id===id);if(!p||controlReason(p))return false;
+    if(p.combat.target&&p.job?.type!=='move'){p.combat.target=null;return true;}
+    if(!p.job)return false;
     if(p.job.type==='move')return cancelMove(id);
     if(!regular(p.job.type))return false;
     release(p);p.retry=3;return true;
@@ -2485,7 +2697,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
     if(same(t,camp)||sites.some(s=>same(s,t))||plotAt(x,y,layer)||farmAt(x,y)||layer==='structure'&&zoneAt(x,y))return 'OCCUPIED';
     if(inventory.stacks.some(s=>s.place==='ground'&&same(s,t)))return 'ITEMS';
-    if([...pawns,...(hooks.otherMovers?.()||[])].some(p=>threatensCell(p,t)))return 'RESERVED';
+    if([...pawns,...enemies,...(hooks.otherMovers?.()||[])].some(p=>threatensCell(p,t)))return 'RESERVED';
     return null;
   }
   function placeBuild(kind,x,y){
@@ -2535,7 +2747,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     p.closed=closed;announce(closed?'木扉を閉じました':'木扉を開きました');return true;
   }
   function plotSnapshot(p){return {id:p.id,kind:p.kind,x:p.x,y:p.y,status:p.status,materials:p.materials,progress:p.progress,closed:p.closed,demolish:p.demolish,demolishProgress:p.demolishProgress};}
-  function snapshot(){return {version:19,medical:{...medicalTotals},development:developmentSnapshot(),accession:accessionSnapshot(),social:socialSnapshot(),production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
+  function snapshot(){return {version:20,defense:defenseSnapshot(),medical:{...medicalTotals},development:developmentSnapshot(),accession:accessionSnapshot(),social:socialSnapshot(),production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
   // Validate an isolated candidate; do not modify live walls, jobs or inventory.
   // The returned closure commits only already-validated, copied values.
   function prepareRestore(s){
@@ -2555,7 +2767,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       return result;
     }
     try{
-      if(!record(s)||s.version!==19||!integer(s.nextPlotId,1,Number.MAX_SAFE_INTEGER)||!integer(s.nextZoneId,1,Number.MAX_SAFE_INTEGER)||typeof s.workEnabled!=='boolean'||!fields(s.stock,resources)||resources.some(k=>!integer(s.stock[k],0,1e9)))reject();
+      if(!record(s)||s.version!==20||!integer(s.nextPlotId,1,Number.MAX_SAFE_INTEGER)||!integer(s.nextZoneId,1,Number.MAX_SAFE_INTEGER)||typeof s.workEnabled!=='boolean'||!fields(s.stock,resources)||resources.some(k=>!integer(s.stock[k],0,1e9)))reject();
       const newStock=Object.fromEntries(resources.map(k=>[k,s.stock[k]]));
       const med=s.medical;if(!fields(med,['treated','amputations','prostheses','rescued'])||Object.values(med).some(n=>!integer(n,0,1e9)))reject();
       const dvl=s.development,techIds=Object.keys(technologies);
@@ -2710,10 +2922,51 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         }
         return true;
       }
+      function checkAttack(a,first,last,enemy=false){
+        if(a===null)return;
+        if(!fields(a,['tick','weapon','dx','dy'])||!integer(a.tick,first,last)||
+           !['bow','club'].includes(a.weapon)||enemy&&a.weapon!=='club'||
+           !finite(a.dx,-1,1)||!finite(a.dy,-1,1)||Math.abs(Math.hypot(a.dx,a.dy)-1)>1e-8)reject();
+      }
+      const def=s.defense;
+      if(!fields(def,['nextEnemyId','enemies'])||!integer(def.nextEnemyId,1,1e9)||
+         !Array.isArray(def.enemies)||def.enemies.length>5)reject();
+      let previousEnemy=0;
+      const newEnemies=def.enemies.map(e=>{
+        if(!fields(e,['id','x','y','hp','occupiedStop','reservedStop','path','lastAttack'])||
+           typeof e.id!=='string'||!pointOK(e)||!canWalk(e.x,e.y)||!finite(e.hp,0,100)||e.hp===0)reject();
+        const number=Number(e.id.slice(6));
+        if(!integer(number,previousEnemy+1,def.nextEnemyId-1)||e.id!=='enemy-'+number)reject();
+        previousEnemy=number;
+        checkAttack(e.lastAttack,1,accession.tick,true);
+        const oc=e.occupiedStop,rs=e.reservedStop;
+        if(!Array.isArray(e.path)||oc===null&&rs===null)reject();
+        if(oc!==null){claim(oc,e.id);if(!same(oc,e))reject();}
+        if(rs!==null){
+          claim(rs,e.id);
+          if(!e.path.length||!pathOK(e,e.path,rs))reject();
+        }else if(e.path.length)reject();
+        return copyEnemy(e);
+      });
+      function checkCombat(v,cpu){
+        const c=v.combat,j=v.job;
+        if(!fields(c,['drafted','weapon','reaction','response','target','lastAttack'])||
+           typeof c.drafted!=='boolean'||!['bow','club'].includes(c.weapon)||!reactions.includes(c.reaction))reject();
+        checkAttack(c.lastAttack,Math.max(1,v.membership.joinedTick),v.body.deathTick??accession.tick);
+        if(cpu&&(c.drafted||c.weapon!=='bow'||c.reaction!=='flee'||c.lastAttack))reject();
+        if(c.target!==null&&(!c.drafted||!newEnemies.some(e=>e.id===c.target)))reject();
+        if(c.drafted&&(c.response!==null||v.medical.resting))reject();
+        if(c.response!==null&&(!newEnemies.length||c.response!==c.reaction||!['fight','flee'].includes(c.response)))reject();
+        if(defending(v)){
+          if(dead(v)||down(v)||v.mood.type||j&&!['move','settle'].includes(j.type))reject();
+          if(c.response==='fight'&&j?.type==='move')reject();
+          if(c.response==='flee'&&(j?.type!=='move'||j.phase!=='moving'||j.orderId!==null))reject();
+        }
+      }
       const cleanClaims=new Set(),savedFurniture=(x,y)=>newPlots.some(q=>q.kind==='bed'&&q.status==='built'&&same(q,{x,y}));
       const newPawns=expectedPawns.map((p,i)=>{
         const v=pawnRows.get(p.id);
-        if(!fields(v,['id','person','mood','body','medical','membership','x','y','food','thirst','rest','conditions','needRetry','cleanEnabled','priorities','cargo','job','path','retry','dir','step','walking','occupiedStop','reservedStop','waitingStop']))reject();
+        if(!fields(v,['id','person','mood','body','combat','medical','membership','x','y','food','thirst','rest','conditions','needRetry','cleanEnabled','priorities','cargo','job','path','retry','dir','step','walking','occupiedStop','reservedStop','waitingStop']))reject();
         const body=v.body;
         if(!fields(body,['deathTick','parts'])||!fields(body.parts,bodyIds)||body.deathTick!==null&&!integer(body.deathTick,0,accession.tick))reject();
         for(const id of bodyIds){const q=body.parts[id];if(!fields(q,['wound','scar','missing','prosthetic'])||!finite(q.wound,0,100)||!finite(q.scar,0,30)||q.wound+q.scar>100||typeof q.missing!=='boolean'||typeof q.prosthetic!=='boolean'||q.prosthetic&&!q.missing||q.missing&&(!limb(id)||q.wound!==0||q.scar!==0)||limb(id)&&!q.missing&&partDamage(q)>=100)reject();}
@@ -2727,7 +2980,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(i<founderCount){if(membership.origin!=='founder'||membership.joinedTick!==0||membership.unlockTick!==0||membership.demoUnlocked)reject();}
         else if(membership.origin!=='migration'||membership.unlockTick!==membership.joinedTick+YEAR_TICKS||membership.demoUnlocked&&!hooks.allowDemoUnlock)reject();
         const cpu=autonomousAt(membership,accession.tick);
-        if(cpu&&(v.job?.type==='move'||v.job?.type==='clean'&&v.job.cleanMode==='manual'))reject();
+        if(cpu&&(v.job?.type==='move'&&v.combat?.response!=='flee'||v.job?.type==='clean'&&v.job.cleanMode==='manual'))reject();
+        checkCombat(v,cpu);
         const person=v.person;
         if(!fields(person,['background','trait','skills'])||!Object.hasOwn(backgroundDefs,person.background)||!Object.hasOwn(traitDefs,person.trait)||!fields(person.skills,skillIds))reject();
         for(const k of skillIds){const skill=person.skills[k];if(!fields(skill,['level','xp'])||!integer(skill.level,1,SKILL_MAX)||!finite(skill.xp,0,SKILL_XP)||skill.xp>=SKILL_XP||skill.level===SKILL_MAX&&skill.xp!==0)reject();}
@@ -2819,7 +3073,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           if(site){if(newReservations.has(site.id))reject();newReservations.set(site.id,p.id);}
           job={...j,target:{...j.target},anchor:{...j.anchor}};
         }
-        return {id:p.id,person:copyPerson(person),mood:copyMood(mood),body:copyBody(body),medical:copyMedical(medical),membership:{...membership},x:v.x,y:v.y,food:v.food,thirst:v.thirst,rest:v.rest,conditions:{...v.conditions},needRetry:v.needRetry,cleanEnabled:v.cleanEnabled,priorities:{...v.priorities},
+        return {id:p.id,person:copyPerson(person),mood:copyMood(mood),body:copyBody(body),combat:copyCombat(v.combat),medical:copyMedical(medical),membership:{...membership},x:v.x,y:v.y,food:v.food,thirst:v.thirst,rest:v.rest,conditions:{...v.conditions},needRetry:v.needRetry,cleanEnabled:v.cleanEnabled,priorities:{...v.priorities},
           cargo:c?{...c}:null,job,path:v.path.map(t=>({x:t.x,y:t.y})),retry:v.retry,dir:v.dir,step:v.step,walking:v.walking,
           occupiedStop:oc?{...oc}:null,reservedStop:rs?{...rs}:null,waitingStop:v.waitingStop};
       });
@@ -2866,6 +3120,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         const live=new Map(pawns.map(p=>[p.id,p]));
         const roster=newPawns.map((v,i)=>{const {cargo,...fields}=v,p=live.get(v.id)||attachPawn(pawnShell(v,i));Object.assign(p,fields);return p;});
         pawns.splice(0,pawns.length,...roster);
+        enemies.splice(0,enemies.length,...newEnemies);nextEnemyId=def.nextEnemyId;
         for(const id of Object.keys(foodborne))if(!roster.some(p=>p.id===id))delete foodborne[id];
         reservations.clear();for(const [id,pawnId] of newReservations)reservations.set(id,pawnId);
         return true;
@@ -2874,8 +3129,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function restore(s){const candidate=prepareRestore(s);return !!candidate&&candidate.apply();}
   for(const p of ordered())placeAtLoad(p);
-  function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
-  return {camp,sites,plots,pawns,stock,labels,defs,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,setResearch,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
+  function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
+  return {camp,sites,plots,pawns,stock,labels,defs,enemies,spawnEnemy,setDraft,setReaction,setWeapon,orderAttack,defenseState,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,setResearch,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
 }
 
 // Settlement placement is independent of simulation state and uses existing walkability.
@@ -3283,6 +3538,8 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
   }
 }
 function colonyStatus(p){
+  if(p.combat.drafted)return p.job?'防衛位置へ移動':p.combat.target?'攻撃対象を指定中':'防衛待機中';
+  if(p.combat.response)return p.combat.response==='flee'?'逃走中':'反撃中';
   if(p.job?.type==='rescuePickup')return '救助へ移動';
   if(p.job?.type==='rescueCarry')return '負傷者を搬送中';
   if(colony.carriedBy(p))return '救助搬送中';
@@ -3554,7 +3811,7 @@ function buildAtScreen(p){
   }
   if(buildMode==='clean-manual'){
     const r=colony.manualClean(cleanWorkerId,x,y);
-    const messages={AUTONOMOUS:'自律期間中は指示できません',DEAD:'死亡した住民には指示できません',DOWNED:'行動不能のため指示できません',BREAKDOWN:'精神的不調のため指示できません',CLEAN_OFF:'掃除設定をONにしてください',NO_DIRT:'汚れがありません',RESERVED:'担当済み：'+(r.holder||''),INVALID_TILE:'指定できないタイル',LIFE_NEED:'生活行動を優先しています',UNREACHABLE:'清掃位置に到達できません'};
+    const messages={DEFENDING:'防衛・自衛中は清掃できません',AUTONOMOUS:'自律期間中は指示できません',DEAD:'死亡した住民には指示できません',DOWNED:'行動不能のため指示できません',BREAKDOWN:'精神的不調のため指示できません',CLEAN_OFF:'掃除設定をONにしてください',NO_DIRT:'汚れがありません',RESERVED:'担当済み：'+(r.holder||''),INVALID_TILE:'指定できないタイル',LIFE_NEED:'生活行動を優先しています',UNREACHABLE:'清掃位置に到達できません'};
     notify(r.accepted?'単発清掃を指示':messages[r.reason]||'清掃できません');return r.accepted;
   }
   if(buildMode==='clean-inspect'){
@@ -3984,6 +4241,7 @@ function selectedDetails(id){
 function drawUI(){
   hitTargets.length=0;hudRegions.length=0;
   const modal=mapOpen||inventoryOpen||colonyOpen;
+  if(!modal)drawDefenseMarkers();
   hud(16,14,1248,58);
   pixelText('GRIT-LAND',30,22,14,'#d9bc82');pixelText(getArea(),30,40,17,'#f0f0db', 'left',220);
   rect(263,25,1,36,'#536658');
@@ -4044,21 +4302,25 @@ function drawUI(){
   }
   if(buildMode&&!modal)drawBuildTools();
   drawMoveNotices();
+  drawDefenseOrders();
 }
 function drawMoveNotices(){
   // Fit the left column without covering the colony roster. Additional active
   // notices remain in the ledger until their own deadline.
-  const active=moveNotices.state(),rows=active.slice(0,9);
-  rows.forEach((v,i)=>{const y=84+i*45;hud(16,y,330,41,C.gold0);pixelText('移動できません',27,y+3,13,'#eccb9a');pixelText(v.text,27,y+20,12,'#f2e5d0','left',302);hitTargets.push({x:16,y,w:330,h:41,action:'move-notice:'+v.id});});
-  if(active.length>rows.length){hud(16,489,330,22,C.gold0);pixelText('ほか '+(active.length-rows.length)+' 件',27,492,12,'#f2e5d0');}
+  const start=colony.enemies.length||colony.pawns.some(p=>p.combat.drafted)?125:84;
+  const bottom=selectedResidents().length?251:(hudRegions.find(h=>h.x===16&&h.y+h.h===636)?.y??514)-1;
+  const active=moveNotices.state(),space=bottom-start;
+  const rows=active.slice(0,Math.floor((space-(active.length*45>space?24:0))/45));
+  rows.forEach((v,i)=>{const y=start+i*45;hud(16,y,330,41,C.gold0);pixelText('移動できません',27,y+3,13,'#eccb9a');pixelText(v.text,27,y+20,12,'#f2e5d0','left',302);hitTargets.push({x:16,y,w:330,h:41,action:'move-notice:'+v.id});});
+  if(active.length>rows.length){const y=start+45*rows.length;hud(16,y,330,22,C.gold0);pixelText('ほか '+(active.length-rows.length)+' 件',27,y+3,12,'#f2e5d0');}
 }
 function notify(message,seconds=3.2){notification=message;notificationTimer=seconds;}
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
-const SAVE_KEY='grit-land-pixel-save-v17',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v16','grit-land-pixel-save-v15','grit-land-pixel-save-v14','grit-land-pixel-save-v13','grit-land-pixel-save-v12','grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'],REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
+const SAVE_KEY='grit-land-pixel-save-v18',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v17','grit-land-pixel-save-v16','grit-land-pixel-save-v15','grit-land-pixel-save-v14','grit-land-pixel-save-v13','grit-land-pixel-save-v12','grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'],REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
 const SAVE_MAX_CHARS=2000000;
 let autoSaveSuspended=false,lastSaveError='',legacySaveFound=false;
 function makeSaveData(){
-  return {version:17,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
+  return {version:18,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
     runToggle,collection:{...collection},discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),
     dayClock,timeMode,weather,weatherTimer,weatherRandomState,simSpeed,lastSpeed,simTick,moveOrderSequence,colony:colony.snapshot()};
 }
@@ -4068,7 +4330,7 @@ function prepareGameSave(d,exploredBytes=null){
   const integer=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
   const fields=(o,ks)=>record(o)&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k));
   const checkedIds=(a,known)=>Array.isArray(a)&&a.length<=known.size&&new Set(a).size===a.length&&a.every(id=>typeof id==='string'&&known.has(id));
-  if(!record(d)||d.version!==17||d.seed!==seed)return null;
+  if(!record(d)||d.version!==18||d.seed!==seed)return null;
   if(!integer(d.simTick,0,Number.MAX_SAFE_INTEGER)||!integer(d.moveOrderSequence,0,Number.MAX_SAFE_INTEGER)||
     ![0,1,2,6].includes(d.simSpeed)||![1,2,6].includes(d.lastSpeed)||d.simSpeed!==0&&d.simSpeed!==d.lastSpeed||
     !finite(d.dayClock,0,240)||d.dayClock>=240||!finite(d.weatherTimer,0,115)||!integer(d.weatherRandomState,0,0xffffffff)||
@@ -4196,6 +4458,103 @@ function pickScene(x,y){
   hits.sort((a,b)=>Number(b.actor)-Number(a.actor)||b.depth-a.depth);return hits[0]?.id||null;
 }
 
+// SYS-502 input adapter. Only submit commands. Artwork and action poses are
+// independent of the simulation, including the lifetime of lastAttack.
+function selectedResidents(){return colony.pawns.filter(p=>selected.includes(p.id));}
+function demoRaid(x,y){
+  if(!DEVELOPER_TOOLS||colony.enemies.length)return false;
+  let id=false;
+  if(x!==undefined||y!==undefined)id=colony.spawnEnemy(x,y);
+  else{
+    const p=selectedResidents().find(p=>!colony.dead(p)&&!colony.down(p))||
+      colony.pawns.find(p=>!colony.dead(p)&&!colony.down(p));
+    if(!p)return false;
+    for(const r of [6,5,4,3]){
+      for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+        const tx=Math.floor(p.x)+r*dx,ty=Math.floor(p.y)+r*dy;
+        if(!segmentClear(p.x,p.y,tx+.5,ty+.5,walkable))continue;
+        id=colony.spawnEnemy(tx,ty);if(id)break;
+      }
+      if(id)break;
+    }
+  }
+  if(!id)return false;
+  setSimSpeed(0);lastSpeed=1;acc=0;
+  notify('試験襲撃で停止中　配置を決めて Space で再開',5);
+  return id;
+}
+function defenseOrder(action){
+  const people=selectedResidents(),ids=people.map(p=>p.id);
+  if(action==='demo'){
+    if(!demoRaid())notify('試験襲撃を開始できません');
+    return;
+  }
+  if(!ids.length)return;
+  const ok=action==='draft'||action==='release'?
+    colony.setDraft(ids,action==='draft'&&!people.every(p=>p.combat.drafted)):
+    action==='bow'||action==='club'?colony.setWeapon(ids,action):colony.setReaction(ids,action);
+  if(!ok)notify('選択中に指示できない住民がいます');
+  else if(action==='draft'||action==='release')setBuildMode(null);
+}
+addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()!=='v'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||developerTab!=='game'||
+     e.target?.closest?.('#developer-tools')||e.target?.closest?.('#compact-ui'))return;
+  defenseOrder('draft');
+});
+function enemyAt(p){
+  return colony.enemies.find(e=>{
+    const q=viewPoint(screenPos(e.x,e.y));
+    return Math.abs(p.x-q.x)<=16&&p.y>=q.y-36&&p.y<=q.y+5;
+  });
+}
+function drawDefenseMarkers(){
+  for(const e of colony.enemies){
+    const q=viewPoint(screenPos(e.x,e.y)),x=Math.round(q.x),y=Math.round(q.y);
+    const targeted=selectedResidents().some(p=>p.combat.target===e.id);
+    rect(x-14,y-35,28,28,targeted?'#ffd594':'#321c1b');
+    rect(x-12,y-33,24,24,'#9a4032');
+    pixelText('敵',x,y-30,15,'#fff2d9','center');
+    rect(x-13,y-6,26,4,'#271d1c');rect(x-12,y-5,Math.ceil(e.hp*.24),2,'#fa9d79');
+    poly([[x-4,y-2],[x+4,y-2],[x,y+2]],'#ffd594');
+  }
+}
+function drawDefenseOrders(){
+  const people=selectedResidents(),drafted=colony.pawns.filter(p=>p.combat.drafted).length;
+  const enemies=colony.enemies.length;
+  if(drafted||enemies){
+    hud(16,84,230,35,C.gold0);
+    if(drafted)pixelText('徴兵中：'+drafted+'人',29,93,15,'#ffe0a1');
+    if(enemies)pixelText('敵 '+enemies+'人',231,93,15,'#ffab8c','right');
+  }
+  if(!people.length)return;
+  const locked=people.some(p=>colony.controlReason(p)),all=people.every(p=>p.combat.drafted);
+  const common=(k,v)=>people.every(p=>p.combat[k]===v);
+  function button(x,y,w,label,action,active=false,disabled=locked){
+    if(disabled){
+      rect(x,y,w,29,'#1c2928');pixelText(label,x+w/2,y+7,14,'#91a195','center',w-6);
+    }else{
+      drawPixelButton(x,y,w,29,label,C.grass2,active);
+      hitTargets[hitTargets.length-1].action='defense:'+action;
+    }
+  }
+  hud(16,255,230,180,C.grass2);
+  pixelText(locked?'個人指示不可':'防衛　'+people.length+'人選択',27,268,14,'#e5dfbb');
+  if(DEVELOPER_TOOLS&&!enemies)button(140,262,96,'試験襲撃','demo',false,false);
+  button(26,297,99,all?'解除 [V]':'徴兵 [V]','draft',all);
+  button(130,297,106,'仕事に戻る','release',false,locked||!people.some(p=>p.combat.drafted));
+  button(26,331,99,'弓','bow',common('weapon','bow'));
+  button(130,331,106,'棍棒','club',common('weapon','club'));
+  const mixed=!people.every(p=>p.combat.reaction===people[0].combat.reaction);
+  pixelText('未徴兵時の対応'+(mixed?'  ·  混在':''),27,368,13,'#bfceb6');
+  for(const [i,[id,label]] of [['fight','反撃'],['flee','逃走'],['ignore','無視']].entries())
+    button(26+i*71,390,67,label,id,common('reaction',id));
+}
+function hitDefenseButton(p){
+  const h=hitTargets.find(h=>h.action.startsWith('defense:')&&p.x>=h.x&&p.x<h.x+h.w&&p.y>=h.y&&p.y<h.y+h.h);
+  if(h){defenseOrder(h.action.slice(8));return true;}
+  return selectedResidents().length>0&&p.x>=16&&p.x<=246&&p.y>=255&&p.y<=435;
+}
+
 function moveResidentOrder(ids,x,y){
   const orderId=++moveOrderSequence;
   const results=colony.moveResidents(ids,x,y,orderId);
@@ -4214,11 +4573,14 @@ function selectOrMove(p,button=0,shiftKey=false){
     if(buildMode){setBuildMode(null);return;}
     if(!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(p.x,p.y)){
       const w=screenToWorld(p.x,p.y),ids=selected.filter(id=>colony.pawns.some(a=>a.id===id));
-      if(ids.length)moveResidentOrder(ids,w.x,w.y);else goTo(w.x,w.y);
+      const enemy=ids.length&&enemyAt(p);
+      if(enemy){
+        if(!colony.orderAttack(ids,enemy.id))notify('選択中に指示できない住民がいます');
+      }else if(ids.length)moveResidentOrder(ids,w.x,w.y);else goTo(w.x,w.y);
     }
     return;
   }
-  if(button!==0)return;if(hitUI(p.x,p.y))return;
+  if(button!==0)return;if(hitDefenseButton(p)||hitUI(p.x,p.y))return;
   if(mapOpen||inventoryOpen||colonyOpen){mapOpen=false;inventoryOpen=false;colonyOpen=false;return;}if(inHud(p.x,p.y))return;
   if(buildMode){buildAtScreen(p);return;}
   let id=pickScene(p.x,p.y);
@@ -4441,8 +4803,10 @@ function renderDeveloperBuilding(kind,target,previewLight=null){
 loadGame();
 const reachable=validateLandmarks();
 window.__game={
+  defenseState:colony.defenseState,setDraft:colony.setDraft,setWeapon:colony.setWeapon,
+  setReaction:colony.setReaction,orderAttack:colony.orderAttack,demoRaid,
   step(n=1){for(let i=0;i<Math.max(0,Math.min(36000,n|0));i++){moveNotices.advance(1/60);frameTick(1/60);}render();return this.getState();},
-  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(key==='i'){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(key==='c'){toggleColony();}else if(key==='b'){setBuildMode(buildMode?null:'wall');}else if(key==='escape'){setBuildMode(null);mapOpen=false;inventoryOpen=false;colonyOpen=false;}else if(key==='space'||key==='pause'){togglePause();}else if(['1','2','6'].includes(key)){setSimSpeed(Number(key));}else if(key==='x'){for(const id of selected)colony.cancelResidentAction(id);}else if(key==='f'){cam.follow=true;}else if(key==='g'){showGrid=!showGrid;}else if(key==='+'||key==='='){stepZoom(1);}else if(key==='-'||key==='−'){stepZoom(-1);}else if(key==='0'){setZoom(1);}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
+  input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(key==='m'){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(key==='i'){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(key==='c'){toggleColony();}else if(key==='b'){setBuildMode(buildMode?null:'wall');}else if(key==='escape'){setBuildMode(null);mapOpen=false;inventoryOpen=false;colonyOpen=false;}else if(key==='space'||key==='pause'){togglePause();}else if(['1','2','6'].includes(key)){setSimSpeed(Number(key));}else if(key==='v'){defenseOrder('draft');}else if(key==='x'){for(const id of selected)colony.cancelResidentAction(id);}else if(key==='f'){cam.follow=true;}else if(key==='g'){showGrid=!showGrid;}else if(key==='+'||key==='='){stepZoom(1);}else if(key==='-'||key==='−'){stepZoom(-1);}else if(key==='0'){setZoom(1);}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
   goTo(x,y){const ok=goTo(Number(x),Number(y));return {accepted:ok,pathLength:player.path.length};},
   save(){return saveGame();},load(){return loadGame();},toggleMap(){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
@@ -4457,7 +4821,7 @@ window.__game={
   healthState(){return colony.healthState();},medicalState(){return colony.medicalState();},setRecuperation(id,value){return colony.setRecuperation(id,value);},queueSurgery(id,mode,part){return colony.queueSurgery(id,mode,part);},cancelSurgery(id){return colony.cancelSurgery(id);},bodyState(){return colony.pawns.map(p=>({id:p.id,name:p.name,...colony.bodyView(p)}));},demoInjury(id,part,amount){return DEVELOPER_TOOLS&&colony.injureResident(id,part,amount);},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
-  getState(){return {simTick,simSpeed,saveStatus:{version:17,colonyVersion:19,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,cleanWorkerId,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  getState(){return {simTick,simSpeed,saveStatus:{version:18,colonyVersion:20,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,buildTab,stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,cleanWorkerId,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?4.6:2.8):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
