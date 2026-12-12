@@ -120,6 +120,23 @@ def review(browser, url, out):
         page.locator("[data-sheet=enemies]").click()
         enemies = page.locator("canvas[data-raider]")
         page.locator("[data-setting=sequence]").uncheck()
+        for group, total in enumerate([10, 10, 8, 6]):
+            page.locator(f'[data-section="{group}"]').click()
+            check(enemies.count() == total, f"enemy category {group} has {total} sprites")
+            page.locator("[data-entry]").last.click()
+            check(page.locator("[data-name]").inner_text() == page.locator("[data-entry]").last.inner_text(),
+                  "focus follows the selected sprite")
+        focus = page.locator("[data-focus]")
+        pose = page.locator("[data-setting=enemyPose]")
+        for motion in ("walk", "idle", "attack", "hit", "death"):
+            pose.select_option(motion)
+            first = focus.evaluate("e=>e.toDataURL()")
+            for _ in range(3):
+                page.locator("[data-action=next-frame]").click()
+            check(first != focus.evaluate("e=>e.toDataURL()"), "boss motion: "+motion)
+        pose.select_option("walk")
+        screenshot(page, "34-bosses")
+        page.locator('[data-section="4"]').click()
         frames = enemies.evaluate_all("els=>els.map(e=>e.toDataURL())")
         check(len(frames) == len(set(frames)) == 3, "three distinct raider appearances")
         step = page.locator("[data-action=next-frame]")

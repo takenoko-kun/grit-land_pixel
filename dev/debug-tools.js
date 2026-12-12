@@ -265,6 +265,23 @@ function drawFittingRoom(g,night,doc){
   changingRoom[i]=c;g.drawImage(c,0,0);
 }
 const guideStyle=`
+#developer-tools .enemy-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+#developer-tools .enemy-tabs b{font-size:12px;margin-left:5px;color:#eac584}
+#developer-tools .enemy-tabs button[aria-pressed=true]{background:#365649;border-color:#f2c774;color:#fff2cb}
+#developer-tools .enemy-gallery{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}
+#developer-tools .enemy-focus{margin:0;padding:6px;background:#142521;border:1px solid #b49a60;box-shadow:inset 0 0 0 3px #263b34}
+#developer-tools .enemy-focus figcaption{display:flex;align-items:center;gap:10px;padding:10px;flex-wrap:wrap;color:#d7c595;font-size:13px}
+#developer-tools .enemy-focus strong{font-size:20px;color:#ffdda1;margin-right:auto}
+#developer-tools .enemy-gallery canvas{width:100%;height:auto;display:block;image-rendering:pixelated;cursor:inherit}
+#developer-tools .enemy-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#developer-tools .enemy-grid.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+#developer-tools .enemy-grid button{padding:3px;min-width:0;display:block;border-radius:3px;line-height:1.4}
+#developer-tools .enemy-grid span{display:block;font-size:13px;padding:6px 0;overflow-wrap:anywhere}
+#developer-tools .enemy-grid button[aria-pressed=true]{color:#fff0bd;border-color:#ffcc70;background:#61482f;box-shadow:0 0 0 1px #efc77c}
+#developer-tools .enemy-info{color:#bdd4c4;font-size:13px}
+@media(max-width:1000px){#developer-tools .enemy-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){#developer-tools .enemy-gallery{grid-template-columns:minmax(0,1fr);gap:10px}#developer-tools .enemy-tabs button{padding:6px}}
+
 #developer-tools .guide-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
 #developer-tools .guide-tabs button{font-size:15px;padding:9px 18px;border-radius:3px}
 #developer-tools .guide-tabs button[data-sheet][aria-pressed=true]{background:#dec18a;color:#222f2b;border-color:#f4d9a5;font-weight:bold}
@@ -342,6 +359,94 @@ function createWorkspace(game,doc,win){
   function frameCanvas(d,head=false){
     return '<canvas width="'+(head?21:FW)+'" height="'+(head?16:FH)+'" data-sprite="'+d.id+'" '+(head?'data-head':'data-anim')+' aria-label="'+esc(d.name)+(head?' 顔の拡大':' ゲーム実サイズ')+'"></canvas>';
   }
+  const book=win.GritBestiary,plates=book?.create(doc),landscapes=new Map();
+  let section=0,chosen=0;
+  const sizes=['集落の襲撃に登場','外見の先行公開','外見の先行公開','外見の先行公開','以前の襲撃者'];
+  function enemyList(){
+    const tabs=book.groups.concat('旧デザイン').map((label,i)=>{
+      const count=i===4?3:book.entries.filter(e=>e.group===i).length;
+      return '<button data-section="'+i+'" aria-pressed="'+(section===i)+'">'+label+' <b>'+count+'</b></button>';
+    }).join('');
+    const list=section===4?['紅の頭巾','葡萄色の頭巾','朱の頭巾'].map((name,i)=>({index:34+i,name})):book.entries.filter(e=>e.group===section);
+    return '<nav class="enemy-tabs" aria-label="敵の分類">'+tabs+'</nav><div class="enemy-gallery">'+
+      '<figure class="enemy-focus"><canvas width="224" height="146" data-focus></canvas>'+
+      '<figcaption><span data-index></span><strong data-name></strong><span data-size></span></figcaption></figure>'+
+      '<div><div class="enemy-grid'+(section===3?' six':'')+'">'+list.map(e=>'<button data-entry="'+e.index+'" aria-pressed="'+(chosen===e.index)+'">'+
+      '<canvas width="88" height="62" data-raider="'+e.index+'"></canvas><span>'+e.name+'</span></button>').join('')+
+      '</div><p class="enemy-info">'+(section===0?'外見が変わっても、戦闘能力は同じです。':section===3?'先行公開。左の人影と大きさを比較できます。':section===4?'以前の襲撃者は待機と歩行に対応しています。':'本編の出現条件と能力は未設定です。')+'</p></div></div>';
+  }
+  function landscape(){
+    const key=section*2+Number(night);
+    if(landscapes.has(key))return landscapes.get(key);
+    const c=doc.createElement('canvas');c.width=224;c.height=146;
+    const g=c.getContext('2d'),r=(x,y,w,h,t)=>{g.fillStyle=t;g.fillRect(Math.floor(x),Math.floor(y),w,h);};
+    let seed=567+section;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const sky=night?['#152344','#243661','#364875','#52628a','#8498a9']:section===3?
+      ['#674568','#985766','#d37b5c','#eeab74','#fbd799']:['#4c8496','#6aa8b4','#9bc8bf','#cedabc','#f9dfa2'];
+    for(let i=0;i<5;i++)r(0,i*16,224,20,sky[i]);
+    for(let j=-12;j<=12;j++){const w=Math.round(Math.sqrt(150-j*j));r(164-w,31+j,w*2,1,night?'#ecffe2':'#fff2b6');}
+    for(let i=0;i<70;i++)r(rand()*224,rand()*65,night?1:4+Math.floor(rand()*26),1,night?'#fff4cc87':'#ffe9c556');
+    for(let i=0;i<3;i++){
+      const t=(night?['#354867','#253951','#16293c']:section===3?['#925669','#643e54','#3c303e']:['#649397','#446f71','#24494c'])[i];
+      for(let x=0;x<224;x++){
+        const y=62+i*14+Math.sin(x*.044+i*3)*9+Math.sin(x*.14)*3+rand()*3;
+        r(x,y,1,62,t);
+        if(i&&rand()<.22)for(let j=0;j<14;j++)r(x-j*.25,y+j-13,1+Math.floor(j*.5),3,t);
+      }
+      if(i===1)for(const x of [16,29,186,194]){
+        const y=34+Math.floor(rand()*24);r(x,y,11,62,t);
+        for(let k=0;k<3;k++)r(x+k*4,y-3,3,4,t);
+        for(let k=0;k<3;k++)r(x+4,y+4+k*9,2,4,sky[3]);
+      }
+    }
+    r(0,97,224,49,night?'#263b4b':section===3?'#785455':'#557256');
+    for(let i=0;i<1800;i++){
+      const x=rand()*224,y=98+rand()*47;
+      r(x,y,1+Math.floor(rand()*6),1,rand()>.46?'#1d263762':'#ffe78b38');
+    }
+    for(let j=-12;j<=12;j++){
+      const w=roundWidth(j);r(112-w,123+j,2*w,1,night?'#46535d':section===3?'#a47863':'#9c975e');
+    }
+    function roundWidth(j){return Math.round(69*Math.sqrt(1-j*j/155));}
+    for(let j=0;j<410;j++)r(50+rand()*124,114+rand()*19,1+Math.floor(rand()*4),1,rand()<.5?'#34343955':'#ffe8a43c');
+    for(let j=0;j<2;j++)for(let i=0;i<165;i++){
+      const x=rand()*37,y=145-rand()*x*.58;
+      r(j?224-x:x,y,2,24,rand()>.35?'#182831':'#324948');
+    }
+    landscapes.set(key,c);return c;
+  }
+  function paintEnemy(c,i,phase,focus){
+    const e=book.entries[i],g=c.getContext('2d'),w=c.width,h=c.height;
+    const a=e?plates.frame(i,orientation,enemyPose,phase,night):catalogue.raiderFrame(i-34,orientation,enemyPose==='idle'?8:phase);
+    const base=e?a.height-12:44,large=e?.group===3,animal=e?.group===2;
+    const scale=focus?(large?1:animal?1.5:2):(large?.45:animal?.6:.9);
+    const x=w/2,y=focus?122:52;
+    g.imageSmoothingEnabled=false;g.drawImage(landscape(),0,0,w,h);
+    if(focus&&large){
+      const ref=plates.frame(0,1,'idle',0,night);
+      // Crown / wing heights relative to a 39px standing human in the front-right idle pose.
+      const ratio=[69,84,78,90,70,88][i-28]/(39*e.scale);
+      g.globalAlpha=.72;g.drawImage(ref,26-ref.width*ratio/2,y-(ref.height-12)*ratio,ref.width*ratio,ref.height*ratio);g.globalAlpha=1;
+    }
+    const radius=focus?(animal?27:23):11;
+    g.fillStyle='#17202888';g.fillRect(x-radius,y-1,radius*2,3);g.fillRect(x-radius*.7,y-2,radius*1.4,5);
+    g.drawImage(a,Math.round(x-a.width*scale/2),Math.round(y-base*scale),Math.round(a.width*scale),Math.round(a.height*scale));
+    if(e&&enemyPose==='attack'&&phase>=3&&phase<=5){
+      const t=orientation*Math.PI/4;
+      for(let j=-3;j<4;j++){
+        const z=t+j*.16,r=(focus?39:16)+(phase-3)*3;
+        g.fillStyle=phase===5?'#ffbd5266':'#ffefb4';g.fillRect(Math.round(x+r*Math.cos(z)),Math.round(y-h*.25+r*.7*Math.sin(z)),focus?3:1,focus?2:1);
+      }
+    }
+  }
+  function updateEnemy(){
+    const e=book.entries[chosen],b=panel.querySelector('[data-entry="'+chosen+'"]');
+    for(const item of panel.querySelectorAll('[data-entry]'))item.setAttribute('aria-pressed',String(item===b));
+    panel.querySelector('[data-index]').textContent=e?'No. '+String(chosen+1).padStart(2,'0'):'旧版';
+    panel.querySelector('[data-name]').textContent=b.textContent;
+    panel.querySelector('[data-size]').textContent=section===3?'人間の約'+e.scale+'倍':sizes[section];
+    panel.querySelector('[data-focus]').setAttribute('aria-label',b.textContent+'の拡大表示');
+  }
   const catalogue=game.fieldGuide;
   let sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
   const dirs=['right','front-right','front','front-left','left','back-left','back','back-right'];
@@ -353,22 +458,21 @@ function createWorkspace(game,doc,win){
   }
   function guideHTML(){
     const enemies=sheet==='enemies',dress=sheet==='clothes',items=sheet==='goods';
-    const title=enemies?'敵 ・ 襲撃者':dress?'衣服・装備':items?'道具と産物':'動物';
-    const text=enemies?'頭巾の色と羽飾りが異なる3種類の外見です。向きと動作をそろえて比較できます。':dress?'人物・向き・動作を揃えて見比べます。衣装は表示専用で、能力には影響しません。':items?'備蓄・産物・作業道具と衣装の絵見本です。食肉・卵・乳は「食料」に合算されます。':'飼育できる5種と野生の鹿。運搬時の荷袋と荷鞍は犬とロバで確認できます。';
+    const title=enemies?'敵図鑑　34種':dress?'衣服・装備':items?'道具と産物':'動物';
+    const text=enemies?'絵を選ぶと拡大できます。向きと動作をそろえて比較できます。':dress?'人物・向き・動作を揃えて見比べます。衣装は表示専用で、能力には影響しません。':items?'備蓄・産物・作業道具と衣装の絵見本です。食肉・卵・乳は「食料」に合算されます。':'飼育できる5種と野生の鹿。運搬時の荷袋と荷鞍は犬とロバで確認できます。';
     let html=top(title,text)+guideNav();
     const card=(data,w,h,label,extra='')=>'<figure class="field-plate"><canvas '+data+' width="'+w+'" height="'+h+'"></canvas><figcaption>'+label+(extra?'<small>'+extra+'</small>':'')+'</figcaption></figure>';
     if(items)return html+'<div class="field-grid wares">'+Object.entries(catalogue.productNames).map(([k,label])=>card('data-ware="'+k+'"',20,20,label)).join('')+'</div>';
     const choice=(id,name,arr,sel)=>'<label>'+name+' <select data-setting="'+id+'">'+arr.map(([k,v])=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
     html+='<div class="dev-controls">'+(dress?'<label>人物 <select data-actor>'+actorOptions()+'</select></label>':'')+
       choice('orientation','向き',directions.map((v,i)=>[i,v]),orientation)+
-      (enemies?choice('enemyPose','動作',[['idle','待機'],['walk','歩行']],enemyPose):dress?choice('walk','姿勢',[['yes','歩行'],['no','待機']],walk?'yes':'no'):
+      (enemies?choice('enemyPose','動作',section===4?[['idle','待機'],['walk','歩行']]:Object.entries(book.poses),enemyPose):dress?choice('walk','姿勢',[['yes','歩行'],['no','待機']],walk?'yes':'no'):
         choice('pose','動作',[['idle','待機'],['walk','歩行'],['feed','採食'],['work','運搬・歩行']],animalPose))+
       choice('night','照明',[['day','昼'],['night','夜']],night?'night':'day')+
       '<label><input data-setting="sequence" type="checkbox" '+(sequence?'checked':'')+'> アニメーション</label>'+
       (dress?'':'<button data-action="next-frame">1コマ進む</button><span data-frame></span>')+
       (sheet==='wildlife'?'<label><input data-setting="large" type="checkbox" '+(largeAnimals?'checked':'')+'> 拡大表示</label>':'')+'</div>';
-    if(enemies)return html+'<div class="field-grid enemy-set">'+['紅の頭巾','葡萄色の頭巾','朱の頭巾'].map((label,i)=>
-      card('data-raider="'+i+'" aria-label="襲撃者 '+label+'"',80,58,'襲撃者 '+(i+1),label)).join('')+'</div>';
+    if(enemies)return html+enemyList();
     if(dress)return html+'<div class="field-grid wardrobe-set">'+Object.entries(catalogue.outfitNames).map(([k,label])=>{
       const m=win.GritCharacterArt.WARDROBE.find(t=>t.id===k);
       return card('data-outfit="'+k+'"',96,60,label,m?.hat||'');
@@ -380,19 +484,16 @@ function createWorkspace(game,doc,win){
   function drawGuide(){
     const phase=animTick%8;
     const count=panel.querySelector('[data-frame]');
-    const still=sheet==='enemies'&&enemyPose==='idle';
+    const still=sheet==='enemies'&&section===4&&enemyPose==='idle';
     if(count){
       count.textContent=still?'静止':(phase+1)+' / 8';
       panel.querySelector('[data-action="next-frame"]').disabled=still;
     }
     if(sheet==='enemies'){
-      for(const c of panel.querySelectorAll('canvas[data-raider]')){
-        const g=c.getContext('2d');
-        g.drawImage(catalogue.habitat(5),0,0);
-        if(night){g.fillStyle='#1229439b';g.fillRect(0,0,80,58);}
-        g.fillStyle='#21362388';g.fillRect(28,44,24,3);g.fillRect(31,43,18,5);
-        g.drawImage(catalogue.raiderFrame(+c.dataset.raider,orientation,still?8:phase),21,1);
-      }
+      const focus=panel.querySelector('[data-focus]');
+      if(!focus.getAttribute('aria-label'))updateEnemy();
+      paintEnemy(focus,chosen,phase,true);
+      for(const c of panel.querySelectorAll('canvas[data-raider]'))paintEnemy(c,+c.dataset.raider,phase,false);
     }else if(sheet==='goods'){
       for(const c of panel.querySelectorAll('canvas[data-ware]')){
         if(c.dataset.ready)continue;
@@ -556,6 +657,21 @@ function createWorkspace(game,doc,win){
     panel.scrollTop=0;refresh();drawCharacters();drawBuildings();return true;
   }
   root.addEventListener('click',e=>{
+    const category=e.target.closest?.('[data-section]'),entry=e.target.closest?.('[data-entry]');
+    if(active==='characters'&&sheet==='enemies'&&category){
+      section=+category.dataset.section;
+      chosen=section===4?34:book.entries.find(e=>e.group===section).index;
+      if(section===4&&enemyPose!=='idle')enemyPose='walk';
+      const scroll=panel.scrollTop;
+      setTab('characters');panel.scrollTop=scroll;
+      panel.querySelector('[data-section="'+section+'"]').focus({preventScroll:true});return;
+    }
+    if(active==='characters'&&sheet==='enemies'&&entry){
+      chosen=+entry.dataset.entry;updateEnemy();drawGuide();
+      const focus=panel.querySelector('.enemy-focus');
+      if(focus.getBoundingClientRect().top<headerHeight)focus.scrollIntoView({block:'nearest'});
+      return;
+    }
     const study=e.target.closest?.('[data-sheet]');
     if(study){
       sheet=study.dataset.sheet;setTab('characters');
@@ -607,7 +723,7 @@ function createWorkspace(game,doc,win){
   win.addEventListener('resize',syncLayout);
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
-  win.setInterval(()=>{if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods'&&!(sheet==='enemies'&&enemyPose==='idle'))){animTick++;drawCharacters();}},100);
+  win.setInterval(()=>{if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods'&&!(sheet==='enemies'&&section===4&&enemyPose==='idle'))){animTick++;drawCharacters();}},100);
   setTab(['#wiki','#wiki-db','#wiki-chart'].includes(win.location.hash)?'wiki':'game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }

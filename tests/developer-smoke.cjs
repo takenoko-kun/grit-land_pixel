@@ -1,6 +1,6 @@
 // Run: node tests/developer-smoke.cjs
 'use strict';
-function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
+function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,log){
   // Fixture: earlier feature regressions assume their technologies are learned.
   // Seed only initial knowledge/paid points in the test source. The separate
   // development-smoke suite tests the unmodified, initially locked game.
@@ -47,6 +47,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     }
     const doc={head:element('head'),body:element('body'),createElement:tag=>element(tag),getElementById(id){if(id==='developer-tools')return nodes[id]||null;return nodes[id]??=element('canvas',{id});}};
     const win={document:doc,location:{search:query},addEventListener(k,f){events['win-'+k]=f;},setInterval(f){intervals.push(f);}};
+    if(source.includes('src="art/bestiary.js"'))new Function('window',enemySource)(win);
     if(source.includes('src="art/character-art.js"')){
       new Function('window','module',artSource)(win,undefined);
       const factory=win.GritCharacterArt.createCharacterArt;
@@ -346,7 +347,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(a.nodes.stage.style.display===''&&panel.hidden,'game viewport visible again');
   const without=boot(html,true,'?release=1');
   check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
-  const built=release.buildRelease(html,artSource);
+  const built=release.buildRelease(html,artSource,enemySource);
   check(!built.includes('dev/wiki')&&!built.includes('data-dev-only'),'standalone release omits Wiki scripts and styles');
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
@@ -364,4 +365,4 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
 }
 const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
-runDeveloperSmoke(...['index.html','art/character-art.js','dev/debug-tools.js','scripts/build-release.cjs'].map(p=>fs.readFileSync(path.join(root,p),'utf8')),console.log);
+runDeveloperSmoke(...['index.html','art/character-art.js','dev/debug-tools.js','scripts/build-release.cjs','art/bestiary.js'].map(p=>fs.readFileSync(path.join(root,p),'utf8')),console.log);

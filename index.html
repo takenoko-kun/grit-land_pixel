@@ -304,6 +304,7 @@
     <div class="note">このブラウザに自動保存　・　開始後に音声が流れます</div>
   </div>
 </div>
+<script src="art/bestiary.js"></script>
 <script src="art/character-art.js"></script>
 <script>
 (() => {
@@ -591,7 +592,7 @@ function tilePoint(x,y){return screenPos(x+.5,y+.5);}
 const GW=128,GH=96,groundSheets=new Map(),groundLut=new Uint32Array(256*16);
 const canopy=new Float32Array(N),visibility=new Float32Array(N);
 const surfaceNoise=new Float32Array(256*256);
-const waterCells=[],skyLights=objects.filter(o=>o.kind==='lantern'||o.kind==='crystalGarden');
+const waterRows=Array.from({length:MH},()=>[]),skyLights=objects.filter(o=>o.kind==='lantern'||o.kind==='crystalGarden');
 const materialMasks=Array.from({length:7},()=>new Uint8Array(N));
 function smoothField(field,x,y){
   const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v,i=idx(u,v);
@@ -602,7 +603,7 @@ function prepareGround(){
     const t=terrain[i];
     materialMasks[t][i]=1;
     if(t===TERR.stone)materialMasks[TERR.path][i]=1;
-    if(t===TERR.water)waterCells.push({x:i%MW,y:(i/MW)|0,i});
+    if(t===TERR.water)waterRows[(i/MW)|0].push({x:i%MW,y:(i/MW)|0,i});
   }
   for(const o of objects)if(o.kind==='tree'){
     for(let v=-3;v<=3;v++)for(let u=-3;u<=3;u++){
@@ -784,7 +785,10 @@ function drawGround(now){
   }
   prepareLeadingSheet(left,top,right,bottom);
   // Water and placement aids remain live above the cached stone and grass.
-  for(const cell of waterCells){
+  // Inverse isometric projection bounds the visible water rows. Keep row order.
+  const radius=Math.ceil((W/96+H/48)/cam.zoom)+4;
+  const endRow=Math.min(MH-1,Math.ceil(cam.y)+radius);
+  for(let row=Math.max(0,Math.floor(cam.y)-radius);row<=endRow;row++)for(const cell of waterRows[row]){
     if(!explored[cell.i])continue;
     const {x,y}=cell,p=tilePoint(x,y);
     if(!onScreen(p,25))continue;
@@ -2211,6 +2215,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function removeEnemy(target,report=true){
     const index=enemies.indexOf(target);if(index<0)return;
+    if(report)hooks.enemyFell?.(target,siege.position(target),colonyTick);
     if(campaign.active)siege.cancel(target.id);
     enemies.splice(index,1);
     for(const q of pawns){
@@ -6188,6 +6193,11 @@ function makeSettlementLayout(){
   ],plots:[{id:'wall-1',kind:'wall',...point(136,141)},{id:'bed-1',kind:'bed',...point(134,142)}]};
 }
 const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
+  enemyFell(e,p,tick){
+    if(!raidArt)return;
+    if(fallen.length>=8)fallen.shift();
+    fallen.push({p:{x:p.x,y:p.y,z:p.z||0},tick,i:raidLook(e),d:raidViews.get(e)?.d??2});
+  },
   personSeed:seed,allowDemoUnlock:DEVELOPER_TOOLS,
   pauseWorld(text){simSpeed=0;lastSpeed=1;acc=0;notify(text,7);},
   joinBlocked(x,y){return Math.floor(player.x)===Math.floor(x)&&Math.floor(player.y)===Math.floor(y);},
@@ -8444,8 +8454,15 @@ function drawWorld(now){
     }
   }
   for(const e of colony.enemies){
-    const h=colony.siege.position(e);
+    const h=colony.siege.position(e),anchor=screenPos(h.x,h.y,h.z||0);
+    if(!onScreen(anchor,72))continue;
+    heads.push(anchor);
     drawables.push({kind:'raider',e,p:h,depth:h.x+h.y+(h.z?1:.002)});
+  }
+  for(let j=fallen.length-1;j>=0;j--){
+    const a=fallen[j],age=colony.visualTick()-a.tick;
+    if(age<0||age>=40){fallen.splice(j,1);continue;}
+    drawables.push({kind:'fallen',depth:a.p.x+a.p.y-.005,a,p:a.p,phase:Math.floor(age/5)});
   }
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
   const siegeArt=colony.siege.markers();
@@ -8455,6 +8472,7 @@ function drawWorld(now){
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
     if(d.kind==='siegeArt')drawSiegeArt(d.p);
+    else if(d.kind==='fallen')paintRaid(d.p,d.a.i,d.a.d,'death',d.phase);
     else if(d.kind==='raider')drawRaider(d.e,d.p);
     else if(d.kind==='fauna')drawAnimal(d.p);
     else if(d.kind==='player')drawPlayer(now);
@@ -9095,7 +9113,7 @@ function prepareGameSave(d,exploredBytes=null){
     player.clothL={x:-8,y:-27,px:-8,py:-27};player.clothR={x:8,y:-27,px:8,py:-27};
     particles.length=0;moveNotices.clear();moveOrderSequence=d.moveOrderSequence;
     runToggle=d.runToggle;Object.assign(collection,counts);discovered.clear();for(const id of found)discovered.add(id);
-    nextHerdTick=-1;meadowSignature='';lastFlames.clear();soot.clear();
+    nextHerdTick=-1;meadowSignature='';lastFlames.clear();soot.clear();fallen.length=0;
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);restoreSight();exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
@@ -9317,12 +9335,33 @@ function clash(x,y,event){
     rect(x+h*d-k*(i-3),y-19+k*d+h*(i-3),i<3?3:2,2,i<3?'#ffb352':'#fff3b1');
   }
 }
+const raidArt=window.GritBestiary?.create(document),raidViews=new WeakMap(),fallen=[];
+const raidHeadroom=[44,46,46,44,50,52,44,50,53,53];
+const raidLook=e=>(Number(e.id.slice(6))-1)%10;
+function paintRaid(high,i,d,pose,phase){
+  const p=screenPos(high.x,high.y,high.z||0);
+  const c=raidArt.frame(i,d,pose,phase,lightingState().night&&!activeLight);
+  if(pose!=='death'||phase<6)drawShadow(p.x,p.y,10);
+  ctx.drawImage(c,p.x-c.width/2,p.y-c.height+12);
+}
 function drawRaider(e,high){
   const p=screenPos(high.x,high.y,high.z||0),next=e.path[0],v=Number(e.id.split('-')[1])||0;
   const aim=next?{dx:next.x-e.x,dy:next.y-e.y}:e.lastAttack||{dx:colony.camp.x-e.x,dy:colony.camp.y-e.y};
   const d=(Math.round(Math.atan2((aim.dx+aim.dy)*.5,aim.dx-aim.dy)*4/Math.PI)+8)%8;
-  drawShadow(p.x,p.y,10);
-  ctx.drawImage(raiderFrame(v%3,d,next?(Math.floor(elapsed*10)+v)%8:8),p.x-19,p.y-44);
+  if(raidArt){
+    const tick=colony.visualTick();
+    let view=raidViews.get(e);
+    if(!view){view={hp:e.hp,hit:-100,d};raidViews.set(e,view);}
+    if(e.hp<view.hp)view.hit=tick;
+    view.hp=e.hp;view.d=d;
+    const hurt=tick-view.hit,attack=e.lastAttack?tick-e.lastAttack.tick:100;
+    const pose=hurt<16?'hit':attack<24?'attack':next?'walk':'idle';
+    const phase=pose==='hit'?hurt>>1:pose==='attack'?Math.floor(attack/3):(Math.floor(tick/(next?6:12))+v)%8;
+    paintRaid(high,raidLook(e),d,pose,phase);
+  }else{
+    drawShadow(p.x,p.y,10);
+    ctx.drawImage(raiderFrame(v%3,d,next?(Math.floor(elapsed*10)+v)%8:8),p.x-19,p.y-44);
+  }
   clash(p.x,p.y,e.lastAttack);
 }
 function enemyAt(p){
@@ -9378,7 +9417,7 @@ function drawDefenseMarkers(siegeArt,fires){
   for(const e of colony.enemies){
     const high=colony.siege.position(e),q=viewPoint(screenPos(high.x,high.y,high.z||0)),x=Math.round(q.x),y=Math.round(q.y);
     const targeted=selectedResidents().some(p=>p.combat.target===e.id);
-    const top=y-Math.round(43*cam.zoom),edge=x<24||x>W-24||y>H-64||top<72;
+    const top=y-Math.round((raidArt?raidHeadroom[raidLook(e)]:43)*cam.zoom),edge=x<24||x>W-24||y>H-64||top<72;
     const mx=clamp(x,35,W-185),my=clamp(top,95,H-98);
     if(edge){
       const dx=x-W/2,dy=y-H/2,r=Math.hypot(dx,dy)||1,u=dx/r,v=dy/r;
