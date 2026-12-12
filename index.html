@@ -293,7 +293,7 @@
         <dt>選択 ／ 作業・移動</dt><dd>左 ／ 右クリック</dd>
         <dt>移動 ／ 拡大縮小</dt><dd>WASD ／ ホイール</dd>
         <dt>住民 ／ 仕事</dt><dd>C ／ Z</dd>
-        <dt>建物 ／ 施工 ／ 在庫</dt><dd>B ／ N ／ K</dd>
+        <dt>建物 ／ 在庫</dt><dd>B ／ K</dd>
         <dt>技術 ／ 医療 ／ 文明</dt><dd>T ／ H ／ J</dd>
         <dt>地図 ／ 記録</dt><dd>M ／ I</dd>
         <dt>停止・再開 ／ 設定</dt><dd>Space ／ Esc</dd>
@@ -1758,7 +1758,7 @@ let selected=[],mapOpen=false,inventoryOpen=false,colonyOpen=false,gameStarted=f
 let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,nextInsectAt=0,noiseGainNode=null,ambientOsc=[];
 const keys=Object.create(null),hitTargets=[],pointer={x:-999,y:-999},hudRegions=[];
 const builtWalls=new Set();
-let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,personTab=false,moodTab=false,developmentTab=false,medicalTab=false,medicalSelected='settler-1',buildMode=null,buildPage=0,zoneAnchor=null,dirtHighlight=false;
+let simSpeed=1,lastSpeed=1,simTick=0,stockTab=false,workTab=false,personTab=false,moodTab=false,developmentTab=false,medicalTab=false,medicalSelected='settler-1',buildMode=null,zoneAnchor=null,dirtHighlight=false;
 function baseWalkable(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!(candidateBlocks||blocked)[i];}
 function walkable(x,y){return baseWalkable(x,y)&&!builtWalls.has(idx(Math.floor(x),Math.floor(y)));}
 function nearestWalkable(x,y){let bx=clamp(Math.floor(x),0,MW-1),by=clamp(Math.floor(y),0,MH-1);if(walkable(bx,by))return {x:bx,y:by};for(let r=1;r<8;r++)for(let yy=by-r;yy<=by+r;yy++)for(let xx=bx-r;xx<=bx+r;xx++){if(Math.abs(xx-bx)!==r&&Math.abs(yy-by)!==r)continue;if(walkable(xx,yy))return {x:xx,y:yy};}return null;}
@@ -3640,6 +3640,39 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       }else if(!inventory.stacks.some(s=>s.place==='ground'&&same(s,plan))&&!(plan.kind==='bed'&&dirt.has(cleanKey(plan.x,plan.y))&&cleanHolder(plan,p))&&begin(p,'construct',a.target,plan,{},a.target))return true;
     }
     return false;
+  }
+  // Diagnose only the inspected site. Reuse work positions and stock claims
+  // without dispatching a worker or modifying any reservations.
+  function buildStatus(id){
+    const plan=getPlot(id);
+    if(!plan||plan.status==='empty')return null;
+    const d=defs[plan.kind],removing=plan.demolish,planned=plan.status==='planned';
+    const fraction=removing?plan.demolishProgress/d.demolition:planned?plan.progress/d.seconds:1;
+    const result=(message,blocked=false)=>({message,blocked,percent:Math.floor(100*fraction),materials:plan.materials,wood:d.wood});
+    if(!planned&&!removing)return result(plan.kind==='door'?(plan.closed?'閉鎖中':'開放中'):'完成');
+    const worker=workers().find(p=>p.job?.siteId===id);
+    if(plan.kind==='wall'&&planned&&fraction>=1)return result('通路確保待ち · 壁のマスを空けてください',true);
+    if(worker){
+      const tasks={buildFetch:'木材を取りに移動',buildDeliver:'木材を搬入中',construct:worker.job.cleanWork!==undefined?'着工前の掃除中':'建築中',demolish:'解体中'};
+      return result((worker===hero?'主人公':worker.name)+' · '+(tasks[worker.job.type]||'使用中'));
+    }
+    const assigned=homeResidents().filter(p=>!child(p)&&effectiveProfile(p).build>0);
+    if(!workEnabled&&!assigned.some(autonomous))return result('通常仕事が停止中 · 仕事（Z）で再開',true);
+    if(!assigned.length)return result('建築担当なし · 仕事（Z）で建築を設定',true);
+    const ready=assigned.filter(p=>(workEnabled||autonomous(p))&&!down(p)&&!inBreak(p)&&!p.combat.drafted&&!p.medical.resting);
+    if(!ready.length)return result('建築担当が療養・徴兵などで不在',true);
+    const need=planned?d.wood-plan.materials:0;
+    if(need>0&&woodFree()===0)return result(woodReserved()?'木材は予約済み · 追加の木材が必要':'木材不足 · 木材を採集してください',true);
+    if(planned&&!need&&inventory.stacks.some(s=>s.place==='ground'&&same(s,plan)))return result('地面の物資が障害 · 先に運搬してください',true);
+    let reachable=false;
+    const accessible=ready.some(p=>{
+      if(!approach(p,plan,removing?'demolish':'construct'))return false;
+      reachable=true;
+      return !need||supplyOptions(p,'buildFetch','wood',plan,1).length>0;
+    });
+    if(!reachable)return result('現場に到達不可 · 隣のマスや通路を確認',true);
+    if(!accessible)return result('木材に到達不可 · 通路を確認',true);
+    return result(need>woodFree()?'木材があと '+(need-woodFree())+' 個必要':'担当者待ち · 仕事の優先度に従って着手',need>woodFree());
   }
   // Preview the entire life-maintenance job before interrupting ordinary work.
   // Inaccessible stock must never trigger a release/reacquire loop.
@@ -6444,7 +6477,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   for(const p of ordered())placeAtLoad(p);
   function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
   return {hero,doHero,stopHero,heroInfo,tickHero,heroCheckpoint,nodeState,restoreNodes,nodeInfo,plantTree,visualTick:()=>colonyTick,workRunning:()=>workEnabled,campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
-    camp,sites,plots,pawns,stock,labels,defs,enemies,spawnEnemy,setDraft,setReaction,setWeapon,orderAttack,defenseState,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,wallPlanAt,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
+    camp,sites,plots,pawns,stock,labels,defs,enemies,spawnEnemy,setDraft,setReaction,setWeapon,orderAttack,defenseState,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,buildStatus,planBuild,cancelBuild,placeBuild,wallPlanAt,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
 }
 
 // Settlement placement is independent of simulation state and uses existing walkability.
@@ -7064,7 +7097,7 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
     if(progress>0){if(p.kind==='wall')drawTimberWall(P,p,Math.max(2,Math.floor(progress*ARCHITECTURE_ART.wallHeight)));else if(p.kind==='floor'){ctx.globalAlpha=a*progress;drawWoodFloor(P,p);}else if(p.kind==='door')drawWoodDoor(P,p,progress);else if(p.kind==='mill'||p.kind==='oven')drawProductionStation(P,p.kind,progress);else drawBed(P,progress);}
     else if(materials>0){for(let i=0;i<Math.ceil(materials*3);i++)timberBlock(P,-7,-6+i*4,7,-3+i*4,0,3,C.wood3,C.wood2,C.wood1);}
     ctx.globalAlpha=a;
-    rect(x-12,y+8,24,5,color(C.deep));if(materials>0)rect(x-11,y+9,Math.max(1,Math.round(22*materials)),1,'#a7c7b7');if(progress>0)rect(x-11,y+11,Math.max(1,Math.round(22*progress)),1,color(C.gold1));return;
+    return;
   }
   if(cutaway&&['wall','door'].includes(p.kind)){drawShadow(x,y,8);drawCutawayStructure(P,p);}
   else if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
@@ -7074,9 +7107,8 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
   else{drawShadow(x,y,12);drawBed(P);}
   if(!cutaway&&(p.kind==='wall'||p.kind==='door'))rampartFinish(p,P,x,y);
   if(p.demolish){
-    const progress=clamp((p.demolishProgress||0)/def.demolition,0,1);
     line(x-10,y-5,x+10,y+5,'#e19b7e',2);line(x-10,y+5,x+10,y-5,'#e19b7e',2);
-    rect(x-12,y+10,24,4,color(C.deep));if(progress>0)rect(x-11,y+11,Math.max(1,Math.round(22*progress)),2,'#e19b7e');
+
   }
 }
 function colonyStatus(p){
@@ -7174,7 +7206,6 @@ function drawColonyOverlay(){
   if(personTab){if(moodTab)drawMoodOverlay();else drawPersonOverlay();return;}
   if(workTab){drawWorkOverlay();return;}
   if(stockTab){drawStockOverlay();return;}
-  if(buildTab){drawBuildOverlay();return;}
   pageFrame('住民 · 暮らしと仕事');
   for(const [i,kind] of ['wood','stone','food','water','grain','flour'].entries()){
     const x=305+i*156;
@@ -7369,39 +7400,16 @@ function drawStockOverlay(){
   const st=colony.stockpileView();pixelText('備蓄区域 '+st.zones.length+' / '+st.cells.length+'タイル · 保管 '+st.cells.reduce((n,c)=>n+c.used,0)+' / '+st.cells.reduce((n,c)=>n+c.capacity,0)+'（野営地は別）',290,515,15,'#b9c7ae','left',930);
   pixelText('中断した荷物・取消した現場資材は地面に残ります。',290,565,14,'#b9c7ae');
 }
-function plotStatusText(p){
-  const d=colony.defs[p.kind];
-  if(p.status==='empty')return '未指定';
-  if(p.status==='planned')return '資材 '+p.materials+'/'+d.wood+'　施工 '+Math.floor(p.progress/d.seconds*100)+'%';
-  if(p.demolish)return '解体 '+Math.floor(p.demolishProgress/d.demolition*100)+'%';
-  return p.kind==='door'?(p.closed?'完成・閉鎖':'完成・開放'):'完成';
+// SYS-016. Inspect and change a single site in the world.
+function toggleMapDoor(q){
+  if(!colony.setDoorClosed(q.id,!q.closed))notify('扉を閉じられません。人や物資、通路を確認してください');
+  hudRevision++;
 }
-function drawBuildOverlay(){
-  pageFrame('施工 · 設計図と進み具合');
-  pixelText('木材 '+colony.stock.wood+'　予約 '+colony.woodReserved(),290,178,17,ivory);
-  pixelText('新しく置くときは下の「建物」を選びます。',570,179,15,sage);
-  const pages=Math.max(1,Math.ceil(colony.plots.length/buildingPageSize));
-  buildPage=clamp(buildPage,0,pages-1);
-  for(let i=0;i<buildingPageSize;i++){
-    const p=colony.plots[buildPage*buildingPageSize+i];if(!p)continue;
-    const d=colony.defs[p.kind],y=212+i*81;
-    rect(284,y,959,75,'#10272c');
-    hudIcon(p.kind==='bed'?'rest':'house',315,y+35,2);
-    pixelText(d.label,343,y+10,18,brass);
-    pixelText('座標 '+Math.floor(p.x)+', '+Math.floor(p.y),343,y+41,14,sage);
-    pixelText(plotStatusText(p),548,y+10,16,ivory,'left',318);
-    pixelText('必要な木材 '+d.wood+'　施工 '+d.seconds+'秒',548,y+41,14,sage);
-    const action=p.status==='empty'?'plan:':p.status==='planned'?'cancel:':p.demolish?'demolish-cancel:':'demolish:';
-    const label=p.status==='empty'?'建築指示':p.status==='planned'?'指示取消':p.demolish?'解体取消':'解体指示';
-    actionButton(1063,y+17,154,41,label,action+p.id);
-    if(p.kind==='door'&&p.status==='built')actionButton(904,y+17,144,41,p.closed?'扉を開く':'扉を閉じる','door:'+p.id);
-  }
-  pixelText('建築・解体は仕事メニューの建築担当が行います。',290,565,14,sage);
-  if(pages>1){
-    actionButton(763,556,80,35,'前へ','build-page:-1');
-    pixelText((buildPage+1)+' / '+pages,894,563,16,brass,'center');
-    actionButton(946,556,80,35,'次へ','build-page:1');
-  }
+function changePlot(q){
+  const ok=q.status==='planned'?colony.cancelBuild(q.id):q.demolish?colony.cancelDemolish(q.id):colony.requestDemolish(q.id);
+  if(!ok)notify('安全に資材を置ける場所がありません');
+  if(ok&&(!colony.plots.includes(q)||q.status==='empty'))selected=selected.filter(id=>id!==q.id);
+  return ok;
 }
 function setBuildMode(mode){
   const tech=mode==='bed'&&!colony.plots.some(p=>p.kind==='bed'&&p.status==='empty')?'furniture':mode==='farm-add'?'wheat_cultivation':mode==='prod-bake'?'baking':null;
@@ -7476,7 +7484,7 @@ function buildAtScreen(p){
   const plot=colony.plotAt(x,y,buildMode==='remove-floor'?'floor':buildMode==='door-toggle'?'structure':null);
   if(buildMode==='remove'||buildMode==='remove-floor'){
     if(!plot||!isExploredPoint(plot)){notify('建築物を選んでください');return false;}
-    const ok=plot.status==='planned'?colony.cancelBuild(plot.id):plot.demolish?colony.cancelDemolish(plot.id):colony.requestDemolish(plot.id);if(!ok)notify('安全に資材を置ける場所がありません');return ok;
+    return changePlot(plot);
   }
   if(buildMode==='door-toggle'){
     if(!plot||!isExploredPoint(plot)||plot.kind!=='door'||plot.status!=='built'){notify('完成した扉を選んでください');return false;}
@@ -7484,7 +7492,7 @@ function buildAtScreen(p){
   }
   const r=colony.placeBuild(buildMode,x,y);
   if(r.accepted&&buildMode==='bed'&&!colony.hasTechnology('furniture'))setPage('building');
-  if(!r.accepted)notify(r.reason==='TECH_REQUIRED'&&buildMode==='bed'?'最初の寝床は金色の目印か「施工」（N）から指定できます':placeMessages[r.reason]||'配置できません');
+  if(!r.accepted)notify(r.reason==='TECH_REQUIRED'&&buildMode==='bed'?'最初の寝床は金色の目印に置けます':placeMessages[r.reason]||'配置できません');
   return r.accepted;
 }
 function drawCleaningTools(){
@@ -7594,7 +7602,7 @@ function drawBuildPreview(){
     return;
   }
   if(!colony.defs[kind])return;
-  if(kind==='bed'&&!colony.hasTechnology('furniture')){
+  if(kind==='bed'){
     const bed=colony.plots.find(p=>p.kind==='bed'&&p.status==='empty');
     if(bed&&isExploredPoint(bed)){
       const q=screenPos(bed.x,bed.y);
@@ -7642,7 +7650,11 @@ function drawBuildingPalette(){
     else if(!colony.pawns.some(p=>!colony.dead(p)&&colony.atHome(p)&&p.priorities.build))help='「仕事」（Z）で建築の優先度を1〜4に設定してください。';
   }
   if(kind==='sapling')help='緑の印は野外の木（120秒）、金の印は集落の森（600秒）。';
-  pixelText(help,359,491,15,ivory,'left',494);
+  const starter=kind==='bed'&&colony.plots.find(p=>p.kind==='bed'&&p.status==='empty');
+  if(starter){
+    pixelText('金色のマスが最初の寝床の位置です',358,491,14,ivory,'left',290);
+    actionButton(659,486,191,27,'初期位置に建てる','starter-bed',true);
+  }else pixelText(help,359,491,15,ivory,'left',494);
   actionButton(863,486,111,27,'苗木  水1','build-mode:sapling',kind==='sapling');
   pixelText('木材  '+stock,1084,489,17,brass,'right',128);
   const list=['wall','door','floor','bed','mill','oven'];
@@ -8926,7 +8938,7 @@ function drawLuminousDetails(now){
 // Static map features are indexed once in insertion order, by 16-tile bands.
 const featureBands=Array.from({length:16},()=>[]);
 for(const o of objects)featureBands[Math.floor(o.y/16)]?.push(o);
-let hoverTask=null;
+let hoverTask=null,hoverPlot=null;
 function drawWorld(now){
   paintingFrame++;groundBudget=7;treeBudget=2;
   if(paintingFrame>=fadeUntil)formerTrees=null;
@@ -8959,12 +8971,14 @@ function drawWorld(now){
   }
   for(const a of colony.pawns){if(a.job?.type==='move'&&selected.includes(a.id)&&a.reservedStop){const p=tilePoint(Math.floor(a.reservedStop.x),Math.floor(a.reservedStop.y));if(onScreen(p,24))diamond(p.x,p.y,null,'#f5dc94');}}
   foregroundCutaways=architectureCutaways(now);
-  hoverTask=null;
+  hoverTask=null;hoverPlot=null;
   if(pointer.x>=0&&pointer.y>=0&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(pointer.x,pointer.y)){
     const t=screenToWorld(pointer.x,pointer.y),x=Math.floor(t.x),y=Math.floor(t.y);
     if(x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]){
       if(!buildMode){
         hoverTask=heroTarget(pointer);
+        const plot=colony.plotAt(x,y)||(hoverTask?.type==='build'&&colony.plots.find(q=>q.id===hoverTask.id));
+        if(plot&&(plot.status==='planned'||plot.demolish))hoverPlot=plot;
         const resource=hoverTask&&resourceById(hoverTask.id);
         if(resource){
           const p=screenPos(resource.x,resource.y);
@@ -9059,6 +9073,18 @@ function drawWorld(now){
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
   drawLuminousDetails(now);
   if(buildMode)drawBuildPreview();
+  for(const plan of colony.plots){
+    if(!(plan.status==='planned'||plan.demolish)||!isExploredPoint(plan))continue;
+    const q=screenPos(plan.x,plan.y);if(!onScreen(q,55))continue;
+    const d=colony.defs[plan.kind],x=q.x-15,y=q.y+(plan.kind==='floor'?6:-16);
+    rect(x,y,30,8,'#102326');
+    if(plan.demolish)rect(x+1,y+1,Math.max(1,Math.round(28*plan.demolishProgress/d.demolition)),6,'#e48763');
+    else{
+      rect(x+1,y+1,28,2,'#475e5b');rect(x+1,y+4,28,3,'#574d35');
+      if(plan.materials)rect(x+1,y+1,Math.round(28*plan.materials/d.wood),2,'#83dbc9');
+      if(plan.progress)rect(x+1,y+4,Math.max(1,Math.round(28*plan.progress/d.seconds)),3,'#ffcd68');
+    }
+  }
   ctx.restore();drawAtmosphere();seasonAir();drawParticles();worldLights=[];worldLightBlockers=new Set();
   // Keep moving markers in sync with the world even between HUD updates.
   if(!mapOpen&&!inventoryOpen&&!colonyOpen)drawDefenseMarkers(siegeArt,fires);
@@ -9262,7 +9288,6 @@ function selectedDetails(id){
     if(o.kind==='stone')detail.push('採り尽くすと復活しません');
     return detail;
   }
-  if(colony.plots.includes(o)){const d=colony.defs[o.kind],v=colony.productionState().batches.filter(b=>b.plotId===o.id),b=v[0];return [d.label,plotStatusText(o),...(b?['指示 '+v.length+'件 · '+Math.floor(100*b.progress/b.seconds)+'% · '+Object.entries(b.delivered).map(([k,n])=>colony.labels[k]+n+'/'+b.required[k]).join(' ')]:[])];}
   return [objectNames[o.kind]||'地物','座標 '+Math.floor(o.x)+', '+Math.floor(o.y)];
 }
 const resourceHints=[
@@ -9373,9 +9398,47 @@ function drawRoster(compact){
     }
   }
 }
+function drawSiteCard(q){
+  const state=colony.buildStatus(q.id),d=colony.defs[q.kind],plan=q.status==='planned',active=plan||q.demolish;
+  const x=764,y=476,w=348;
+  hud(x,y,w,160,C.gold1);
+  pixelText(d.label+(plan?'　設計図':q.demolish?'　解体予定':''),x+15,y+12,18,brass);
+  pixelText(Math.floor(q.x)+', '+Math.floor(q.y),x+w-56,y+14,13,sage,'right');
+  actionButton(x+w-41,y+7,32,28,'×','site-close');
+  if(active){
+    const pct=state.percent;
+    pixelText(plan?'木材 '+state.materials+' / '+d.wood+'　　建築 '+pct+'%':'解体 '+pct+'%',x+15,y+43,15,ivory);
+    rect(x+15,y+67,w-30,6,'#0b1c1f');
+    if(pct)rect(x+15,y+67,Math.ceil((w-30)*pct/100),6,plan?'#ffcd68':'#e48763');
+    pixelText(state.message,x+15,y+82,14,state.blocked?'#ffb08b':sage,'left',w-30);
+  }else{
+    const orders=['mill','oven'].includes(q.kind)?colony.productionState().batches.filter(b=>b.plotId===q.id):[],b=orders[0];
+    pixelText(state.message+'　　使用木材 '+d.wood,x+15,y+44,15,ivory);
+    const text=b?'加工 '+orders.length+'件 · '+Math.floor(100*b.progress/b.seconds)+'% · '+Object.entries(b.delivered).map(([k,n])=>colony.labels[k]+n+'/'+b.required[k]).join(' '):
+      q.kind==='door'?'扉を左クリックして開閉':q.kind==='mill'||q.kind==='oven'?'建物（B）→ 食品生産で加工を予約':'解体すると木材が現場に戻ります';
+    pixelText(text,x+15,y+77,14,sage,'left',w-30);
+  }
+  const other=colony.plotAt(q.x,q.y,q.kind==='floor'?'structure':'floor');
+  if(other)actionButton(x+14,y+111,154,37,colony.defs[other.kind].label+'を選択','site-select:'+other.id);
+  else if(active)actionButton(x+14,y+111,154,37,'仕事を確認　Z','仕事管理');
+  else if(q.kind==='door')actionButton(x+14,y+111,154,37,q.closed?'扉を開く':'扉を閉じる','door:'+q.id);
+  actionButton(x+178,y+111,156,37,plan?'建築取消':q.demolish?'解体取消':'解体する',(plan?'cancel:':q.demolish?'demolish-cancel:':'demolish:')+q.id);
+}
+function drawSiteHint(){
+  if(buildMode||mapOpen||inventoryOpen||colonyOpen||mouseSelect?.dragged||!hoverPlot||inHud(pointer.x,pointer.y)||selected[0]===hoverPlot.id)return;
+  const q=hoverPlot;
+  if(q.status!=='planned'&&!q.demolish)return;
+  const s=colony.buildStatus(q.id),x=clamp(pointer.x+18,18,782),y=pointer.y>190?pointer.y-95:pointer.y+24;
+  panel(x,y,318,76);
+  pixelText(colony.defs[q.kind].label+(q.demolish?'　解体 ':'　木材 '+s.materials+' / '+s.wood+'　建築 ')+s.percent+'%',x+13,y+10,16,brass);
+  pixelText(s.message,x+13,y+34,14,s.blocked?'#ffb08b':ivory,'left',292);
+  pixelText('左クリックで詳細と取消',x+13,y+54,12,sage);
+}
 function drawSelectionDetails(compact){
   if(!selected.length)return;
-  const id=selected[0],d=selectedDetails(id);
+  const id=selected[0],plot=colony.plots.find(p=>p.id===id&&p.status!=='empty');
+  if(plot&&selected.length===1){drawSiteCard(plot);return;}
+  const d=selectedDetails(id);
   if(!d)return;
   const actor=id==='player'?player:colony.pawns.find(p=>p.id===id);
   const y=d[2]?544:562,x=actor?835:792;
@@ -9390,7 +9453,6 @@ const managementBar=[
   ['集落','住民','C','home','住民の状態・人物と技能'],
   ['仕事管理','仕事','Z','jobs','仕事の担当と優先度'],
   ['building','建物','B','house','建物を選んで配置・壁はドラッグ'],
-  ['建築管理','施工','N','build','設計図・施工状況・解体'],
   ['在庫管理','在庫','K','crate','物資の保管場所と予約'],
   ['development','技術','T','study','技術ツリーでポイントを割り振る'],
   ['medical','医療','H','care','治療・療養・処置の予約'],
@@ -9399,7 +9461,6 @@ const managementBar=[
   ['settings','設定','Esc','gear','ゲームの保存・音量・操作']
 ];
 const menuKeys=new Map(managementBar.map(([id,,key])=>[key==='Esc'?'escape':key.toLowerCase(),id]));
-const buildingPageSize=4;
 let settingsTab=false,volume=100;
 function currentPage(){
   if(mapOpen)return '地図';
@@ -9408,7 +9469,6 @@ function currentPage(){
   if(!colonyOpen)return '';
   if(settingsTab)return 'settings';
   if(workTab)return '仕事管理';
-  if(buildTab)return '建築管理';
   if(stockTab)return '在庫管理';
   if(developmentTab)return 'development';
   if(medicalTab)return 'medical';
@@ -9421,7 +9481,7 @@ function setPage(page){
   mapOpen=page==='地図';inventoryOpen=page==='記録';
   colonyOpen=!!page&&!mapOpen&&!inventoryOpen&&page!=='building';
   settingsTab=page==='settings';
-  workTab=page==='仕事管理';buildTab=page==='建築管理';stockTab=page==='在庫管理';
+  workTab=page==='仕事管理';stockTab=page==='在庫管理';
   developmentTab=page==='development';medicalTab=page==='medical';
   moodTab=page==='心情管理';personTab=page==='人物管理'||moodTab;
   if(page==='building'){buildMode='catalog';selected=[];}
@@ -9433,7 +9493,8 @@ function switchPage(page){
 }
 function menuKey(key){
   if(!menuKeys.has(key))return false;
-  if(key==='escape'&&(currentPage()||mouseSelect))setPage('');
+  if(key==='escape'&&!currentPage()&&selected.some(id=>colony.plots.some(q=>q.id===id&&q.status!=='empty'))){selected=[];hudRevision++;}
+  else if(key==='escape'&&(currentPage()||mouseSelect))setPage('');
   else switchPage(menuKeys.get(key));
   return true;
 }
@@ -9497,7 +9558,7 @@ function menuBadges(){
   const ready=colony.developmentState().technologies.filter(t=>t.affordable);
   const badges={'集落':[residents.length,'在籍する住民 '+residents.length+'人','#416760']};
   if(!colony.workRunning())badges['仕事管理']=['!','通常仕事が停止中です','#a74434'];
-  if(jobs)badges['建築管理']=[jobs,'建築・解体の指示 '+jobs+'件','#84612d'];
+  if(jobs)badges.building=[jobs,'建築・解体の指示 '+jobs+'件','#84612d'];
   if(supplies.length)badges['在庫管理']=['!',supplies.join('・')+'が住民1人に1個未満です','#a74434'];
   if(ready.length)badges.development=[ready.length,'習得可能　'+ready.slice(0,3).map(t=>t.label).join('・')+(ready.length>3?' ほか'+(ready.length-3)+'件':''),'#307153'];
   if(patients.length)badges.medical=[patients.length,'救助・治療・処置が必要な住民 '+patients.length+'人','#a74434'];
@@ -9508,12 +9569,12 @@ function drawCommands(compact){
   hud(16,646,1248,58);
   const badges=menuBadges(),current=currentPage();
   managementBar.forEach(([id,label,key,icon,help],i)=>{
-    const x=24+i*124,w=116,y=654,h=42,badge=badges[id];
+    const pitch=1240/managementBar.length,x=24+Math.round(i*pitch),w=Math.round((i+1)*pitch)-Math.round(i*pitch)-8,y=654,h=42,badge=badges[id];
     const active=current===id||id==='集落'&&personTab;
     buttonFace(x,y,w,h,active,hovered(x,y,w,h));
-    hudIcon(icon,x+20,675,2);
+    hudIcon(icon,x+22,675,2);
     const showKey=!compact,cap=key==='Esc'?30:20;
-    pixelText(label,x+(showKey?59:72),compact?663:664,compact?20:18,active?'#342611':'#f1edd7','center');
+    pixelText(label,x+Math.floor(w/2)+(showKey?0:10),compact?663:664,compact?20:18,active?'#342611':'#f1edd7','center');
     if(showKey){
       rect(x+w-cap-8,665,cap,20,active?'#895d2b':'#11292c');
       pixelText(key,x+w-cap/2-8,667,14,active?ivory:brass,'center');
@@ -9587,7 +9648,7 @@ function drawUI(){
   }
   drawMoveNotices();
   drawDefenseOrders();
-  drawHudHint(compact);drawCommandTip();
+  drawSiteHint();drawHudHint(compact);drawCommandTip();
 }
 let noticePage=0,latestNotice=null;
 function drawMoveNotices(){
@@ -9720,7 +9781,7 @@ function validateGameSave(d,exploredBytes,nodes){
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
     residentPage=relationPage=0;
-    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;settingsTab=false;buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;medicalSelected='settler-1';buildMode=null;buildPage=0;zoneAnchor=null;
+    cancelMouseSelection();selected=[];mapOpen=false;inventoryOpen=false;colonyOpen=false;settingsTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;medicalSelected='settler-1';buildMode=null;zoneAnchor=null;
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
   }};
 }
@@ -9793,12 +9854,22 @@ function hitUI(x,y){
     else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;
     else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}
     else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));
-    else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/buildingPageSize)-1));
-    else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));
-    else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));
-    else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}
-    else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}
-    else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));
+    else if(a==='starter-bed'){
+      const q=colony.plots.find(p=>p.kind==='bed'&&p.status==='empty');
+      if(q){
+        const r=colony.placeBuild('bed',q.x,q.y);
+        if(r.accepted)setPage('');else notify(placeMessages[r.reason]||'配置できません');
+      }
+    }
+    else if(a==='site-close')selected=[];
+    else if(a.startsWith('site-select:'))selected=[a.slice(12)];
+    else if(/^(cancel|demolish|demolish-cancel|door):/.test(a)){
+      const [action,id]=a.split(':'),q=colony.plots.find(p=>p.id===id&&p.status!=='empty');
+      if(q&&selected[0]===id){
+        if(action==='door'&&q.kind==='door')toggleMapDoor(q);
+        else if(action===(q.status==='planned'?'cancel':q.demolish?'demolish-cancel':'demolish'))changePlot(q);
+      }
+    }
     else if(a==='集落を閉じる'||a==='閉じる')setPage('');
     else if(a.startsWith('地図'))switchPage('地図');
     else if(a==='音'){muted=!muted;updateVolume(volume);notify(muted?'音声を停止しました':'音声を再開しました');}
@@ -9842,6 +9913,8 @@ function pickScene(x,y){
     if(node&&visibleNode(node))return node.id;
     const site=colony.sites.find(s=>nodeIndex(s)===cell&&(s.amount||s.kind==='water'));
     if(site)return site.id;
+    const plan=colony.plotAt(world.x,world.y);
+    if(plan)return plan.id;
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
     if(!isExploredPoint(s)||s.amount===0&&s.kind!=='water')continue;const q=screenPos(s.x,s.y);
@@ -10178,7 +10251,7 @@ function heroTarget(p){
   const same=t=>Math.floor(t.x)===x&&Math.floor(t.y)===y;
   const stack=obj?.place==='ground'?obj:colony.groundStacks().find(s=>same(s)&&s.amount>s.reserved);
   if(stack)return {type:'haul',id:stack.id,label:colony.labels[stack.kind]+'を運ぶ'};
-  const plan=colony.plots.find(s=>s.status!=='empty'&&same(s))||colony.plots.find(s=>s.id===id);
+  const plan=colony.plotAt(x,y)||colony.plots.find(s=>s.id===id);
   if(plan){
     if(plan.status==='planned'||plan.demolish)return {type:'build',id:plan.id,label:plan.demolish?'解体する':'建築する'};
     if(['mill','oven'].includes(plan.kind)){
@@ -10256,7 +10329,14 @@ function selectOrMove(p,button=0,shiftKey=false){
   let id=pickScene(p.x,p.y);
   if(!id){const w=screenToWorld(p.x,p.y),x=Math.floor(w.x),y=Math.floor(w.y);if(!colony.areaTileReason(x,y)){const t=colony.tileCleanliness(x,y);if(t.areaId||t.types.length)id='tile:'+x+','+y;}}
   if(shiftKey&&id){if(selected.includes(id))selected=selected.filter(s=>s!==id);else selected.push(id);}
-  else selected=id?[id]:[];
+  else{
+    selected=id?[id]:[];
+    const door=id&&colony.plots.find(p=>p.id===id&&p.kind==='door'&&p.status==='built'&&!p.demolish);
+    if(door){
+      if(mouseSelect)mouseSelect.doorId=id;
+      else toggleMapDoor(door);
+    }
+  }
 }
 function cancelMouseSelection(){
   wallDrag=null;
@@ -10267,7 +10347,13 @@ function finishMouseSelection(p,e){
   if(!mouseSelect||mouseSelect.id!==e.pointerId)return;
   const g=mouseSelect;
   mouseSelect=null;
-  if(!g.dragged)return;
+  if(!g.dragged){
+    if(g.doorId&&selected[0]===g.doorId&&pickScene(p.x,p.y)===g.doorId){
+      const q=colony.plots.find(p=>p.id===g.doorId&&p.status==='built'&&!p.demolish);
+      if(q)toggleMapDoor(q);
+    }
+    return;
+  }
   if(mapOpen||inventoryOpen||colonyOpen){selected=g.base.slice();return;}
   const left=Math.min(g.x,p.x),right=Math.max(g.x,p.x),top=Math.min(g.y,p.y),bottom=Math.max(g.y,p.y);
   const hits=colony.pawns.filter(a=>{if(colony.dead(a)||!colony.atHome(a))return false;const q=screenPos(a.x,a.y),v=viewPoint({x:q.x,y:q.y-24});return v.x>=left&&v.x<=right&&v.y>=top&&v.y<=bottom;}).map(a=>a.id);
@@ -10419,13 +10505,13 @@ function hudReadout(){
 }
 function paintHud(force,now){
   const key=[hudRevision,runToggle,colony.hero.job?.type,colony.hero.job?.phase,player.path.length,Math.round(pointer.x),Math.round(pointer.y),colony.enemies.length,scale,uiScale,paletteKey,simSpeed,cam.follow,cam.zoom,showGrid,muted,touchMoveMode,
-    hudHoverKey(),hoverTask?.label,mapOpen,inventoryOpen,colonyOpen,buildMode,
+    hudHoverKey(),hoverTask?.label,hoverTask?.id,hoverPlot?.id,mapOpen,inventoryOpen,colonyOpen,buildMode,
     selected.join(','),notificationTimer>0?notification:'',moveNotices.state().length,
     mouseSelect?.dragged?[mouseSelect.toX,mouseSelect.toY].join(','):''].join('|');
   if(!force&&previousHud===key&&now<hudSampleAt)return;
   hudSampleAt=now+100;
   const readout=hudReadout();
-  if(!force&&previousHud===key&&lastReadout===readout&&!buildMode&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!selected.length&&
+  if(!force&&previousHud===key&&lastReadout===readout&&!buildMode&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!selected.length&&!hoverPlot&&
     !mapDirty&&!moveNotices.state().length&&!hudHoverKey())return;
   previousHud=key;lastReadout=readout;
   ctx=uiCtx;ctx.setTransform(uiScale,0,0,uiScale,0,0);ctx.clearRect(0,0,W,H);drawUI();
@@ -11164,9 +11250,8 @@ function createTutorial(){
     buildMode?hint('build-mode:exit','建築を終了しよう','「終了」か B キーで建築モードを抜けます。続けて押すと別の設計図が置かれるので注意。'):null;
   const home=(title,text)=>hint('集落',title,text);
   function panel(tab){
-    if(tab==='study'&&developmentTab||tab==='work'&&workTab||tab==='build'&&buildTab)return null;
+    if(tab==='study'&&developmentTab||tab==='work'&&workTab)return null;
     if(tab==='study')return hint('development','技術ツリーを開こう','下の「技術」か T キーを押します。作業で得たポイントは分野ごとに使えます。');
-    if(tab==='build')return hint('建築管理','施工状況を開こう','下の「施工」か N キーを押します。最初の寝床は技術を習得する前でも作れます。');
     return hint('仕事管理','仕事の分担を見よう','食料 '+colony.stock.food+'・飲水 '+colony.stock.water+' が今の備蓄です。下の「仕事」か Z キーを押します。');
   }
   function wait(title,body,status,rate=6){
@@ -11190,12 +11275,19 @@ function createTutorial(){
     if(!p&&kind==='bed'){
       const bed=colony.plots.find(v=>v.kind==='bed');
       if(!bed)return hint('','寝床の場所を確認','目次から次の章を選べます。');
-      const view=panel('build');if(view)return view;
-      const page=Math.floor(colony.plots.indexOf(bed)/buildingPageSize);
-      if(page!==buildPage)return hint('build-page:'+(page>buildPage?1:-1),'寝床を探そう','ページを切り替えて「寝床」を表示します。');
-      if(bed.demolish)return hint('demolish-cancel:'+bed.id,'寝床を残そう','寝床を使う場合は「解体取消」を押します。');
-      if(colony.placementReason(kind,bed.x,bed.y))return wait('寝床の場所を空けよう','住民や物資が移動するまで待ちます。別の設備がある場合は目次から次の章へ進めます。','建築場所が使用中',1);
-      return hint('plan:'+bed.id,'寝床の建築を指示','「寝床」の行で「建築指示」を押します。住民が木材を運び、休む場所を作ります。','木材 '+colony.stock.wood+' ／ 必要 '+def.wood);
+      if(colonyOpen||mapOpen||inventoryOpen)return close();
+      if(!buildMode)return hint('build-mode:catalog','建物を開こう','下の「建物」か B キーを押します。最初の寝床は技術がなくても作れます。');
+      if(bed.demolish){
+        if(buildMode!=='remove')return button('build-mode:remove')?hint('build-mode:remove','寝床を残そう','「取消・解体」を選び、寝床の解体を止めます。'):close();
+      }else if(buildMode!=='bed')return button('build-mode:bed')?hint('build-mode:bed','寝床を選ぼう','建物の一覧で「寝床」を押します。木材が6個必要です。'):close();
+      const q=viewPoint(screenPos(bed.x,bed.y)),why=colony.placementReason('bed',bed.x,bed.y);
+      if(!bed.demolish&&why)return wait('寝床の場所を空けよう',placeMessages[why]+'。予定地の荷物や人を移動し、重なる設備があれば撤去しましょう。','建築場所が使用中',1);
+      if(q.x<24||q.x>1100||q.y<105||q.y>463||inHud(q.x,q.y)){
+        if(!bed.demolish)return hint('starter-bed','初期位置に建てよう','「初期位置に建てる」を押すと、集落の決まった場所に寝床を作れます。');
+        return hint('','寝床に近づこう','主人公を寝床に近づけるか、マップを縮小します。');
+      }
+      const w=48*cam.zoom,h=24*cam.zoom;
+      return hint({x:q.x-w/2,y:q.y-h/2,w,h},bed.demolish?'寝床の解体を止めよう':'寝床を置こう',bed.demolish?'寝床のマスを押して解体指示を取り消します。':'金色のひし形を左クリック。住民が木材を運び、寝床を作ります。','木材 '+colony.stock.wood+' ／ 必要 '+def.wood);
     }
     if(!p)return place('mill');
     const back=close();
@@ -11476,8 +11568,8 @@ window.__game={
     colony.checkDefeat();return true;},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
   resourceNodes(){return [...naturalNodes.values()].filter(o=>isExploredPoint(o)&&onScreen(screenPos(o.x,o.y),40)).map(o=>({id:o.id,x:o.x,y:o.y,kind:o.kind,...colony.nodeInfo(o),visible:visibleNode(o),effect:resourceEffects.get(o.id)?.age??null}));},
-  colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
-  getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),buildTab,stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},buildStatus(id){return colony.buildStatus(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
+  getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 

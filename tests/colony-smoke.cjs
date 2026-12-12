@@ -557,6 +557,12 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s))throw Error('free building fixture');
     return f;
   }
+  {
+    const isolated=freeBuilding(16,{blocks:['10,8','12,8','11,7','11,9']}).g;
+    const site=isolated.placeBuild('wall',11,8),raw=JSON.stringify(isolated.snapshot());
+    check(site.accepted&&isolated.buildStatus(site.id).message.includes('到達不可'),'inaccessible building site reports a blocked approach');
+    check(JSON.stringify(isolated.snapshot())===raw,'building diagnostics leave the save unchanged');
+  }
   let fb=freeBuilding(),fg=fb.g;
   check(fg.placeBuild('unknown',8,9).reason==='UNKNOWN_KIND'&&fg.placeBuild('wall',-1,2).reason==='OUT_OF_BOUNDS','free placement rejects unknown type and outside map');
   check(fg.placeBuild('wall',8,8).reason==='OCCUPIED'&&fg.placeBuild('bed',4,4).reason==='OCCUPIED','camp and existing resource sites are protected from placement');
@@ -1106,11 +1112,15 @@ function runTests(html,log,artSource=''){
   keys2(' ');check(m.getState().simSpeed===6,'Space resumes prior speed');
   keys2('c');m.step(1);
   const click=(x,y)=>live.doc.getElementById('game').handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  click(454,675);m.step(1);check(m.getState().buildTab,'build management accessible from colony UI');
+  click(365,675);m.step(1);check(m.getState().buildMode==='catalog','building palette accessible from colony UI');
   const plot=m.colonyState().plots[0];
   check(m.isWalkable(plot.x,plot.y),'blueprint tile initially walkable');
-  click(1140,250);m.step(1);check(m.colonyState().plots[0].status==='planned','UI places wall blueprint');
-  click(1140,330);m.step(1);check(m.colonyState().plots[1].status==='planned','UI places bed blueprint');
+  click(348,549);m.step(0);
+  m.setZoom(.75);m.step(0);const wallPoint=m.worldToScreen(plot.x,plot.y);
+  click(wallPoint.x,wallPoint.y);
+  live.doc.getElementById('game').handlers.pointerup({button:0,clientX:wallPoint.x,clientY:wallPoint.y});
+  m.step(1);check(m.colonyState().plots[0].status==='planned','UI places wall blueprint');
+  click(690,550);m.step(0);click(733,499);m.step(1);check(m.colonyState().plots[1].status==='planned','UI places bed blueprint');
   for(let i=0;i<6&&!m.colonyState().plots.every(p=>p.status==='built');i++)m.step(600);
   check(m.colonyState().plots.every(p=>p.status==='built'),'generated map: gather wood, carry, build wall and bed');
   check(!m.isWalkable(plot.x,plot.y),'generated map: wall blocks path');
@@ -1289,8 +1299,8 @@ function runTests(html,log,artSource=''){
   // Integrated game UI: location breakdown uses the same ledger as simulation.
   store.clear();const logisticsUI=boot(),lg=logisticsUI.game,lc=logisticsUI.doc.getElementById('game');
   lg.setSpeed(0);lg.input('c');lg.step(0);
-  lc.handlers.pointerdown({button:0,clientX:578,clientY:675,shiftKey:false});
-  check(lg.getState().stockTab&&lg.getState().colonyOpen&&!lg.getState().buildTab,'inventory summary is reachable from colony menu');
+  lc.handlers.pointerdown({button:0,clientX:502,clientY:675,shiftKey:false});
+  check(lg.getState().stockTab&&lg.getState().colonyOpen,'inventory summary is reachable from colony menu');
   lg.step(0);lc.handlers.pointerdown({button:0,clientX:82,clientY:675,shiftKey:false});
   check(!lg.getState().stockTab&&lg.getState().colonyOpen,'inventory view returns to resident management');
   const isolatedView=lg.inventoryState();isolatedView.stacks[0].amount=9999;
@@ -1305,7 +1315,7 @@ function runTests(html,log,artSource=''){
   store.clear();const workUI=boot(),wu=workUI.game,wcanvas=workUI.doc.getElementById('game');
   const clickWork=(x,y)=>wcanvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
   wu.setSpeed(0);wu.input('c');wu.step(0);clickWork(206,675);wu.step(0);
-  check(wu.getState().workTab&&wu.getState().colonyOpen&&!wu.getState().stockTab&&!wu.getState().buildTab,'work matrix accessible from colony menu');
+  check(wu.getState().workTab&&wu.getState().colonyOpen&&!wu.getState().stockTab,'work matrix accessible from colony menu');
   const workTicks=wu.getState().simTick,firstSetting=wu.workState().residents[0].priorities.build;
   for(let i=1;i<=5;i++){
     clickWork(438,327);wu.step(0);
@@ -1323,7 +1333,7 @@ function runTests(html,log,artSource=''){
   // Integrated build palette input, zoom and persistence.
   store.clear();const buildingUI=boot(),bu=buildingUI.game,bc=buildingUI.doc.getElementById('game');
   const clickBuild=(x,y,button=0)=>bc.handlers.pointerdown({button,clientX:x,clientY:y,shiftKey:false});
-  bu.setSpeed(0);bu.input('c');bu.step(0);clickBuild(454,675);bu.step(0);
+  bu.setSpeed(0);bu.input('c');bu.step(0);
   clickBuild(330,675);bu.step(0);
   check(bu.getState().buildMode==='catalog'&&!bu.getState().colonyOpen,'free-building button opens world placement palette');
   clickBuild(578,545);bu.step(0);
@@ -1641,7 +1651,7 @@ function runTests(html,log,artSource=''){
   plot.status='built';plot.progress=12;fixture.colony.inventory.created.wood+=6;fixture.colony.inventory.consumed.wood+=6;
   fixture.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});
   store.set(saveKey,JSON.stringify(fixture));check(ru.load(),'paid mill fixture without any earned research points');
-  ru.input('c');ru.step(0);clickTech(810,292);ru.step(0);clickTech(702,675);ru.step(0);
+  ru.input('c');ru.step(0);clickTech(810,292);ru.step(0);clickTech(640,675);ru.step(0);
   check(ru.getState().developmentTab,'actual person tab opens skill tree');
   clickTech(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
   check(!ru.workState().columns.some(c=>c.id==='research')&&!ru.setResearch,'no workstation command or priority column');
@@ -1672,14 +1682,14 @@ function runTests(html,log,artSource=''){
     const seed=JSON.parse(store.get(saveKey));seed.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});fixtureStock(seed.colony,'wood',4);
     store.set(saveKey,JSON.stringify(seed));check(mg.load(),'medical UI fixture with paid wood');
     check(mg.demoInjury('settler-1','leftLeg',100),'developer injury hook exposes missing limb');
-    mg.input('c');mg.step(0);clickMed(810,292);mg.step(0);clickMed(826,675);mg.step(0);
+    mg.input('c');mg.step(0);clickMed(810,292);mg.step(0);clickMed(778,675);mg.step(0);
     check(mg.getState().medicalTab,'person screen opens actual medical management');
     clickMed(630,452);mg.step(0);
     check(mg.medicalState().people[0].order?.mode==='prosthetic'&&mg.medicalState().people[0].order?.part==='leftLeg','actual prosthesis button queues selected limb');
     clickMed(375,518);mg.step(0);check(mg.medicalState().people[0].resting,'actual recuperation button stops ordinary work');
     clickMed(206,675);mg.step(0);clickMed(1125,386);mg.step(0);
     check(mg.workState().residents[1].priorities.doctor===1,'actual tenth work cell enables doctor');
-    clickMed(826,675);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
+    clickMed(778,675);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
     const pause=JSON.stringify(mg.medicalState());mg.step(60);check(JSON.stringify(mg.medicalState())===pause,'paused medical view never advances treatment');
     mg.setSpeed(6);for(let i=0;i<30&&mg.medicalState().prostheses===0;i++)mg.step(60);
     mg.setSpeed(0);check(mg.medicalState().prostheses===1&&mg.bodyState()[0].parts.find(p=>p.id==='leftLeg').prosthetic,'real medical jobs complete the UI-issued prosthesis');
