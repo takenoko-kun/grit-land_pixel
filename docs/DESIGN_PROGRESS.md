@@ -1,8 +1,8 @@
 # Grit-Land Pixel — デザイン改善・改良進捗
 
 **最終更新：2026-12-12（JST）**  
-**対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.17.2 衣服・帽子・防具の描画試作（designブランチ、SYS-501統合）  
-**確認したコード：** [衣服・頭部レイヤー](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)／[動物描画・改良](https://github.com/takenoko-kun/grit-land_pixel/commit/6daa963f5e4fc9a451dd87c9e662ec5d83c3ad1c)／[動物テスト](https://github.com/takenoko-kun/grit-land_pixel/commit/cefc7b6d725462466bc0996b8b15a87aaa000337)／[小画面管理](https://github.com/takenoko-kun/grit-land_pixel/commit/26db03957bb069789395e41cbd408d3e53aae35f)／[Chromium検証](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48824881480)
+**対象：** ブラウザ版（HTML / CSS / JavaScript / Canvas 2D）、v0.17.3 共通アイコン・物資描画（designブランチ、SYS-501統合）  
+**確認したコード：** [物資共通描画](https://github.com/takenoko-kun/grit-land_pixel/commit/0890e5ec9819641d42bcc4b0ec33732db943d4c9)／[検証・比較シート](https://github.com/takenoko-kun/grit-land_pixel/commit/74d613a0ae67a98e1190b3ec1cc13e7de09a6247)／[Chromium](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48916848324)
 **担当範囲：** ピクセルアート、画面デザイン、描画、アニメーション、表示・操作の視認性。システム実装の詳細は [M2 システム実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) を参照。
 
 > 目標：自然で立体感のある高精細ピクセルアートと、読みやすく使いやすい中世風コロニーシミュレーション。旧画面の問題点を起点に、改良内容・検証・残課題を一元管理する。
@@ -15,14 +15,15 @@
 | --- | ---: | --- |
 | 🟢 確認済 | 0 | 実画面で受入条件を確認し、結果を記録済み |
 | 🔵 実装済・目視待ち | 13 | コード実装済み。実画面での品質確認は残る |
-| 🟡 部分対応 | 12 | 一部の対策を実装済み。追加改良が必要 |
+| 🟡 部分対応 | 13 | 一部の対策を実装済み。追加改良が必要 |
 | ⚪ 未着手 | 0 | 実装・検証の作業に未着手 |
 | ⏸️ 保留 | 0 | 依存や仕様判断のため保留 |
-| **合計** | **25** | 初期指摘15項目 + 追加・継続課題10項目 |
+| **合計** | **26** | 初期指摘15項目 + 追加・継続課題11項目 |
 
-**現在の重点：** v0.17.2で衣服・頭部・胴防具・外套の4レイヤー試作（11案・180設定）を実装。次は道具・食品・素材・装備のアイコンと現物表示。正式装備データ・動物のゲーム接続、実端末・公開確認は残る。
+**現在の重点：** v0.17.3で現行物資6種の共通原画を実ゲームへ接続し、17種の道具・装備・食品・素材候補を開発用に追加。次は総合グラフィック検証。動物・装備の実機能接続と公開・実機評価は残る。
 
-- v0.17.2の統合回帰：関連モック **1,145 / 1,145 合格**（colony 726、visual 135、developer 226、medical 58）。対象：[61c6609](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)。[実Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)・[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は確認時に実行中。
+- v0.17.3の関連回帰：**1,163 / 1,163 合格**（colony 726、visual 137、developer 242、medical 58）。世界素材39件、比較シート一致、Chromium・長時間CI成功。
+- v0.17.2の統合回帰：関連モック **1,145 / 1,145 合格**（colony 726、visual 135、developer 226、medical 58）。対象：[61c6609](https://github.com/takenoko-kun/grit-land_pixel/commit/61c6609585c153f68a188400f7ef3ddba812c60f)。[実Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)・[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は後続確認で成功。
 - v0.17.2の検証：開発用DOM/Canvasモック 226/226 合格（15項目増）。4人×8方向×7姿勢×20組合せ＝4,480フレーム、4人×8方向×6動作×8位相＝1,536フレーム。元の服の完全一致、レイヤーの組合せ差、足元・顔アイコン・8歩行/運搬位相、キャッシュ、試着UI、ゲーム状態・時計不変・製品版から試作除外を検証。変更前後の通常描画 4416 フレームのCanvas矩形命令も完全一致。実Chromiumの自動検証を追加したがCI完了・実機目視・公開反映は未確認。
 
 - v0.17.1の関連回帰：**1,130 / 1,130 合格**。比較シートの再生成一致・システム長時間CI成功。
@@ -69,7 +70,8 @@ IDは固定する。表の「対応・方針」は実装済みの事実と未実
 
 | D24 | 動物 | SYS-701未着手、種や画面上の尺度が未確定 | v0.17.1で動物10仮候補、8方向・対応動作×8位相・人物同縮尺比較を開発タブに実装。実機能には未接続。 | 🟡 部分対応 | 中 | 種・動作が見分けられ、正式システムと接続後も世界描画・セーブに矛盾がない |
 
-| D25 | 衣服・装備 | 服や防具の表示と着用機能が未確定 | v0.17.2で胴と頭部の独立レイヤー、4衣服/3頭部試作・20組合せ、既存人物の実描画器で8方向・8位相・試着前後比較。機能/能力未接続。 | 🟡 部分対応 | 中 | 顔/体型/手足/足元・作業を保ち、正式装備と接続後も表示が整合する |
+| D25 | 衣服・装備 | 服や防具の表示と着用機能が未確定 | v0.17.2で衣服・頭部・胴防具・外套の独立4レイヤー、11案・180設定、既存人物の実描画器で8方向・8位相・試着前後比較。機能/能力未接続。 | 🟡 部分対応 | 中 | 顔/体型/手足/足元・作業を保ち、正式装備と接続後も表示が整合する |
+| D26 | アイコン・物資表示 | HUD・地面・運搬の資源絵柄が別々 | v0.17.3で6実物資を16px共通原画で描画。開発用17案の作業道具/装備/食品/素材を別管理。 | 🟡 部分対応 | 高 | 在庫と世界で同じ資源を識別でき、正式アイテム追加後も共通原画を参照。 |
 
 ## 3. ビジュアルの変更履歴（Before / After）
 
@@ -287,7 +289,7 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 | v0.14 | 建築・家具・室内 | 現行建築実装・モック検証済み、追加実機能は試作・依存待ち |
 | v0.15 | 光源・環境演出 | 現行照明・効果実装/モック検証済み、四季は試作・依存待ち |
 | v0.16 | UI・操作性・描画性能 | 主要実装済み／細かな管理・実機・性能残件 |
-| v0.17 | 動物・衣服・装備 | 動物・衣服試作済み、次はアイコン・現物 |
+| v0.17 | 動物・衣服・装備 | 動物・衣服・共通アイコン実装/試作済み、次は総合検証 |
 
 ### v0.12の実装・暫定判断
 
@@ -391,7 +393,17 @@ SYS-701未着手の[動物仕様](specs/grit-land/09_ANIMALS_ECOLOGY.md)を確�
 
 **v0.17.2追加改良（独立4レイヤー）：** 既存の衣服/頭部2レイヤーの実装を引き継ぎ、胴防具2案（布の胸当て・鉄の胸甲）、外套2案（短い肩掛け・旅の外套）を独立選択として追加。従来の衣服4案・頭部3案とあわせ11案、なしを含む5×4×3×3＝180設定。後方レイヤーは元の胴・手足より先に描き、外套の裾を足元より上に収める。胴防具は衣服の上部に限定し、裾を残す。背面の外套は背面の胴に重ね、横臥時は外に広がる部分を省略。帽子は既存の肌・目・口のマスクを保護。既存の2項目キーと元の服へのリセットを維持。これは表示用の仮案で、装備の正式スロットや防御・保温・重量などの仕様を決めない。開発用タブのみ、通常ゲームに装備/外套を出現させない。
 
-**追加検証：** 関連モック **1,151 / 1,151 合格**（colony 726、visual 135、developer 232、medical 58。今回の衣服開発でdeveloper計21項目増）。180設定×4人物×8方向＝5,760静止フレーム、4人物×8方向×5動作×8位相＝1,280重ね着動作フレームで範囲・足元を検証。衣服着手前との通常描画4,416フレームのCanvas矩形命令完全一致、index.html完全一致、比較シートの再生成一致。最新[比較シート](images/wardrobe-studies.svg)、[描画コード](https://github.com/takenoko-kun/grit-land_pixel/commit/db97f1108cad0206b64d5fe48c46b03a4dc3576a)。[Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865932)：新しい4レイヤーのChromium検証は確認時点でin_progress。最終結果は未確定。 [システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865942)：成功。元の2レイヤー版の[Chromium](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)と[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は成功確認済み。実端末・公開確認と正式装備データ接続は未実施。次は道具・食品・素材・装備の共通アイコン。
+**追加検証：** 関連モック **1,151 / 1,151 合格**（colony 726、visual 135、developer 232、medical 58。今回の衣服開発でdeveloper計21項目増）。180設定×4人物×8方向＝5,760静止フレーム、4人物×8方向×5動作×8位相＝1,280重ね着動作フレームで範囲・足元を検証。衣服着手前との通常描画4,416フレームのCanvas矩形命令完全一致、index.html完全一致、比較シートの再生成一致。最新[比較シート](images/wardrobe-studies.svg)、[描画コード](https://github.com/takenoko-kun/grit-land_pixel/commit/db97f1108cad0206b64d5fe48c46b03a4dc3576a)。[Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865932)：4レイヤー版Chromium検証は成功確認済み。 [システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865942)：成功。元の2レイヤー版の[Chromium](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544152)と[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48830544158)は成功確認済み。実端末・公開確認と正式装備データ接続は未実施。次は道具・食品・素材・装備の共通アイコン。
+
+### v0.17.3の実装・暫定判断（D26）
+
+**v0.17.3（物資・道具・装備の共通アイコン）：** 実在庫6種（木材・石材・食料・飲水・小麦・小麦粉）の16×16px透過原画と色を共通データ `ITEM_ART` として人物描画ライブラリに追加。PCの資源HUD・在庫内訳、スマホ在庫カード、地面の物資、人物の運搬表示で共有。運搬は原画を既存の正面/側面/背面の荷物範囲へ整数ピクセルで縮小し、手・足元・奥行き順・8方向と8位相を維持。地面は既存の数量段階（1〜3）・予約・食品リスク標識を保持。地面・運搬は照明色に対応、アイコンは固定昼色。資源の原画キャッシュ上限96。食料は一種類の現行在庫であり、内容物・品質・製パン由来を描画から推定しない。
+
+開発用建物タブに、実物資6種のアイコン・地面・運搬と、作業道具6案（斧、つるはし、金槌、ほうき、鎌、飲用杯）、装備6案（棍棒、剣、弓、木の盾、鉄兜、鉄の胸甲）、食品2案（パン、肉）、素材3案（羊毛、革、鉱石）を並べる。計23種の絵柄。作業道具はアイコン案と既存手元の実動作、鉄兜・胸甲は衣服レイヤー試作を比較。未実装の武器や食品などは原画候補のみで、装備・使用・独立在庫・採集処理を追加しない。採集地点、探索収集品、手持ち道具の既存動作そのものは今回の共通原画置換の対象外。種類・配色・縮小表現は暫定アート判断。製品版には実物資の共通描画のみ残り、17案と開発UIを除外。
+
+**検証：** 関連モック **1,163 / 1,163 合格**（colony 726、visual 137、developer 242、medical 58、今回12項目増）。別途実描画命令ベースの世界素材39項目も合格。1,536運搬フレーム（4人×8方向×8位相×6資源）で絵柄の区別・範囲・足元を検証。23種原画の相違、同原画の地面/HUD/在庫利用、照明キャッシュ、開発試作の製品版除外、状態不変を検証。現行mainのcreateColonyと保存キーは完全一致。[実描画比較シート](images/item-studies.svg)を追加（`node scripts/export-item-preview.cjs`、`--check`で再生成一致）。動物・衣服比較シートも一致。 [Chromium CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48916848324) 成功、実画素で23種の相違・6種の運搬差・390×844/320×568の在庫アイコン・例外なしを確認、スクリーンショット30〜31を成果物に保存。[システム長時間CI](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48916849318) 成功。検証対象 [74d613a](https://github.com/takenoko-kun/grit-land_pixel/commit/74d613a0ae67a98e1190b3ec1cc13e7de09a6247)。前回の衣服4レイヤー版Chromiumも[成功確認](https://github.com/takenoko-kun/grit-land_pixel/actions/runs/48831865932)済み。
+
+**次：** v0.17の総合グラフィック検証（実描画、視認性、開発タブと製品版の整合、負荷、他担当との接続条件）。実端末の目視・正式装備/動物データの接続・未実装素材の正式採用・main統合/公開版は残件。
 
 ## 6. 毎回の更新ルール（全担当チャット共通）
 
