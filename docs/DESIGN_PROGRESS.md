@@ -322,3 +322,7 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 - ゲームシステムの詳細は担当の進捗ファイルに記録し、ここでは表示・操作への影響と参照リンクを更新する。
 
 更新履歴に記録する項目：日付 / 対象ID / 変更内容 / 状態 / テスト・目視結果 / 関連コミット / 残課題。
+
+### システム側からの表示連携（2026-12-12）
+
+SYS-502で住民選択時の左端防衛操作、徴兵人数、試験用の敵マーカーを追加。[02370d9](https://github.com/takenoko-kun/grit-land_pixel/commit/02370d9cd3177f4d8b0b46fd87309f27ced635b8) でLinux Chromiumの操作を確認。敵の専用アートと攻撃モーションは未実装。表示用データと試験手順は[M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)を参照。
