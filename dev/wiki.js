@@ -44,7 +44,7 @@ const aliases=[
   ['防壁','城壁'],['げーむおーばー','全滅'],['せーぶ','保存'],['ほぞん','保存'],['ろ過','濾過','ろか'],
   ['きー','しょーとかっと','操作方法'],['徴兵','ちょうへい'],['仲間','住民'],['交易','貿易','売買'],
   ['襲撃','しゅうげき','敵襲'],['しごと','仕事'],['みず','水'],['ぱん','製ぱん'],['こむぎ','小麦'],
-  ['建設','建築','けんちく'],['いりょう','医療'],['げーむくりあ','くりあ']
+  ['建設','建築','建物','建築物','けんちく'],['動物','家畜'],['いりょう','医療'],['げーむくりあ','くりあ']
 ];
 function terms(query){
   return [...new Set(fold(query).trim().split(/[\s、,]+/u).filter(Boolean))].map(word=>{
@@ -158,11 +158,240 @@ function create(game,doc,source,returnToGame){
   let host=null,main,field,content,clear,answer,nav,select,visits=[];
   const star=()=>icon('saved');
   const count=k=>k==='all'?articles.length:k==='saved'?pins.size:articles.filter(a=>a.cat===k).length;
+  const db=win.GritDatabase;
+  if(win.location.hash==='#wiki-db')view.db='index';
+  if(win.location.hash==='#wiki-chart')view.db='route';
+  const mode=()=>!view.db?'guide':view.db==='route'?'route':'index';
+  let model,sheets,groups,modes,dbMatches,guideHits;
+  const compare=new Intl.Collator('ja',{numeric:true});
+  function navigation(){
+    const q=view.q;
+    dbMatches=q?db.search(model,terms(q),fold):[];
+    guideHits=q?search(index,q):[];
+    const items=[['guide','book','攻略ガイド',guideHits.length],['index','grid','データベース',dbMatches.length],['route','map','攻略チャート']];
+    modes.innerHTML=items.map(([id,art,label,n])=>`<button data-mode="${id}" aria-pressed="${id===mode()}">${pix(art)}${label}${q&&n!==undefined?' <small>'+n+'</small>':''}</button>`).join('');
+    const catalog=mode()==='index';
+    field.placeholder=catalog?'全データを検索　例：製粉台、木材、未発見':'キーワードや困りごとを検索　例：水が足りない';
+    const links=catalog?[['index','データベース一覧'],...model.sheets.map(s=>[s.id,s.title])]:Object.entries(pages);
+    select.innerHTML='<option value="search" hidden disabled>検索結果</option><option value="route" hidden disabled>攻略チャート</option>'+links.map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+    select.value=q?'search':view.db||view.page;
+    if(!catalog)return false;
+    const item=(id,title,img,n)=>`<button data-db="${id}" ${view.db===id&&!q?'aria-current="page"':''}>${pix(img)}<span>${title}</span><small>${n}</small></button>`;
+    nav.innerHTML=item('index','データベース一覧','grid',model.sheets.length)+groups.map(([group,rows])=>
+      '<h2>'+group+'</h2>'+rows.map(s=>item(s.id,s.title,s.icon,s.rows.length)).join('')).join('');
+    return true;
+  }
+  function remember(){
+    trail.push({...view,scroll:main.scrollTop});
+    if(trail.length>40)trail.shift();
+  }
+  function database(id,record=null,q=''){
+    const sheet=sheets.get(id);
+    if(sheet){
+      if(view.db&&!view.q&&sheets.has(view.db)){
+        if(!trail.length)trail.push({page:'home',q:'',db:'index',scroll:0});
+      }else remember();
+    }else trail=[];
+    view={page:q?'all':'home',db:id,q,scroll:0,order:null,asc:true,record,point:record??0,local:'',qty:1};
+    field.value=q;
+    show(true);
+    if(record!==null&&!maps.includes(id))content.querySelector('[data-record="'+record+'"]')?.scrollIntoView({block:'nearest'});
+  }
+  function sprite(art){
+    if(!art)return '';
+    const [type]=art.split(':');
+    const [w,h]=type==='dress'?[48,56]:type==='building'?[116,100]:type==='animal'?[80,58]:[20,20];
+    return `<canvas class="wk-art wk-${type}" data-picture="${esc(art)}" width="${w}" height="${h}" aria-hidden="true"></canvas>`;
+  }
+  function paint(target){
+    const terrain=target.querySelector('[data-terrain]');
+    if(terrain)drawMap(terrain);
+    for(const canvas of target.querySelectorAll('[data-picture]')){
+      const [type,id]=canvas.dataset.picture.split(':');
+      if(type==='dress'){
+        const p=game.characterAppearance('player');
+        win.__devCharacterArt.draw(canvas.getContext('2d'),p.faceId,24,54,'front-right','idle','#f4efd7',null,p.bodyId,p,id);
+      }
+      if(type==='item')canvas.getContext('2d').drawImage(game.fieldGuide.icon(id),0,0);
+      if(type==='animal')game.fieldGuide.paintAnimalPlate(canvas,Number(id),1,'idle',0);
+      if(type==='building')game.renderDeveloperBuilding(id,canvas);
+    }
+  }
+  function dbLink(s){return `<button class="wk-ref" data-db="${s.id}">${pix(s.icon)}${s.title}${icon('next')}</button>`;}
+  function guideLink(id){
+    const links=model.sheets.filter(s=>s.rows.some(r=>r.article===id));
+    return links.length?'<div class="wk-refs">'+links.map(dbLink).join('')+'</div>':'';
+  }
+  function directory(){
+    const total=model.sheets.reduce((n,s)=>n+s.rows.length,0);
+    const material=sheets.get('items');
+    return `<div class="wk-db-title"><h2>データベース</h2><small>${model.sheets.length}分野　${total}件</small></div>
+      <div class="wk-stocks"><div class="wk-stock-title">${pix('home')}${model.run.active?'主拠点の備蓄':'開始時の備蓄'}<small>品目を選ぶと入手先と用途が開きます</small></div>
+      <div class="wk-stock-row">${material.rows.map(r=>`<button data-db="items" data-entry="${r.i}">${sprite(r.art)}<span>${r.values[0]}</span><b>${r.values[1]}</b></button>`).join('')}</div></div>
+      ${groups.map(([group,rows])=>`<section class="wk-db-group"><h3>${group}</h3><div class="wk-catalog">
+      ${rows.map(s=>`<button data-db="${s.id}">${pix(s.icon)}<span><b>${s.title}</b><small>${s.rows.length}件</small></span>${icon('next')}</button>`).join('')}</div></section>`).join('')}`;
+  }
+  function chart(){
+    return `<div class="wk-db-title"><h2>初日から初回クリアまで</h2></div>
+      <p class="wk-desc">開拓の進め方の一例です。襲撃が始まったら防衛を優先してください。初回クリアの条件は、大規模戦闘での勝利です。</p>
+      <div class="wk-route">${model.route.map(([stage,tag,tip,status,a,id],i)=>`<section>
+      <span class="wk-num">${String(i+1).padStart(2,'0')}</span><div class="wk-stage"><span>${tag}</span><h3>${stage}</h3>
+      <p>${tip}</p><strong>${esc(status)}</strong><div class="wk-refs"><button class="wk-ref" data-article="${a}">${pix('book')}手順を読む${icon('next')}</button>${dbLink(sheets.get(id))}</div></div>
+      </section>`).join('')}</div>`;
+  }
+  function dbSearch(){
+    answer.textContent='データベース '+dbMatches.length+'件';
+    return `<div class="wk-heading wk-top"><h2>データの検索結果 <small>${dbMatches.length}件</small></h2><button data-db="index">一覧へ ${icon('next')}</button></div>`+
+      (dbMatches.length?'<div class="wk-results">'+dbMatches.map(({s,r})=>`<button class="wk-row" data-db="${s.id}" data-entry="${r.i}"><span class="wk-badge">${highlight(s.title,view.q)}</span>
+        <span><strong>${highlight(r.values[0],view.q)}</strong><span class="wk-summary">${r.values.slice(1).map((v,i)=>s.columns[i+1]+' '+v).map(t=>highlight(t,view.q)).join(' ／ ')}</span></span>${icon('next')}</button>`).join('')+'</div>':
+        '<div class="wk-empty">一致するデータがありません。短い言葉でもう一度検索してください。</div>')+
+      (guideHits.length?`<div class="wk-heading"><button data-mode="guide">攻略記事を確認する（${guideHits.length}件） ${icon('go')}</button></div>`:'');
+  }
+  function estimate(r,n){
+    const items=db.plan(r.cost,model.available,model.labels,n);
+    if(!items)return '1〜999の整数で指定してください。';
+    const product=r.output?' → '+r.output.label+' ×'+(r.output.count*n):'';
+    return items.map(({label,need,available,missing})=>
+      `<span>${label} <b>${need}</b>（未予約 ${available}）<strong class="${missing?'wk-low':''}">${missing?'あと'+missing+'必要':'材料あり'}</strong></span>`).join('')+esc(product);
+  }
+  function detail(r){
+    const a=byId.get(r.article);
+    return `<div class="wk-extra"><p>${esc(r.tip||a.summary)}</p>${r.cost?`<div class="wk-plan"><label>${r.output?'加工回数':'建築数'} <input type="number" inputmode="numeric" min="1" max="999" step="1" value="${view.qty}" data-qty></label>
+      <output aria-live="polite">${estimate(r,view.qty)}</output></div>
+      <small>主拠点の未予約の備蓄と比較します。運搬中の資材は含みません。ここでは注文や予約は行いません。</small>`:''}
+      <button data-article="${r.article}">${pix('book')}${esc(a.title)} ${icon('next')}</button></div>`;
+  }
+  function grid(s){
+    const words=terms(view.local);
+    const rows=s.rows.filter(r=>words.every(g=>g.some(w=>fold(r.values.join(' ')).includes(w))));
+    if(view.order!==null)rows.sort((l,r)=>{
+      const a=l.values[view.order],b=r.values[view.order];
+      const n=typeof a==='number'&&typeof b==='number'?a-b:compare.compare(a,b);
+      return view.asc?n:-n;
+    });
+    const heads=s.columns.map((label,j)=>{
+      const active=view.order===j,arrow=active?(view.asc?'↑':'↓'):'↕';
+      return `<th scope="col" ${active?'aria-sort="'+(view.asc?'ascending':'descending')+'"':''}><button data-order="${j}">${label}<span aria-hidden="true">${arrow}</span></button></th>`;
+    });
+    const body=rows.map(r=>{
+      const expanded=view.record===r.i;
+      const cells=r.values.map((value,j)=>{
+        const text=highlight(value,view.local);
+        return j?`<td data-label="${s.columns[j]}">${text}</td>`:
+          `<th scope="row"><button data-expand="${r.i}" aria-expanded="${expanded}">${sprite(r.art)}<span>${text}</span>${icon('next')}</button></th>`;
+      });
+      return `<tbody data-record="${r.i}"><tr class="wk-entry">${cells.join('')}</tr>${expanded?'<tr class="wk-details"><td colspan="'+s.columns.length+'">'+detail(r)+'</td></tr>':''}</tbody>`;
+    });
+    return `<div class="wk-count" role="status">${rows.length} / ${s.rows.length} 件</div>`+
+      (rows.length?`<div class="wk-scroll-x"><table class="wk-grid" aria-label="${s.title}"><thead><tr>${heads.join('')}</tr></thead>${body.join('')}</table></div>`:
+      '<div class="wk-empty">一致する項目がありません。<button data-reset-local>絞り込みを解除</button></div>');
+  }
+  const maps=['places','treasure','sites'];
+  function atlas(s){
+    if(!maps.includes(s.id))return '';
+    const {x,y}=model.origin,isLocal=s.id==='sites';
+    const w=isLocal?38:game.map.width,h=isLocal?38:game.map.height;
+    const left=isLocal?x-19:0,top=isLocal?y-19:0;
+    const coords=({x,y})=>`left:${100*(x-left)/w}%;top:${100*(y-top)/h}%`;
+    const spot=s.rows[view.point]||s.rows[0];
+    const marker=(p,kind,label)=>`<span class="wk-dot ${kind}" style="${coords(p)}" title="${label}"></span>`;
+    const player=model.player;
+    const dx=Math.floor(spot.pos.x)-Math.floor(player.x),dy=Math.floor(spot.pos.y)-Math.floor(player.y);
+    const direction=[dx?(dx>0?'右':'左')+Math.abs(dx):'',dy?(dy>0?'下':'上')+Math.abs(dy):''].filter(Boolean).join('、')||'同じマス';
+    const markers=s.rows.map(r=>{
+      const name=r.values[0]+'（'+r.values[1]+'）';
+      return `<button type="button" class="wk-pin" data-point="${r.i}" style="${coords(r.pos)}" aria-pressed="${r===spot}" aria-label="${esc(name)}" title="${esc(name)}"></button>`;
+    }).join('');
+    const value=isLocal?'現地の残量 '+spot.values[2]+' / '+spot.values[3]:spot.values[2];
+    return `<section class="wk-atlas" aria-label="攻略マップ">
+      <div class="wk-land"><canvas width="${w}" height="${h}" data-terrain="${left},${top}" aria-hidden="true"></canvas>
+      ${marker(model.origin,'camp','野営地')}${marker(player,'player','旅人')}${markers}</div>
+      <div class="wk-map-data"><h3>攻略マップ <small>${isLocal?'野営地周辺':'全域'}</small></h3>
+      <div class="wk-map-tabs">${maps.map((k,i)=>`<button data-db="${k}" aria-pressed="${k===s.id}">${['名所','収集品','採集地点'][i]}</button>`).join('')}</div>
+      <div class="wk-map-selection" aria-live="polite"><strong>${esc(spot.values[0])}</strong> <span>${esc(value)}</span>
+      <p>座標 ${spot.values[1]}　／　${direction==='同じマス'?'旅人と同じ位置':'地図上で旅人から'+direction+'マス'}</p></div>
+      <div class="wk-map-step"><button data-point="${(spot.i+s.rows.length-1)%s.rows.length}" aria-label="前の地点">${icon('back')}</button>
+      <span>${spot.i+1} / ${s.rows.length}</span><button data-point="${(spot.i+1)%s.rows.length}" aria-label="次の地点">${icon('go')}</button></div>
+      <div class="wk-legend"><span>旅人 ${Math.floor(player.x)}, ${Math.floor(player.y)}</span><span>野営地</span><span>選択中</span></div>
+      <small>M の地図と同じ向きです。印を押して地点を選べます。移動はゲーム画面で行います。</small></div>
+    </section>`;
+  }
+  function drawMap(canvas){
+    const [x0,y0]=canvas.dataset.terrain.split(',').map(Number);
+    const {width,height}=canvas,g=canvas.getContext('2d'),map=game.map;
+    const colors=['#60835a','#456f55','#9a815c','#727e78','#336a81','#c9ab69','#be9e66'];
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y+y0)*map.width+x+x0;
+      g.fillStyle=colors[map.terrain[i]];g.fillRect(x,y,1,1);
+      if(map.terrain[i]!==4&&map.blocked[i]){g.fillStyle='#0a271a55';g.fillRect(x,y,1,1);}
+    }
+  }
+
+  function tablePage(s){
+    return `<div class="wk-trail"><button data-back>${icon('back')}戻る</button><button data-db="index">データベース一覧</button></div>
+      <div class="wk-db-title">${pix(s.icon)}<h2>${s.title}</h2></div>
+      <p class="wk-desc">${esc(s.summary)}</p>
+      ${atlas(s)}
+      <div class="wk-narrow"><label>${icon('search')}<input data-local type="text" maxlength="72" aria-label="この表を絞り込む" placeholder="この表を絞り込む" value="${esc(view.local)}"></label><span>見出しで並べ替え・項目を選んで詳細</span></div>
+      <div class="wk-data">${grid(s)}</div>
+      <div class="wk-heading"><h3>関連データ</h3></div><div class="wk-refs">${model.sheets.filter(t=>t.group===s.group&&s!==t).map(dbLink).join('')}</div>`;
+  }
+  function redrawGrid(focus=''){
+    const target=content.querySelector('.wk-data'),x=target.querySelector('.wk-scroll-x')?.scrollLeft||0;
+    target.innerHTML=grid(sheets.get(view.db));paint(target);
+    const box=target.querySelector('.wk-scroll-x');
+    if(box)box.scrollLeft=x;
+    if(focus)target.querySelector(focus)?.focus({preventScroll:true});
+  }
+  function dbInput(e){
+    const input=e.target;
+    if(input.hasAttribute('data-local')){
+      view.local=input.value;view.record=null;
+      redrawGrid();
+    }else if(input.hasAttribute('data-qty')){
+      view.qty=Number.isNaN(input.valueAsNumber)?'':input.valueAsNumber;
+      content.querySelector('output').innerHTML=estimate(sheets.get(view.db).rows[view.record],view.qty);
+    }
+  }
+  function dbClick(d){
+    if(d.mode){
+      if(d.mode==='guide'){
+        if(view.q)filter(true);else navigate('home');
+      }else database(d.mode,null,d.mode==='index'?view.q:'');
+    }else if('point' in d){
+      view.point=Number(d.point);
+      const el=content.querySelector('.wk-atlas');
+      const control=doc.activeElement;
+      const focus=control?.closest('.wk-map-step')?control.getAttribute('aria-label'):null;
+      el.outerHTML=atlas(sheets.get(view.db));
+      drawMap(content.querySelector('[data-terrain]'));
+      const selector=focus?'.wk-map-step [aria-label="'+focus+'"]':'.wk-pin[aria-pressed=true]';
+      content.querySelector(selector)?.focus({preventScroll:true});
+    }else if(d.db)database(d.db,'entry' in d?Number(d.entry):null);
+    else if('order' in d){
+      const j=Number(d.order);
+      view.asc=view.order!==j||!view.asc;view.order=j;
+      redrawGrid('[data-order="'+j+'"]');
+    }else if('expand' in d){
+      const i=Number(d.expand);
+      view.record=view.record===i?null:i;view.qty=1;
+      if(maps.includes(view.db)){
+        view.point=i;
+        content.querySelector('.wk-atlas').outerHTML=atlas(sheets.get(view.db));
+        drawMap(content.querySelector('[data-terrain]'));
+      }
+      redrawGrid('[data-expand="'+i+'"]');
+      if(view.record!==null)content.querySelector('[data-record="'+i+'"]').scrollIntoView({block:'nearest'});
+    }else if('resetLocal' in d){
+      const input=content.querySelector('[data-local]');view.local=input.value='';input.focus();redrawGrid();
+    }
+  }
+
   function drawNavigation(){
-    const links=keys=>keys.map(k=>'<button data-page="'+k+'" '+(!view.q&&view.page===k?'aria-current="page"':'')+'>'+
+    if(navigation())return;
+    const links=keys=>keys.map(k=>'<button data-page="'+k+'" '+(!view.db&&!view.q&&view.page===k?'aria-current="page"':'')+'>'+
       (categories[k]?pix(categories[k][1]):icon(k))+'<span>'+pages[k]+'</span>'+(k==='home'?'':'<small>'+count(k)+'</small>')+'</button>').join('');
     nav.innerHTML=links(['home','all','saved'])+'<h2>カテゴリー</h2>'+links(Object.keys(categories));
-    select.value=view.q?'search':view.page;
   }
   function jump(id,text){
     return '<button class="wk-jump" data-article="'+id+'">'+esc(text)+icon('next')+'</button>';
@@ -190,13 +419,15 @@ function create(game,doc,source,returnToGame){
   }
   function results(){
     const q=view.q,k=view.page;
-    const hits=q?search(index,q):k==='saved'?[...pins].reverse().map(id=>byId.get(id)):articles.filter(a=>k==='all'||a.cat===k);
+    const hits=q?guideHits:k==='saved'?[...pins].reverse().map(id=>byId.get(id)):articles.filter(a=>k==='all'||a.cat===k);
     const title=q?'検索結果':pages[k];
     answer.textContent=title+' '+hits.length+'件';
     let html='<div class="wk-heading wk-top"><h2>'+title+' <small>'+hits.length+'件</small></h2><button data-page="home">ホームへ '+icon('next')+'</button></div>';
     if(hits.length)return html+list(hits,q);
+    if(q&&dbMatches.length)
+      html+='<div class="wk-refs"><button class="wk-ref" data-mode="index">データベースの一致 '+dbMatches.length+'件を見る '+icon('go')+'</button></div>';
     return html+'<section class="wk-empty"><h3>'+(q?'一致する記事がありません':'しおりはまだありません')+'</h3><p>'+
-      (q?'「水」「住民」「建築」など、短い言葉でもう一度検索してください。':'あとで読みたい記事を開き、見出し横の「しおり」を押してください。')+
+      (q&&dbMatches.length?'データベースに一致する項目があります。':q?'「水」「住民」「建築」など、短い言葉でもう一度検索してください。':'あとで読みたい記事を開き、見出し横の「しおり」を押してください。')+
       '</p></section><div class="wk-heading"><h2>よくある質問</h2></div>'+shortcuts.map(([id,t])=>jump(id,t)).join('');
   }
   function table(rows,q){
@@ -212,15 +443,25 @@ function create(game,doc,source,returnToGame){
       '<h2>'+highlight(a.title,q)+'</h2><p class="wk-lead">'+highlight(a.summary,q)+'</p>'+
       '<ol>'+a.steps.map(s=>'<li>'+highlight(s,q)+'</li>').join('')+'</ol>'+
       (a.table?table(a.table,q):'')+(a.note?'<div class="wk-note">'+icon('alert')+'<span>'+highlight(a.note,q)+'</span></div>':'')+
-      '<div class="wk-heading"><h3>関連する記事</h3></div>'+more.map(id=>jump(id,byId.get(id).title)).join('')+
+      guideLink(a.id)+'<div class="wk-heading"><h3>関連する記事</h3></div>'+more.map(id=>jump(id,byId.get(id).title)).join('')+
       '<div class="wk-bottom"><button data-back>'+icon('back')+'戻る</button><button data-return>ゲームへ戻る '+icon('return')+'</button></div></article>';
   }
+  function renderPage(){
+    if(view.db==='route')return chart();
+    if(view.db&&view.q)return dbSearch();
+    if(view.db==='index')return directory();
+    if(view.db)return tablePage(sheets.get(view.db));
+    if(view.id)return article(byId.get(view.id));
+    return view.page==='home'&&!view.q?dashboard():results();
+  }
   function show(focus=false){
+    if(sheets.has(view.db)&&view.record!=null&&!sheets.get(view.db).rows[view.record])view.record=null;
     if(field.value.trim()!==view.q)field.value=view.q;
     clear.hidden=!field.value;
     drawNavigation();
     answer.textContent='';
-    content.innerHTML=view.id?article(byId.get(view.id)):view.page==='home'&&!view.q?dashboard():results();
+    content.innerHTML=renderPage();
+    paint(content);
     const preview=content.querySelector('.wk-hero canvas');
     if(preview)preview.getContext('2d').drawImage(doc.getElementById('vista'),0,0);
     if(focus)content.focus({preventScroll:true});
@@ -228,8 +469,7 @@ function create(game,doc,source,returnToGame){
   }
   function navigate(page,id=null){
     if(id){
-      trail.push({...view,scroll:main.scrollTop});
-      if(trail.length>40)trail.shift();
+      remember();
       visits=[id,...visits.filter(v=>v!==id)].slice(0,5);
     }else trail=[];
     view={page,id,q:'',scroll:0};
@@ -239,14 +479,16 @@ function create(game,doc,source,returnToGame){
     view=trail.pop()||{page:'home',id:null,q:'',scroll:0};
     show(true);
   }
-  function filter(){
-    view={page:'all',q:field.value.trim(),id:null,scroll:0};
+  function filter(guide=false){
+    const db=!guide&&mode()==='index'?'index':null;
+    view={page:'all',q:field.value.trim(),id:null,scroll:0,db};
     if(!view.q)view.page='home';
     trail=[];show();
   }
   function click(e){
     const b=e.target.closest('button');if(!b)return;
     const d=b.dataset;
+    dbClick(d);
     if(d.article)navigate(byId.get(d.article).cat,d.article);
     if(d.page)navigate(d.page);
     if('back' in d)back();
@@ -267,10 +509,12 @@ function create(game,doc,source,returnToGame){
     if(!host?.isConnected||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.key==='/'&&e.target!==field){e.preventDefault();field.focus();field.select();}
     else if(e.key==='Enter'&&e.target===field&&view.q){
-      e.preventDefault();content.querySelector('[data-article].wk-row')?.click();
+      e.preventDefault();content.querySelector('.wk-row, .wk-refs [data-mode]')?.click();
     }else if(e.key==='Escape'){
       e.preventDefault();e.stopPropagation();
       if(view.id)back();
+      else if(view.db&&view.q)database('index');
+      else if(view.db)back();
       else if(view.q||view.page!=='home')navigate('home');
       else returnToGame();
     }
@@ -287,30 +531,35 @@ function create(game,doc,source,returnToGame){
     signals=warnings(state);
     articles=enrich(source,game,state,dev);byId=new Map(articles.map(a=>[a.id,a]));
     index=articles.map(indexOfArticle);
+    model=db.make(game,state,dev,articles,win.GritCharacterArt.WARDROBE);
+    sheets=new Map(model.sheets.map(s=>[s.id,s]));
+    groups=[...new Set(model.sheets.map(s=>s.group))].map(g=>[g,model.sheets.filter(s=>s.group===g)]);
     panel.innerHTML='<div class="wk-shell">'+
       '<div class="wk-bar"><button class="wk-brand" data-page="home">'+pix('book')+'<span>Grit-Land Wiki</span></button>'+
       '<div class="wk-search">'+icon('search')+'<input type="search" maxlength="96" autocomplete="off" aria-label="Wikiを検索" placeholder="キーワードや困りごとを検索　例：水が足りない" enterkeyhint="search">'+
       '<button data-clear aria-label="検索をクリア" hidden>'+icon('close')+'</button><kbd>/</kbd></div>'+
       '<button class="wk-return" data-return>ゲームへ戻る '+icon('return')+'</button></div>'+
       '<div class="wk-body"><aside><nav aria-label="Wikiの目次"></nav></aside>'+
-      '<div class="wk-scroll"><div class="wk-main">'+
-      '<select aria-label="Wikiのカテゴリー"><option value="search" hidden disabled>検索結果</option>'+Object.entries(pages).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>'+
+      '<div class="wk-reader"><div class="wk-modes" role="group" aria-label="Wikiの表示"></div><div class="wk-scroll"><div class="wk-main">'+
+      '<select aria-label="Wikiのカテゴリー"></select>'+
       '<div class="wk-answer" role="status" aria-live="polite"></div>'+
       '<main tabindex="-1" aria-label="ゲームガイド"></main>'+
       '<footer>'+(started?'Wikiを読んでいる間は時間が止まります。':'冒険を始める前にも読めます。')+'検索語を空白で区切ると、複数の条件で絞り込めます。</footer>'+
-      '</div></div></div></div>';
+      '</div></div></div></div></div>';
     host=panel.firstElementChild;main=host.querySelector('.wk-scroll');content=host.querySelector('main');
     field=host.querySelector('input');clear=host.querySelector('[data-clear]');nav=host.querySelector('nav');
     answer=host.querySelector('[role="status"]');select=host.querySelector('select');
+    modes=host.querySelector('.wk-modes');
     host.addEventListener('click',click);
-    field.addEventListener('input',filter);
-    select.addEventListener('change',()=>navigate(select.value));
+    content.addEventListener('input',dbInput);
+    field.addEventListener('input',()=>filter());
+    select.addEventListener('change',()=>mode()==='index'?database(select.value):navigate(select.value));
     doc.addEventListener('keydown',onKey);
     show();
   }
   return {open,suspend};
 }
-const api={create,terms,search,indexOfArticle,highlight,categories,related,shortcuts,warnings,enrich};
+const api={create,fold,terms,search,indexOfArticle,highlight,categories,related,shortcuts,warnings,enrich};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.GritWiki=api;
 })(typeof window==='undefined'?null:window);

@@ -67,4 +67,26 @@ check('Read-only warning links cover food, water, fire, rescue and defense',()=>
   state.saveStatus.autoSaveSuspended=true;
   assert.equal(wiki.warnings(state)[0][0],'save-error');
 });
+const db=require('../dev/wiki-database.js');
+check('Material calculator handles multiple ingredients and unreserved stock',()=>{
+  const stock=Object.freeze({wood:4,flour:2});
+  assert.deepEqual(db.plan({wood:1,flour:2},stock,{wood:'木材',flour:'小麦粉'},3),[
+    {label:'木材',need:3,available:4,missing:0},{label:'小麦粉',need:6,available:2,missing:4}
+  ]);
+});
+check('Material calculator accepts only whole quantities from 1 to 999',()=>{
+  for(const n of [0,-1,1.5,'',1000,NaN,Infinity])assert.equal(db.plan({}, {}, {}, n),null);
+  for(const n of [1,999])assert.equal(db.plan({wood:6},{wood:0},{wood:'木材'},n)[0].need,6*n);
+});
+const catalog={sheets:[{title:'建築物',group:'資源',columns:['設備','木材','用途'],
+  rows:[{values:['製粉台',6,'研究']},{values:['寝床',4,'休息'],tip:'製粉台の隣'}]}]};
+const find=q=>db.search(catalog,wiki.terms(q),wiki.fold).map(hit=>hit.r.values[0]);
+check('Database prioritizes exact names, uses synonyms and folds kana',()=>{
+  assert.deepEqual(find('製粉台'),['製粉台','寝床']);
+  assert.deepEqual(find('建物　ﾍﾞｯﾄﾞ'),['寝床']);
+});
+check('Database matches multiple words across numeric and textual columns',()=>{
+  assert.deepEqual(find('木材 ６　研究'),['製粉台']);
+  assert.deepEqual(find('木材 ４　研究'),[]);
+});
 console.log(count+' Wiki checks passed.');
