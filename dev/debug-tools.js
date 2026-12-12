@@ -382,12 +382,12 @@ function createWorkspace(game,doc,win){
     const g=c.getContext('2d'),r=(x,y,w,h,t)=>{g.fillStyle=t;g.fillRect(Math.floor(x),Math.floor(y),w,h);};
     let seed=567+section;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const sky=night?['#152344','#243661','#364875','#52628a','#8498a9']:section===3?
-      ['#674568','#985766','#d37b5c','#eeab74','#fbd799']:['#4c8496','#6aa8b4','#9bc8bf','#cedabc','#f9dfa2'];
+      ['#809fb1','#bdbdc1','#f1c39d','#ffda99','#fff0bf']:['#8ac2c6','#a5d2c7','#c3dfc7','#e7edc1','#fff0c5'];
     for(let i=0;i<5;i++)r(0,i*16,224,20,sky[i]);
     for(let j=-12;j<=12;j++){const w=Math.round(Math.sqrt(150-j*j));r(164-w,31+j,w*2,1,night?'#ecffe2':'#fff2b6');}
     for(let i=0;i<70;i++)r(rand()*224,rand()*65,night?1:4+Math.floor(rand()*26),1,night?'#fff4cc87':'#ffe9c556');
     for(let i=0;i<3;i++){
-      const t=(night?['#354867','#253951','#16293c']:section===3?['#925669','#643e54','#3c303e']:['#649397','#446f71','#24494c'])[i];
+      const t=(night?['#354867','#253951','#16293c']:section===3?['#ae8b84','#897875','#586659']:['#82aaa0','#679475','#45725a'])[i];
       for(let x=0;x<224;x++){
         const y=62+i*14+Math.sin(x*.044+i*3)*9+Math.sin(x*.14)*3+rand()*3;
         r(x,y,1,62,t);
@@ -399,19 +399,24 @@ function createWorkspace(game,doc,win){
         for(let k=0;k<3;k++)r(x+4,y+4+k*9,2,4,sky[3]);
       }
     }
-    r(0,97,224,49,night?'#263b4b':section===3?'#785455':'#557256');
+    r(0,97,224,49,night?'#263b4b':section===3?'#a99763':'#99b65e');
     for(let i=0;i<1800;i++){
       const x=rand()*224,y=98+rand()*47;
-      r(x,y,1+Math.floor(rand()*6),1,rand()>.46?'#1d263762':'#ffe78b38');
+      r(x,y,1+Math.floor(rand()*6),1,rand()>.46?'#38493232':'#ffe78b38');
     }
     for(let j=-12;j<=12;j++){
-      const w=roundWidth(j);r(112-w,123+j,2*w,1,night?'#46535d':section===3?'#a47863':'#9c975e');
+      const w=roundWidth(j);r(112-w,123+j,2*w,1,night?'#46535d':section===3?'#d5b57c':'#e0cc90');
     }
     function roundWidth(j){return Math.round(69*Math.sqrt(1-j*j/155));}
-    for(let j=0;j<410;j++)r(50+rand()*124,114+rand()*19,1+Math.floor(rand()*4),1,rand()<.5?'#34343955':'#ffe8a43c');
+    for(let j=0;j<410;j++)r(50+rand()*124,114+rand()*19,1+Math.floor(rand()*4),1,rand()<.5?'#7453312e':'#ffe8a43c');
     for(let j=0;j<2;j++)for(let i=0;i<165;i++){
       const x=rand()*37,y=145-rand()*x*.58;
       r(j?224-x:x,y,2,24,rand()>.35?'#182831':'#324948');
+    }
+    if(!night)for(let j=0;j<48;j++){
+      const x=5+rand()*214,y=106+rand()*38;
+      if(x>43&&x<182&&y>109&&y<138)continue;
+      r(x,y,1,3,'#637d44');r(x-1,y-1,3,2,j%3?'#fff4cb':'#ffc288');r(x,y,1,1,'#db9741');
     }
     landscapes.set(key,c);return c;
   }
@@ -419,13 +424,13 @@ function createWorkspace(game,doc,win){
     const e=book.entries[i],g=c.getContext('2d'),w=c.width,h=c.height;
     const a=e?plates.frame(i,orientation,enemyPose,phase,night):catalogue.raiderFrame(i-34,orientation,enemyPose==='idle'?8:phase);
     const base=e?a.height-12:44,large=e?.group===3,animal=e?.group===2;
-    const scale=focus?(large?1:animal?1.5:2):(large?.45:animal?.6:.9);
+    const scale=focus?(large?1:animal?2:2.5):(large?.5:1);
     const x=w/2,y=focus?122:52;
     g.imageSmoothingEnabled=false;g.drawImage(landscape(),0,0,w,h);
     if(focus&&large){
       const ref=plates.frame(0,1,'idle',0,night);
-      // Crown / wing heights relative to a 39px standing human in the front-right idle pose.
-      const ratio=[69,84,78,90,70,88][i-28]/(39*e.scale);
+      // Crown / wing heights relative to a 34px standing human in the front-right idle pose.
+      const ratio=[55,72,94,94,73,81][i-28]/(34*e.scale);
       g.globalAlpha=.72;g.drawImage(ref,26-ref.width*ratio/2,y-(ref.height-12)*ratio,ref.width*ratio,ref.height*ratio);g.globalAlpha=1;
     }
     const radius=focus?(animal?27:23):11;
