@@ -316,4 +316,4 @@
 #dev-panel .wk-main article h2 .wk-pixel {width:1.13em;height:1.13em;vertical-align:-.17em;margin-right:.42em}
 #dev-panel .wk-main .wk-lead {border-left:3px solid #d4ac68;padding:12px 16px;background:#203d38;color:#eef1db}
 #dev-panel .wk-table th {background:#28453e;color:#ffdfa1}
-#dev-panel .wk-shell button:active {transform:translateY(1px)}
+#dev-panel .wk-shell button:not(.wk-pin):active {transform:translateY(1px)}
