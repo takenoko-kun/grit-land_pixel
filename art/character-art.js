@@ -166,14 +166,22 @@ const initialAppearance=Object.freeze({
  'settler-3':{faceId:'F09',bodyId:'D',height:'short',build:'regular',hair:'auburn'}
 });
 function identityHash(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.codePointAt(0),16777619);return h>>>0;}
+// Share the ID lookup, not the returned object. Preview callers can edit
+// their copy without affecting the live roster or later requests.
+const profileCache=new Map();
+const buildKeys=Object.keys(BUILDS),heightKeys=Object.keys(HEIGHTS),hairKeys=Object.keys(HAIR);
 function appearanceFor(id){
  if(typeof id!=='string'||!id)return null;
+ const cached=profileCache.get(id);if(cached)return {...cached};
  let p=Object.hasOwn(initialAppearance,id)?initialAppearance[id]:null;
  if(!p){
   const h=identityHash('grit-appearance-v1:'+id);
-  p={faceId:FACE_DESIGNS[h%10].id,bodyId:'ABCD'[(h>>>8)%4],height:Object.keys(HEIGHTS)[(h>>>12)%3],build:Object.keys(BUILDS)[(h>>>17)%3],hair:Object.keys(HAIR)[(h>>>23)%4]};
+  p={faceId:FACE_DESIGNS[h%10].id,bodyId:'ABCD'[(h>>>8)%4],height:heightKeys[(h>>>12)%3],build:buildKeys[(h>>>17)%3],hair:hairKeys[(h>>>23)%4]};
  }
- return {...p,heightPx:HEIGHTS[p.height].pixels,bodyWidth:BUILDS[p.build].width,heightLabel:HEIGHTS[p.height].label,buildLabel:BUILDS[p.build].label,hairLabel:HAIR[p.hair].label};
+ const profile={...p,heightPx:HEIGHTS[p.height].pixels,bodyWidth:BUILDS[p.build].width,heightLabel:HEIGHTS[p.height].label,buildLabel:BUILDS[p.build].label,hairLabel:HAIR[p.hair].label};
+ if(profileCache.size>=128)profileCache.delete(profileCache.keys().next().value);
+ profileCache.set(id,profile);
+ return {...profile};
 }
 const DIRECTIONS=Object.freeze(['front','front-right','right','back-right','back','back-left','left','front-left']);
 const DIR_BY_WORLD=Object.freeze(['back-left','back','back-right','right','front-right','front','front-left','left']);
@@ -224,9 +232,15 @@ function normalizePose(p){
  if(p==='carry-a')return 'carry-0';if(p==='carry-b')return 'carry-4';
  return typeof p==='string'&&(p==='idle'||p==='carry'||/^(walk|carry)-[0-7]$/.test(p)||ACTION_IDS.has(p.slice(0,-2))&&/-[0-7]$/.test(p))?p:'idle';
 }
+// Projection and tailoring are invariant over the entire animation cycle.
+// Cache the pixel masks by source object, including custom face galleries.
+const fittedRows=new WeakMap(),turnedHeads=new WeakMap();
 function fitRows(rows,width){
+ let variants=fittedRows.get(rows);
+ if(!variants)fittedRows.set(rows,variants=[]);
+ if(variants[width])return variants[width];
  const w=Math.max(...rows.map(r=>r.length));
- return rows.map(r=>{
+ return variants[width]=rows.map(r=>{
   const left=Math.floor((w-r.length)/2),full='.'.repeat(left)+r+'.'.repeat(w-left-r.length);
   return Array.from({length:width},(_,x)=>full[Math.min(w-1,Math.floor((x+.5)*w/width))]).join('');
  });
@@ -235,8 +249,12 @@ function fitRows(rows,width){
 // Forward diagonal retains both eyes (far eye may be partly covered by hair).
 // Rear diagonal uses back hair and a small side ear, not a forward-facing face.
 function diagonalHead(head,back){
- const src=fitRows(back?head.back:head.front,17);
- return src.map((row,y)=>{
+ const rows=back?head.back:head.front;
+ let variants=turnedHeads.get(rows);
+ if(!variants)turnedHeads.set(rows,variants=[]);
+ const i=back?1:0;
+ if(variants[i])return variants[i];
+ return variants[i]=fitRows(rows,17).map((row,y)=>{
   const out=Array(17).fill('.');
   for(let x=0;x<17;x++){
    const v=row[x];if(v==='.')continue;
@@ -264,23 +282,155 @@ const grainBack=mask('..N.N.N.. .NMNMNM.. .MMMMMM.. ..oBBBo.. ..MMMM... ...mmm..
 const flourFront=mask('...oNNo... ...oBBo... ..oNNNMo.. .oNNMMMMo. .oNNMMMMo. oNNMMmMMMo oNMMMMMMmo .oMMMMMmo. ..oooooo..');
 const flourSide=mask('..oNNo.. ..oBBo.. .oNNMMo. .oNMMMo. oNNMMmMo oNMMMMmo .oMMMmo. ..oooo..');
 const flourBack=mask('..oNNo.. ..oBBo.. .oNMMMo. oNMMMMMo oMMMMMmo .oMMMmo. ..oooo..');
+// The eight outfits describe artwork only. They never change a resident's items or stats.
+// Each ramp goes from occlusion to midtone, sunlit fold, trim and its shadow.
+const wardrobeRamps={
+ traveler:['#792f3c','#b3483c','#ec7960','#ffda85','#ab693c'],
+ field:   ['#305745','#638c50','#9fc365','#f9dc8a','#a66a3a'],
+ artisan: ['#364653','#577789','#92b9bb','#e49b59','#89442d'],
+ shepherd:['#24534c','#397e6c','#78b48b','#f6dfb0','#bf8661'],
+ scholar: ['#3f3a65','#695692','#a886c2','#ffda8a','#bd8553'],
+ winter:  ['#2e4262','#4f779b','#819fba','#fff0d0','#ae9d8d'],
+ guard:   ['#344356','#6b8796','#b4cfcc','#ffe6a3','#b18451'],
+ medic:   ['#28605a','#3f9281','#87c0a4','#f9f0cb','#aeac8d']
+};
+const WARDROBE=Object.freeze([
+ ['traveler','旅人','山吹の留め具','緋色の外套'],
+ ['field','畑仕事','麦わら帽','若草の仕事着'],
+ ['artisan','職人','巻き布','革の前掛け'],
+ ['shepherd','羊飼い','羽根飾りの帽子','羊毛の肩掛け'],
+ ['scholar','学者','ベレー帽','金糸の長衣'],
+ ['winter','冬支度','毛皮の帽子','毛皮の外套'],
+ ['guard','衛兵','飾り兜','鉄の胸当て'],
+ ['medic','治療師','薬草の頭巾','白麻の前掛け']
+].map(([id,label,hat,garment])=>Object.freeze({id,label,hat,garment,armor:id==='guard'})));
+// Hat crowns fit over every individual hair mask. The lowest row of the front
+// brim sits above the eyebrows, leaving each hand-drawn expression intact.
+const hats={
+ field:mask(`
+ ........ooooooo........
+ ......odnnnnnnndo......
+ .....odnngnngnnndo.....
+ .....ondnndnndnddo.....
+ ....obbbBbbbBbbbbbo....
+ ..odnnnnnngggnnnnnddo..
+ ongnngnndnnnnndnndnnddo
+ oddddddddndnddddddddddo
+ ..ooooooooooooooooooo..`),
+ artisan:mask(`
+ ..oo.............
+ .oCco.ooooooo....
+ .oCCoocCCCCccoo..
+ ..ocCccCccccccvo.
+ .oCCcccccvcvcvvo.
+ .oCcCccccvcccvvo.
+ .ocvvcvvvccvcvvo.
+ ..ooovvvvvvvvoo..
+ ....ooooooooo....`),
+ shepherd:mask(`
+ .oooo.....ooo.....
+ oInnnoo.ooCCcoo...
+ .ognnnooCCccCcvo..
+ ..odnngocccccccco.
+ ...odonoccccvvccvo
+ ..occgnoocvvvccvvo
+ .occvggdddddnddddo
+ oCCCCcccvccccvvvvvo
+ .ooccccvvvvvvvvvvo.
+ ...ooooooooooooo...`),
+ scholar:mask(`
+ ........oooo.....
+ ......ooccoooo...
+ ...oooCCCCcccvoo.
+ .ooCCCccCcccccvoo
+ oCCccCccccccvcvvo
+ oCccccccvccvvvvo.
+ .occvcvvvvvvvvo..
+ ..odnnndddddddo..
+ ...ovvvvvvvvvo...`),
+ winter:mask(`
+ .......oooo.......
+ .....ooCCCCoo.....
+ ...oocCCCcccco....
+ ..occCcccccvcvo...
+ .occccvcvvvccccoo.
+ .odnnIdnnIdnnnddo.
+ odInnInnnnnnInnddo
+ onndnnndnndnnddddo
+ .oddddddddddddddo.
+ ..oooooooooooooo..`),
+ guard:mask(`
+ ...oooooo........
+ ..oRrRRrwoooo....
+ .orwwoococcooo...
+ .owooCCcncCcvoo..
+ ...oCICcncccccvo.
+ ..oCICccncccvvvo.
+ .oCcccvvdcvcvvvvo
+ .ondnnnnnndnddddo
+ .ovvvvvooovvvvcvo
+ .oooooo...ooooooo`),
+ medic:mask(`
+ ...ooo..ooooo....
+ ..oIIoooIInnnoo..
+ .oInnIIInnnnnndo.
+ .onndnnnnndnnndo.
+ .ondnndnnnndnnddo
+ .oCCcdddddddddddo
+ .occooonnnnnnnoo.
+ .oCo...ooooooo...`)
+};
+const roll=mask('ooooooooo onnbnnbdo oddbddbbo ooooooooo');
+const apronKnot=mask('d..d .nn. .dd.');
+const beltBag=mask('.oooo. ogBBbo obbndo obbbbo .oooo.');
+const shieldMark=mask('.Rr. RwRr .rr. .w..');
+const embroidery=mask('..n.. .nvn. nvgvn .ndn. ..d..');
+const strawKnot=mask('R..R .ww. wr.r');
+const coifKnot=mask('nn..nn .nddn. .dnnd. d...nd');
+const ragKnot=mask('c..c .Cv. v.C. .v..');
+const travelPin=mask(`.gd.. gInd. .dgg. ..b..`);
+const fieldFlower=mask(`.I. IRn .n.`);
+const clasp=mask(`.d. gIn .d.`);
+const apron=mask(`.dnnnd. .dbbbd. .dndnd. ddndndd dbbbbBd dBdddbd dbbbbbd .ooooo.`);
+const herb=mask(`C... c.cC .Gg. .cg. ..d.`);
+const book=mask(`oooooo onnnno obRRwo obRngo obRRwo oooo.o`);
+const pack=mask(`.ooooo. oBgggBo oBBBbbo obbbbbo oBbgBbo obBdbbo .ooooo.`);
+const coat=mask(`..oCccco.. .oCcccvvo. oCCccccvvo oCcccvcvvo occvcvcvvo ocvcvcvvvo ovvcvcvvvo ocCvvCvvvo vccvcvcvvv`);
+const fleece=mask(`..nInnd.. .nInnnnnd dnndnndnd .ddvvdvd.`);
+const plate=mask(`.ovccvo. oCICccvo oCCccvvo ovCCcvvo ocvccvvo occvvcco .odnddo. ..oooo..`);
+const shoulder=mask(`.ooo. oICco oCcvo ovdvo .ooo.`);
 function toneOf(light){
  if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
 }
 function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
-function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
+// Light keys recur across residents. Quantize and tint each palette once.
+const lights=new Map();
+function lightPalette(light){
+ const prev=lights.get(light);if(prev)return prev;
+ const tone=toneOf(light),entry={tone,key:tone.join(','),colors:new Map()};
+ if(lights.size>=64)lights.delete(lights.keys().next().value);
+ lights.set(light,entry);return entry;
+}
+function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null){
  const faceDesign=Object.hasOwn(faceById,id)?faceById[id]:null;
  if(!Object.hasOwn(designById,id)&&!faceDesign)return null;
  const requested=id;if(faceDesign)id=Object.hasOwn(designById,bodyId)?bodyId:'A';
  if(!DIRECTIONS.includes(face))face='front';
  pose=normalizePose(pose);
- const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
- const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water','grain','flour'].includes(cargo)?cargo:'wood';
+ const carrying=pose.startsWith('carry'),kind=carrying&&['wood','stone','food','water','grain','flour'].includes(cargo)?cargo:'wood';
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
- const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
- if(cache.has(key))return cache.get(key);
+ if(typeof outfit!=='string'||!Object.hasOwn(wardrobeRamps,outfit)||isReclining(pose))outfit=null;
+ const lightInfo=lightPalette(light);
+ const key=requested+'|'+id+'|'+face+'|'+pose+'|'+height+'|'+build+'|'+hair+'|'+lightInfo.key+'|'+(carrying?kind:'')+'|'+outfit;
+ const existing=cache.get(key);if(existing)return existing;
+ const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
+ const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0;
  const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29',T:'#b4bdb5',U:'#e0dfc4',V:'#7b8682',W:'#b99a5d',X:'#d9be80',Y:'#527e8d',Z:'#a8d2d3',J:'#b9824c',E:'#e1b974',G:'#7d9b60'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
+ if(outfit){
+  const [v,c,C,n,d]=wardrobeRamps[outfit];
+  Object.assign(p,{v,c,C,n,d,I:'#fff5d4',R:'#d35741',w:'#873442',r:'#ab4139'});
+ }
  if(carrying){
   if(kind==='stone')Object.assign(p,{m:'#687778',M:'#a4b2a9',N:'#c9d1c4'});
   if(kind==='food')Object.assign(p,{m:'#587144',M:'#95aa5c',N:'#d9c67c'});
@@ -288,7 +438,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   if(kind==='grain')Object.assign(p,{m:'#956b36',M:'#cfa254',N:'#efd28a'});
   if(kind==='flour')Object.assign(p,{m:'#938972',M:'#d5c6a5',N:'#f0e5c6'});
  }
- const px=new Array(FW*FH).fill(null);
+ px.fill(null);
  function dot(x,y,k,override=null){const ink=override?.[k]??p[k];if(!ink)throw Error('unknown pixel symbol '+k);x=Math.round(x)+ANCHOR_X;y=Math.round(y)+ANCHOR_Y;if(mirror)x=2*ANCHOR_X-x;
   if(x<0||x>=FW||y<0||y>=FH)throw Error('character pixel outside frame');px[y*FW+x]=ink;
  }
@@ -424,10 +574,152 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   stick(elbowX,elbowY,f.x,f.y,i===0?'q':'a',d.arm);
   if(tip)stamp(handTip,f.x,f.y-1,i===0);
  };
+ // All clothing uses the same integer shoulder, hip and head joints as the
+ // existing motion. Only the hem trails behind when a long coat moves.
+ const offset=side?2:diagonal?1:0;
+ const half=Math.floor((width-offset)/2),seam=bodyY+3,tail=moving?[0,-1,-1,-1,0,1,1,1][phase]:0;
+ function mantle(){
+  if(!['traveler','scholar','winter','shepherd'].includes(outfit))return;
+  const fur=outfit==='winter',length=Math.min(-3,bottom+(outfit==='shepherd'?-2:2));
+  for(let y=bodyY+2;y<=length;y++){
+   const u=(y-bodyY-2)/(length-bodyY-2),wave=Math.round(u*(side||diagonal?-2+tail:tail));
+   const radius=Math.max(3,half+Math.round(u*(side?1:2)));
+   // Face-on, the front panels part at the belt to show the tunic below.
+   for(let x=-radius;x<=radius;x++){
+    if(!back&&!side&&y>bottom-1&&Math.abs(x)<u*half*.7)continue;
+    if(side&&x>1&&y>armY)continue;
+    // Vary the trim by one pixel where the cloth folds back.
+    const edge=Math.abs(x)===radius;
+    const fold=(x+radius)%4;
+    const hem=length-(Math.abs(x)>radius-2?2:Math.abs(x)>radius-4?1:0)-(fold===0?1:0);
+    if(y>hem)continue;
+    const ink=edge||y===hem?'o':y===hem-1?(fur||fold===2?'n':'d'):
+      (x>radius-3||fold===0?'v':x<0&&fold===1?'C':'c');
+    dot(x+wave,y,ink);
+   }
+  }
+ }
+ function garment(){
+  const h=body.length-3,front=!side&&!back;
+  // A different half-width for each build keeps belts and sleeves on the
+  // existing body outline while the trim remains exactly one pixel wide.
+  const belt=Math.min(bottom-2,seam+Math.round(h*.58));
+  if(back&&['traveler','scholar','winter','shepherd'].includes(outfit)){
+   const span=Math.max(7,half*2-1);
+   stamp(fitRows(coat,span).slice(0,Math.min(h+1,coat.length)),0,seam-1);
+  }else{
+   for(let x=1-half;x<half;x++){
+    dot(x,belt,'b');
+    if(x%3===0)dot(x,belt+1,'k');
+   }
+   dot(offset,belt,'g');dot(offset+1,belt,'d');
+  }
+  if(outfit==='traveler'){
+   if(back){
+    stamp(pack,-offset,seam);
+    // A rolled sleeping mat rides above the pack.
+    stamp(roll,-offset,seam-2);
+   }else{
+    for(let i=0;i<=belt-seam;i++){
+     const x=Math.round((1-2*i/Math.max(1,belt-seam))*(half-2))+offset;
+     dot(x,seam+i,'b');dot(x+1,seam+i,'B');
+    }
+    stamp(clasp,offset+1,seam);
+    if(side)stamp(pack,-half,seam);
+   }
+  }else if(outfit==='field'||outfit==='artisan'||outfit==='medic'){
+   const apronWidth=Math.max(5,half*2-(side?3:1));
+   if(back){
+    for(let i=0;i<=belt-seam;i++){
+     const a=Math.round((1-2*i/Math.max(1,belt-seam))*(half-2));
+     dot(a,seam+i,'d');dot(-a,seam+i,'d');
+    }
+    stamp(apronKnot,-offset,belt);
+   }else{
+    const bib=fitRows(apron,apronWidth).slice();
+    if(outfit!=='artisan'){
+     for(let i=0;i<bib.length-1;i++)bib[i]=bib[i].replaceAll('b','n').replaceAll('B','I');
+    }
+    stamp(bib,Math.min(offset,half-2),seam);
+    if(outfit==='medic')stamp(herb,offset+1,seam+1);
+    else if(outfit==='field'){dot(offset,seam+2,'G');dot(offset-1,seam+1,'c');}
+    else{dot(offset-1,seam+3,'T');dot(offset,seam+3,'U');}
+   }
+   if(outfit!=='field')stamp(beltBag,side?-half:1-half,belt-1);
+  }else if(outfit==='guard'){
+   stamp(fitRows(plate,Math.max(6,half*2-1)),0,seam-1);
+   stamp(shoulder,side?-1:1-half,seam-1);
+   if(!side)stamp(shoulder,half-1,seam-1);
+   if(back)stamp(shieldMark,-offset,seam);
+   else stamp(clasp,offset,seam);
+  }else if(outfit==='scholar'){
+   if(front){
+    for(let i=0;i<Math.min(5,h);i++){
+     dot(offset-1-Math.floor(i/3),seam+i,'d');dot(offset+1+Math.floor(i/3),seam+i,'n');
+    }
+    stamp(clasp,offset,seam);
+   }
+   if(back)stamp(embroidery,-offset,seam+1);
+   else stamp(book,side?-half+1:1-half,belt-2);
+  }else{
+   stamp(fitRows(fleece,Math.max(9,half*2+1)),0,seam-1);
+   if(outfit==='winter'){
+    // The red wool scarf hangs free behind the forward shoulder.
+    const x=side?-half:1-half;
+    for(let i=0;i<Math.min(7,h);i++){
+     const drift=Math.round(i/6*tail);
+     dot(x+drift,seam+i,'r');dot(x+drift+1,seam+i,'R');
+    }
+   }
+   if(!back)stamp(clasp,offset+1,seam+1);
+  }
+ }
+ function headwear(){
+  const crown=hats[outfit];
+  if(!crown){
+   if(!back)stamp(travelPin,offset-5,headY+3);
+   return;
+  }
+  const brim=headY+5;
+  stamp(crown,offset,brim+1-crown.length);
+  if(outfit==='field'){
+   if(side||diagonal){
+    for(let i=0;i<3;i++){dot(offset+10+i,brim-2,'d');dot(offset+10+i,brim-1,'o');}
+   }
+   if(back)stamp(strawKnot,-offset,brim-2);
+   else stamp(fieldFlower,offset-(side?3:6),brim-4);
+  }else if(outfit==='guard'){
+   // Keep the turned cheek and both eyes exposed in the diagonal views.
+   for(const x of side?[1]:diagonal?[-5,7]:[-6,6]){
+    for(let i=0;i<5;i++){
+     dot(x-1,brim+i,'v');dot(x,brim+i,i===2?'n':'c');dot(x+1,brim+i,'o');
+    }
+    dot(x,brim+5,'o');
+   }
+   if(!back)stamp(clasp,offset+(side?5:diagonal?3:0),brim-3);
+  }else if(outfit==='scholar'){
+   if(!back)stamp(clasp,offset+(side?0:-4),brim-3);
+   else dot(-offset,brim-1,'g');
+  }else if(outfit==='medic'){
+   if(back)stamp(coifKnot,-offset,brim-2);
+   else stamp(herb,offset-5,brim-4);
+  }else if(outfit==='shepherd'){
+   stamp(clasp,offset-(side?2:5),brim-4);
+  }else if(outfit==='winter'){
+   for(const x of side?[-1]:[-7,7]){
+    for(let i=0;i<4;i++){
+     dot(x-1,brim+i,'v');dot(x,brim+i,i===3?'d':'c');dot(x+1,brim+i,'o');
+    }
+    dot(x,brim+4,'o');
+   }
+  }else if(outfit==='artisan'&&back)stamp(ragKnot,-offset,brim-1);
+ }
+ if(outfit)mantle();
  // Far arm underneath clothing. Front and back both keep their arm tips visible.
  arm(0,!carrying);
  if(carrying&&back)stamp(kind==='grain'?grainBack:kind==='flour'?flourBack:cargoBack,loadX+4,loadY);
  stamp(body,0,bodyY);
+ if(outfit)garment();
  if(!carrying)arm(1);
  else{
   arm(1,false);
@@ -438,8 +730,9 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(!faceDesign&&id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
- if(id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
- if(id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
+ if(!outfit&&id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
+ if(!outfit&&id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
+ if(outfit)headwear();
  if(action&&!isReclining(pose))drawTool();
  if(isReclining(pose)){
   // Reproject the approved head/body pixels onto an isometric reclining axis.
@@ -462,21 +755,22 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
   }
  }
  const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
- const colors=new Map();
+ const {tone,colors}=lightInfo;
  for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
-  if(!colors.has(col))colors.set(col,tint(col,t));g.fillStyle=colors.get(col);g.fillRect(x,y,end-x,1);x=end;
+  let ink=colors.get(col);if(!ink){ink=tint(col,tone);colors.set(col,ink);}
+  g.fillStyle=ink;g.fillRect(x,y,end-x,1);x=end;
  }
  if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
 function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
- const cache=new Map(),faceById=Object.create(null);
+ const cache=new Map(),faceById=Object.create(null),scratch=new Array(FW*FH).fill(null);
  for(const f of faceDesigns){
   if(!/^F\d\d$/.test(f.id)||Object.hasOwn(faceById,f.id))throw Error('invalid face design '+f.id);
   for(const v of ['front','right','back'])if(!Array.isArray(f.heads?.[v])||f.heads[v].length!==14||f.heads[v].some(r=>typeof r!=='string'||r.length>17||/[^.ohHjsStre]/.test(r)))throw Error('invalid head mask '+f.id+'/'+v);
   faceById[f.id]=f;
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
- const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
+ const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null)=>makeFrame(doc,cache,faceById,scratch,id,face,pose,light,cargo,bodyId,profile,outfit);
  return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
   getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
   bounds(id,bodyId='A',profile=null,pose='idle'){
@@ -486,13 +780,13 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
   frame,
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
-   const sprite=frame(id,face,pose,light,cargo,bodyId,profile);if(!sprite)return false;
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null){
+   const sprite=frame(id,face,pose,light,cargo,bodyId,profile,outfit);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
   }
  };
 }
-const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
+const exported={createCharacterArt,WARDROBE,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
 if(global?.document)global.GritCharacterArt=exported;
 else if(typeof module==='object'&&module.exports)module.exports=exported;
 })(typeof window==='undefined'?null:window);

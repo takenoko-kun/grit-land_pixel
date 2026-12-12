@@ -181,7 +181,115 @@ const pos=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)?Math.floor(p.x)+', '+M
 const labels={flour:'小麦粉',production:'生産',mill:'製粉台',oven:'かまど',grain:'小麦',farm:'農業',sow:'種まき',harvest:'収穫',wood:'木材',stone:'石材',food:'食料',water:'飲水',off:'休業',build:'建築',camp:'野営地',gather:'採集',deliver:'運搬',eat:'食事',drink:'飲水',rest:'休息',buildDeliver:'資材運搬',buildWork:'施工'};
 const tr=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
 function table(headers,rows){return '<div class="dev-table-wrap"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+headers.length+'">該当データなし</td></tr>')+'</tbody></table></div>';}
-const css=[
+// These two studies never enter the colony, its roster or the release file.
+function studyWings(c,kind,t,dir,night){
+  const g=c.getContext('2d'),bird=kind==='bluebird',flap=[0,1,2,3,3,2,1,0][t];
+  const x=40+Math.round(Math.cos(dir*Math.PI/4)*3),y=26+Math.round(Math.sin(t*Math.PI/4)*2);
+  const colors={x:'#1b2937',s:'#1f475d',b:'#26809b',l:'#57c6ce',w:'#fff2c6',m:'#ab4940',r:'#e77a3b',y:'#ffcc58'};
+  function dab(u,v,ink){g.fillStyle=colors[ink];g.fillRect(x+u,y+v,1,1);}
+  function stamp(u,v,rows){rows.forEach((row,j)=>{for(let i=0;i<row.length;i++)if(row[i]!=='.')dab(u+i,v+j,row[i]);});}
+  for(let j=0;j<58;j++){
+    g.fillStyle=j<30?'#86bfc3':j<38?'#628268':'#6a924c';g.fillRect(0,j,80,1);
+  }
+  for(let j=0;j<80;j++){
+    const h=Math.floor(Math.sin(j*.2+dir)*3+Math.sin(j*2)*1.5);
+    g.fillStyle='#547665';g.fillRect(j,29+h,1,6-h);
+    g.fillStyle=j%2?'#54783e':'#9aa858';g.fillRect(j,44+(j*79)%14,2,2);
+    if(j%7===0){g.fillStyle=j%3?'#fee78a':'#f7edd0';g.fillRect(j,43+(j*79)%14,2,2);}
+  }
+  g.save();if(dir>=3&&dir<=5){g.translate(80,0);g.scale(-1,1);}
+  if(bird){
+    stamp(-10,-4,['........xxxxx','.......xllbbbx','xxx...xbbsbwxx','xbbsxxbbbsbxxxy','.xsbbllbbbsrry','xxssssbbssrwy','.xxx..xsswwx','.......xxxx']);
+    const wings=[['xx','xbsx','xllbsx','.xllbsx','..xssbbx','...xssbbx','....xsssx'],['xx','xllbsxx','.xsllbbxx','..xxssssx'],['....xxxxx','..xllbbbx','xsbbsssx','xxxxxxx'],['.....xxxx','....xblbx','...xsbbx','..xsbsx','.xsbsx','xxssx','xxx']];
+    stamp(-9,[-7,-3,0,0][flap],wings[flap]);
+  }else{
+    for(const side of [-1,1]){
+      const w=[7,6,3,1][flap];
+      for(let j=-6;j<=5;j++)for(let i=1;i<=w;i++){
+        const r=i/w;if(r>(j<1?.98-j*.06:.86)-Math.abs(j-1)*.025&&i>1||j<r*-4-2||j>6-r*3)continue;
+        dab(side*i,j,r>.78||j===1||j===-5?'x':r>.48||j===-3?'r':'y');
+        if(r>.74&&(j===-3||j===3))dab(side*i,j,'w');
+      }
+      dab(side,-3,'x');dab(2*side,-4,'x');
+    }
+    for(let j=-2;j<=3;j++)dab(0,j,'x');
+  }
+  g.restore();
+  if(night){g.fillStyle="#16274373";g.fillRect(0,0,80,58);}
+}
+// A neutral stretch of the old road, with one shared backdrop for each
+// lighting condition. The sprite is rendered at native scale over it.
+const changingRoom=[];
+function drawFittingRoom(g,night,doc){
+  const i=Number(night);
+  if(changingRoom[i]){g.drawImage(changingRoom[i],0,0);return;}
+  const c=doc.createElement('canvas');c.width=96;c.height=60;
+  const b=c.getContext('2d');
+  function dot(x,y,w,h,ink){b.fillStyle=ink;b.fillRect(Math.floor(x),Math.floor(y),w,h);}
+  const sky=night?['#192b44','#263c54','#344d61','#435b6a']:['#95b8b5','#a8c6bb','#c2d3ba','#d9dab6'];
+  sky.forEach((ink,n)=>dot(0,n*7,96,7,ink));
+  for(let k=0;k<14;k++)dot(k*31%96,k*37%19,night?1:5+(k*7)%13,1,night?'#c8deb9':'#f4e7be80');
+  for(let x=0;x<96;x++){
+    const y=20+Math.sin(x*.103)*4+Math.sin(x*.39)*1.6+(x*29%5)*.34;
+    dot(x,y,1,27,night?'#2a4655':'#86a79c');
+    dot(x,29+Math.sin(x*.129+1.7)*4,1,18,night?'#203a45':'#65897e');
+  }
+  for(let k=0;k<34;k++){
+    const x=k*71%96,h=5+k*31%9,y=35-(k*13%5)+Math.floor(6*Math.sin(x*.034));
+    const ink=night?'#192f39':'#4e7265';
+    for(let z=0;z<h;z++){
+      const w=Math.floor(z*.23+z%4*.32);
+      dot(x-w,y-h+z,1+w*2,11,ink);
+    }
+  }
+  dot(0,42,96,18,night?'#243e3f':'#738755');dot(0,48,96,12,night?'#445059':'#b29872');
+  for(let x=0;x<96;x++){
+    const edge=44+Math.floor(4*Math.abs(x-48)/48)+x*37%3;
+    dot(x,edge,1,6,night?'#3e4c53':'#b29872');
+  }
+  for(let j=0;j<120;j++){
+    const x=j*59%96,y=45+j*23%15;
+    dot(x,y,1+j%3,1,j%2?'#1b28332b':'#ffeba02f');
+  }
+  for(const x of [0,86]){
+    dot(x,0,10,48,night?'#162431':'#403c31');
+    dot(x+1,0,6,46,night?'#2e3941':'#735942');
+    dot(x+1,0,1,46,night?'#3e4750':'#997552');
+    for(const y of [5,39,43]){
+      dot(x, y,10,3,night?'#0d1a22':'#373831');
+      dot(x+1,y,8,1,night?'#364451':'#888065');
+    }
+    for(let j=0;j<18;j++)dot(x-2+j*11%15,51-(j*11%7),1+j%2,2+j%6,night?'#162d31':j%2?'#637e43':'#395840');
+  }
+  dot(37,53,22,3,'#1e2a2e55');dot(40,52,16,5,'#192d313e');
+  changingRoom[i]=c;g.drawImage(c,0,0);
+}
+const guideStyle=`
+#developer-tools .guide-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+#developer-tools .guide-tabs button{font-size:15px;padding:9px 18px;border-radius:3px}
+#developer-tools .guide-tabs button[data-sheet][aria-pressed=true]{background:#dec18a;color:#222f2b;border-color:#f4d9a5;font-weight:bold}
+#developer-tools .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+#developer-tools .field-plate{margin:0;padding:8px;border:1px solid #4d6557;background:#1c322e;box-shadow:0 3px #0d1719}
+#developer-tools .field-plate canvas{display:block;image-rendering:pixelated;width:100%;height:auto;max-width:320px;cursor:default;margin:auto}
+#developer-tools .field-plate figcaption{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:11px 6px 5px;color:#f6d69c;font-weight:bold;font-size:17px}
+#developer-tools .field-plate small{font-size:13px;font-weight:normal;color:#bfccba}
+#developer-tools .wardrobe-set{grid-template-columns:repeat(4,minmax(0,1fr))}
+#developer-tools .wardrobe-set canvas{width:100%;height:auto;aspect-ratio:8/5}
+#developer-tools .wares{grid-template-columns:repeat(auto-fit,minmax(114px,1fr));gap:10px}
+#developer-tools .wares canvas{width:72px;height:72px;margin:6px auto}
+#developer-tools .wares figcaption{justify-content:center;font-size:15px}
+#developer-tools .wildlife-set{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(min-width:1120px){
+#developer-tools .wildlife-set{grid-template-columns:repeat(6,minmax(0,1fr))}
+#developer-tools .wildlife-set figcaption{padding:8px 1px 4px;font-size:16px}
+#developer-tools .wildlife-set small{font-size:12px}
+}
+#developer-tools .study-list{display:grid;grid-template-columns:repeat(2,minmax(140px,250px));gap:14px}
+@media(max-width:920px){#developer-tools .field-grid{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+#developer-tools .wares{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}}
+`;
+
+const css=[guideStyle,
  '#developer-tools{--bg:#152321;--panel:#1e302b;--line:#41564b;--accent:#d5bb80;--text:#e8e9db;--muted:#a8baad;position:fixed;inset:0 0 auto;z-index:20;background:var(--bg);color:var(--text);font-family:"Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;font-size:14px;line-height:1.5;box-shadow:0 2px 10px #0006;}',
  '#developer-tools *{box-sizing:border-box} #developer-tools [hidden]{display:none!important}',
  '#dev-header{min-height:52px;display:flex;align-items:end;gap:12px;padding:8px 14px 0;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap;}',
@@ -228,10 +336,61 @@ function createWorkspace(game,doc,win){
   function frameCanvas(d,head=false){
     return '<canvas width="'+(head?21:FW)+'" height="'+(head?16:FH)+'" data-sprite="'+d.id+'" '+(head?'data-head':'data-anim')+' aria-label="'+esc(d.name)+(head?' 顔の拡大':' ゲーム実サイズ')+'"></canvas>';
   }
+  const catalogue=game.fieldGuide;
+  let sheet='people',orientation=1,animalPose='idle',sequence=true,night=false,walk=true;
+  const dirs=['right','front-right','front','front-left','left','back-left','back','back-right'];
+  const directions=['右','右下','下','左下','左','左上','上','右上'];
+  function guideNav(){
+    if(!catalogue)return '';
+    return '<nav class="guide-tabs" aria-label="見本の種類">'+[['people','人物'],['wildlife','動物'],['clothes','衣服・装備'],['goods','道具と産物']].map(([id,name])=>
+      '<button data-sheet="'+id+'" aria-pressed="'+(sheet===id)+'">'+name+'</button>').join('')+'</nav>';
+  }
+  function guideHTML(){
+    const dress=sheet==='clothes',items=sheet==='goods';
+    const title=dress?'衣服・装備':items?'道具と産物':'動物';
+    const text=dress?'人物・向き・動作を揃えて見比べます。衣装は表示専用で、能力には影響しません。':items?'備蓄・産物・作業道具と衣装の絵見本です。食肉・卵・乳は「食料」に合算されます。':'飼育できる5種と野生の鹿。運搬時の荷袋と荷鞍は犬とロバで確認できます。';
+    let html=top(title,text)+guideNav();
+    const card=(data,w,h,label,extra='')=>'<figure class="field-plate"><canvas '+data+' width="'+w+'" height="'+h+'"></canvas><figcaption>'+label+(extra?'<small>'+extra+'</small>':'')+'</figcaption></figure>';
+    if(items)return html+'<div class="field-grid wares">'+Object.entries(catalogue.productNames).map(([k,label])=>card('data-ware="'+k+'"',20,20,label)).join('')+'</div>';
+    const choice=(id,name,arr,sel)=>'<label>'+name+' <select data-setting="'+id+'">'+arr.map(([k,v])=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
+    html+='<div class="dev-controls">'+(dress?'<label>人物 <select data-actor>'+actorOptions()+'</select></label>':'')+
+      choice('orientation','向き',directions.map((v,i)=>[i,v]),orientation)+
+      (dress?choice('walk','姿勢',[['yes','歩行'],['no','待機']],walk?'yes':'no'):
+        choice('pose','動作',[['idle','待機'],['walk','歩行'],['feed','採食'],['work','運搬・歩行']],animalPose))+
+      choice('night','照明',[['day','昼'],['night','夜']],night?'night':'day')+
+      '<label><input data-setting="sequence" type="checkbox" '+(sequence?'checked':'')+'> アニメーション</label></div>';
+    if(dress)return html+'<div class="field-grid wardrobe-set">'+Object.entries(catalogue.outfitNames).map(([k,label])=>{
+      const m=win.GritCharacterArt.WARDROBE.find(t=>t.id===k);
+      return card('data-outfit="'+k+'"',96,60,label,m?.hat||'');
+    }).join('')+'</div>';
+    return html+'<div class="field-grid wildlife-set">'+catalogue.livestock.map(([k,name,kind,yieldText],i)=>card('data-fauna="'+i+'"',80,58,name,yieldText)).join('')+
+      '</div><h2>飛ぶ生き物の試作</h2><p class="dev-muted">開発画面だけの動きの見本です。ゲーム中には出現しません。</p><div class="study-list">'+
+      card('data-flying="bluebird"',80,58,'青い小鳥','試作')+card('data-flying="butterfly"',80,58,'蝶','試作')+'</div>';
+  }
+  function drawGuide(){
+    const phase=animTick%8;
+    if(sheet==='goods'){
+      for(const c of panel.querySelectorAll('canvas[data-ware]')){
+        if(c.dataset.ready)continue;
+        c.getContext('2d').drawImage(catalogue.icon(c.dataset.ware),0,0);c.dataset.ready='1';
+      }
+    }else if(sheet==='wildlife'){
+      for(const c of panel.querySelectorAll('canvas[data-fauna]'))catalogue.paintAnimalPlate(c,+c.dataset.fauna,orientation,animalPose,phase,!night);
+      for(const c of panel.querySelectorAll('canvas[data-flying]'))studyWings(c,c.dataset.flying,phase,orientation,night);
+    }else{
+      const profile=art.appearanceFor(targetId);if(!profile)return;
+      const pose=walk?'walk-'+phase:'idle';
+      for(const c of panel.querySelectorAll('canvas[data-outfit]')){
+        const g=c.getContext('2d');drawFittingRoom(g,night,doc);
+        art.draw(g,profile.faceId,48,54,dirs[orientation],pose,night?'#8599b5':'#f4efd7',null,profile.bodyId,profile,c.dataset.outfit);
+      }
+    }
+  }
   function characterHTML(){
+    if(sheet!=='people')return guideHTML();
     const people=game.developerInfo().actors;
     const dirs=[['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']];
-    return top('キャラクター','顔10種類と棒状の手足を正式採用。住民ごとに顔・身長・体型・髪色が異なります。')+
+    return top('キャラクター','顔10種類と棒状の手足を正式採用。住民ごとに顔・身長・体型・髪色が異なります。')+guideNav()+
     '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）'],...art.actions.map(a=>[a.id,a.label+'（'+a.tool+'）'])].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
     '<section class="dev-section"><h2>現在の人物・個体差</h2><p class="dev-muted">同じ縮尺で比較できます。下の向き・動作の設定は全身表示に共通です。</p><div class="dev-individual-grid">'+people.map(a=>{
       const p=a.profile;if(!p)return '';
@@ -257,6 +416,7 @@ function createWorkspace(game,doc,win){
   }
   function drawCharacters(){
     if(active!=='characters')return;
+    if(sheet!=='people'){drawGuide();return;}
     const phase=animTick%art.walkFrames;
     const animated=art.actions.some(a=>a.id===previewPose);
     const actionPhase=previewPose==='sleep'||previewPose==='rest'?Math.floor(animTick/3)%8:phase;
@@ -366,7 +526,13 @@ function createWorkspace(game,doc,win){
     panel.scrollTop=0;refresh();drawCharacters();drawBuildings();return true;
   }
   root.addEventListener('click',e=>{
-    const tab=e.target.closest?.('[data-tab]');if(tab){setTab(tab.dataset.tab);if(tab.dataset.tab==='game')tab.blur?.();return;}
+    const study=e.target.closest?.('[data-sheet]');
+    if(study){
+      sheet=study.dataset.sheet;setTab('characters');
+      panel.querySelector('[data-sheet="'+sheet+'"]')?.focus?.({preventScroll:true});
+      return;
+    }
+    const tab=e.target.closest?.('[data-tab]');if(tab){sheet='people';setTab(tab.dataset.tab);if(tab.dataset.tab==='game')tab.blur?.();return;}
     const b=e.target.closest?.('[data-action]');if(!b)return;
     if(b.dataset.action==='try-look'){if(game.setDeveloperAppearance(targetId,b.dataset.id))setTab('game');return;}
     if(b.dataset.action==='reset-look')game.setDeveloperAppearance(targetId,null);
@@ -378,6 +544,15 @@ function createWorkspace(game,doc,win){
   });
   root.addEventListener('change',e=>{
     const el=e.target;
+    if(el.dataset.setting){
+      const k=el.dataset.setting;
+      if(k==='orientation')orientation=+el.value;
+      if(k==='sequence')sequence=el.checked;
+      if(k==='night')night=el.value==='night';
+      if(k==='pose')animalPose=el.value;
+      if(k==='walk')walk=el.value==='yes';
+      drawGuide();return;
+    }
     if(el.hasAttribute('data-live-run')){live=el.checked;syncLayout();refresh();}
     else if(el.hasAttribute('data-actor')){if(game.developerInfo().actors.some(a=>a.id===el.value))targetId=el.value;refresh();drawCharacters();}
     else if(el.hasAttribute('data-face')){face=el.value;drawCharacters();}
@@ -391,7 +566,7 @@ function createWorkspace(game,doc,win){
   win.addEventListener('resize',syncLayout);
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
-  win.setInterval(()=>{if(active==='characters'){animTick++;drawCharacters();}},100);
+  win.setInterval(()=>{if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods')){animTick++;drawCharacters();}},100);
   setTab(win.location.hash==='#wiki'?'wiki':'game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
