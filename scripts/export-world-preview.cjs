@@ -112,7 +112,7 @@ function exportPreview(review,buildings){
 module.exports={createReview,runWorldArtChecks,exportPreview};
 if(require.main===module){
  const fs=require('node:fs'),path=require('node:path'),{BUILDINGS}=require('../dev/debug-tools.js');
- const review=createReview(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'));
+ const review=createReview(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),fs.readFileSync(path.join(__dirname,'..','art','character-art.js'),'utf8'));
  runWorldArtChecks(review,BUILDINGS);
  if(!process.argv.includes('--check')){
   const output=path.resolve(process.argv[2]||path.join(__dirname,'..','docs','images','world-graphics.svg'));

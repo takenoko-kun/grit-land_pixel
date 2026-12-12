@@ -27,6 +27,10 @@ function runVisualSmoke(html,log,artSource=''){
   check(draws.ui.some(d=>d.name==='fillText'&&d.args[0]==='周辺地図')&&draws.ui.some(d=>d.name==='fillText'&&d.args[0]==='住民  3'),'minimap and resident roster drawn');
   check(!draws.world.some(d=>d.name==='fillText'),'HUD text is separate from pixel-art world canvas');
   check(draws.world.some(d=>d.name==='drawImage'),'procedural cached tree sprites drawn');
+  if(artSource){
+    const icons=draws.ui.filter(d=>d.name==='drawImage'&&d.args[0]?.width===16&&d.args[0]?.height===16);
+    check(icons.length===4&&new Set(icons.map(d=>d.args[0])).size===4,'main HUD draws distinct shared native resource icons');
+  }
   const exploredCount=()=>g.map.explored.reduce((a,b)=>a+b,0),before=exploredCount();
   render();check(exploredCount()===before,'rendering unexplored terrain does not reveal map');
   const key=k=>handlers.keydown({key:k,repeat:false,preventDefault(){}});
@@ -159,6 +163,7 @@ function runVisualSmoke(html,log,artSource=''){
   const act=action=>{const b=actionButton(action);if(!b)throw Error('missing native action '+action);b.events.click();return b;};
   const readOnly=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
   tap('compact-tab-stock');check(g.getState().stockTab&&node('compact-manager-list').children.length===g.inventoryState().summary.length,'native inventory includes every actual item type');
+  if(artSource)check(node('compact-manager-list').children.every(row=>row.children.some(c=>c.getAttribute?.('data-item-icon')&&c.width===16&&c.height===16)),'native stock cards use the same resource sprite dimensions');
   tap('compact-tab-work');check(g.getState().workTab&&node('compact-manager-list').children.length===g.workState().columns.length,'native work screen contains all current job columns including medical');
   const founder=g.workState().residents.find(p=>p.membership.canCommand);
   check(!!founder,'commandable resident exists');

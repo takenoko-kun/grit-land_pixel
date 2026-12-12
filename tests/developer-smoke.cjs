@@ -386,6 +386,30 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   a.advance(100);check(g.getState().simTick>t1,'return to game resumes simulation');
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
   check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
+  // v0.17.3: real inventory kinds and provisional item artwork stay separate.
+  {
+    const kinds=runtime.ITEM_ART.map(s=>s.id),itemArt=runtime.createItemArt(a.doc),studies=dev.itemStudies(runtime),before=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
+    check(kinds.length===6&&kinds.every(k=>Object.hasOwn(g.colonyState().stock,k)),'six shared resource icons match actual stock types');
+    check(studies.length===17&&new Set([...runtime.ITEM_ART,...studies.map(s=>s.spec)].map(s=>runtime.itemPixels(s).join('|'))).size===23,'23 distinct resource and prototype item masks');
+    check(panel.querySelectorAll('canvas[data-item-icon]').length===6&&panel.querySelectorAll('canvas[data-item-stack]').length===6&&panel.querySelectorAll('canvas[data-item-carry]').length===6&&panel.querySelectorAll('canvas[data-item-study]').length===17&&panel.querySelectorAll('canvas[data-item-pose]').length===8,'actual resource context previews and separate tool and equipment catalog');
+    check(kinds.every(k=>{const sprite=itemArt.frame(k);return sprite.width===16&&sprite.height===16&&sprite.ops.every(o=>o.k!=='fillRect'||o.args[0]>=0&&o.args[1]>=0&&o.args[0]+o.args[2]<=16&&o.args[1]+o.args[3]<=16)&&pixelMap(sprite).some(Boolean);}), 'all native item sprites remain inside 16px cells');
+    check(itemArt.frame('wood')===itemArt.frame('wood')&&itemArt.frame('wood','#8599b5')!==itemArt.frame('wood')&&itemArt.frame('sword')===null,'resource cache is light-specific and rejects prototype IDs');
+    let total=0;
+    for(const p of profiles)for(const dir of runtime.DIRECTIONS)for(let phase=0;phase<8;phase++){
+      const distinct=new Set();
+      for(const k of kinds){
+        const sprite=art.frame(p.faceId,dir,'carry-'+phase,'#f4efd7',k,p.bodyId,p),px=pixelMap(sprite);
+        if(sprite.ops.some(o=>o.k==='fillRect'&&(o.args[0]<0||o.args[1]<0||o.args[0]+o.args[2]>48||o.args[1]+o.args[3]>56))||!px.slice(53*48,54*48).some(Boolean)||px.slice(54*48).some(Boolean))throw Error('item carry bounds');
+        distinct.add(px.join('|'));total++;
+      }
+      if(distinct.size!==6)throw Error('indistinct resource cargo '+dir+'/'+phase);
+    }
+    check(total===1536,'1536 actual resource carrying frames retain all six distinctions and foot anchors');
+    const stackCards=panel.querySelectorAll('canvas[data-item-stack]');
+    check(stackCards.every(c=>c.ops.some(o=>o.k==='drawImage'&&o.args[0]?.width===16&&o.args[0]?.height===16)),'actual ground previews use common item sprites');
+    check(studies.every(s=>!Object.hasOwn(g.colonyState().stock,s.id)),'prototype items do not become inventory kinds');
+    check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'item catalog leaves colony and time unchanged');
+  }
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
   check(panel.querySelectorAll('canvas[data-interior-study]').length===6&&dev.INTERIOR_STUDIES.length===6,'six separate developer-only interior studies');
   check(panel.querySelector('[data-architecture-live]').innerHTML.includes('42px'),'native architecture scale displayed');
@@ -472,6 +496,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
   check(!built.includes('const WARDROBE_BODIES=')&&!built.includes('const WARDROBE_ARMORS=')&&!built.includes('const WARDROBE_CLOAKS=')&&!built.includes('function wardrobeLayer(')&&!built.includes('data-wardrobe-body'),'provisional wardrobe assets and controls excluded from standalone release');
+  check(built.includes('const ITEM_ART=')&&!built.includes('const ITEM_STUDIES=')&&!built.includes('function studyMask('),'release keeps shared real resource art and omits provisional items');
   check(!built.includes('const ANIMAL_STUDIES=')&&!built.includes('function animalPixels(')&&!built.includes('data-animal-study'),'unimplemented animal studies are absent from standalone product');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');

@@ -288,6 +288,22 @@ def review(browser, url, out):
         page.locator("#dev-tab-buildings").click()
         check(page.locator("canvas[data-building]").count() == 61, "building, farming and production graphics catalog")
         screenshot(page, "13-developer-buildings")
+        items = page.locator("#item-studies")
+        check(items.locator("canvas[data-item-icon]").count() == 6 and
+              items.locator("canvas[data-item-stack]").count() == 6 and
+              items.locator("canvas[data-item-carry]").count() == 6,
+              "six real resources have icon, stack and carry comparisons")
+        check(items.locator("canvas[data-item-study]").count() == 17, "separate 17 provisional item graphics")
+        check(items.locator("canvas[data-item-icon],canvas[data-item-study]").evaluate_all(
+              "(els)=>els.length===23&&new Set(els.map(c=>c.toDataURL())).size===23&&els.every(c=>c.width===16&&c.height===16)"),
+              "23 distinct native item images in Chromium")
+        check(items.locator("canvas[data-item-carry]").evaluate_all(
+              "(els)=>new Set(els.map(c=>c.toDataURL())).size===6"),
+              "actual six carrying previews have distinct pixels")
+        items.locator("[data-item-icon=wood]").scroll_into_view_if_needed()
+        screenshot(page, "30-resource-item-comparison")
+        items.locator("[data-item-study=shield]").scroll_into_view_if_needed()
+        screenshot(page, "31-prototype-item-icons")
         check(page.locator("canvas[data-light-preview]").count() == 10, "five real lighting comparisons")
         check(page.locator("canvas[data-season-study]").count() == 4, "four developer-only seasonal design studies")
         page.locator("canvas[data-season-study=autumn]").scroll_into_view_if_needed()
@@ -443,6 +459,7 @@ def review(browser, url, out):
                   manager.locator('[data-card^="stock:"]').count() ==
                   page.evaluate("window.__game.inventoryState().summary.length"),
                   "native stock quantities use actual inventory")
+            check(manager.locator("canvas[data-item-icon]").count() == 6, "native stock uses six shared icons")
             page.locator("#compact-tab-work").tap()
             check(manager.locator('[data-card^="work:"]').count() ==
                   page.evaluate("window.__game.workState().columns.length"),
