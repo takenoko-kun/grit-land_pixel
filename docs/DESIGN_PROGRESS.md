@@ -164,6 +164,7 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 | キャラクター | 実際の4人の個体差、8方向、歩行8コマ、運搬歩行8コマ。採用済みの顔F01〜F10の拡大比較、一時試着・解除 |
 | 建物 | 実ゲームの描画関数による34種類の建物・家具・施工段階・遺跡・資源・植生等の一覧、実際の建築区画・施工状況 |
 | 各種情報 | Tick、FPS、時刻、資源、予約、地図、採集地点、ランドマーク等 |
+| Wiki | 初日の手順、検索、困りごとの対処、現在の集落に対応した案内。閲覧中は進行継続の設定にかかわらず停止 |
 
 タブはCanvas HUDの外に配置し、ゲームを再読み込みしない。開発画面にいる間は既定でシミュレーションを停止し、チェックで進行継続を選択可能。ゲームの速度設定は保存される。人物案の試着は一時的な外見変更のみで、セーブ対象外。グラフィックは手描きのドット配列と整数座標で生成。棒状の手足と顔F01〜F10はユーザー承認済み。v0.10で通常ゲーム・製品版に統合した。
 
@@ -335,3 +336,5 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 SYS-502で住民選択時の左端防衛操作、徴兵人数、試験用の敵マーカーを追加。[02370d9](https://github.com/takenoko-kun/grit-land_pixel/commit/02370d9cd3177f4d8b0b46fd87309f27ced635b8) でLinux Chromiumの操作を確認。敵の専用アートと攻撃モーションは未実装。表示用データと試験手順は[M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)を参照。
 
 SYS-503〜803・ENV・SYS-111（2026-12-12）で開始時の難易度、右側の「文明」ボタンと J キー、住民・通知のページ切替、火災・攻城戦の状態表示を追加。v0.16 のタイトル・肖像・操作を維持し、Chromium の既存確認47項目に合格。専用の演出・外観は表示担当。[f894da5](https://github.com/takenoko-kun/grit-land_pixel/commit/f894da57992ec53c5bd6f622180492de2468868a) ／ [操作と確認結果](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+
+SYS-004（2026-12-12）で「各種情報」の右に「Wiki」を追加。タイトル背景とアイコンは既存の描画を参照。ゲーム本体の絵・HUD、人物の試着、建物見本は変更なし。[b82c4d8](https://github.com/takenoko-kun/grit-land_pixel/commit/b82c4d803fcd8530f60333955144ca9cd7156dc1) で Chromium の画面・操作49項目と全84記事の表示、幅320〜1280pxでの検索・タッチ操作を確認。Windows とスマホの実機は未確認。[操作と検証記録](PIXEL_WIKI.md)
