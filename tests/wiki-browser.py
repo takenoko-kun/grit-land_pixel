@@ -106,7 +106,11 @@ def check_wiki(browser, url):
     evaluate("__game.setSpeed(0)")
     page.click("#start")
     keys.press("b")
-    assert evaluate("__game.getState().buildMode")== "wall"
+    assert evaluate("__game.getState().buildMode") == "catalog"
+    evaluate("__game.step(0)")
+    box = page.locator("#game").bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 348/1280, box["y"] + box["height"] * 550/720)
+    assert evaluate("__game.getState().buildMode") == "wall"
     evaluate("__game.setWorkEnabled(false)")
     page.click("#dev-tab-wiki")
     page.locator('.wk-alerts [data-article="work-idle"]').click()
