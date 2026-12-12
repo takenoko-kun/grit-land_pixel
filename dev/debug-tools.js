@@ -213,6 +213,53 @@ function createAnimalArt(doc){
 
 /* v0.17.2 — Provisional clothing/armor styles, developer-only. No item IDs,
    slots, crafting recipes, temperature/armor values or simulation state. */
+// v0.17.3: the same native icon contract for developer-only item studies.
+// Work props are existing visual gestures, not equippable items. All other
+// studies are provisional and must never create inventory kinds or state.
+const ITEM_STUDIES=Object.freeze([
+ ['axe','斧','作業道具','chop-0','woodmetal'],['pick','つるはし','作業道具','mine-1','woodmetal'],['hammer','金槌','作業道具','hammer-2','woodmetal'],['broom','ほうき','作業道具','sweep-3','straw'],['sickle','鎌','作業道具','harvest-4','woodmetal'],['cup','飲用杯','作業道具','drink-4','cup'],
+ ['club','棍棒','装備試作',null,'leather'],['sword','剣','装備試作',null,'woodmetal'],['bow','弓','装備試作',null,'leather'],['shield','木の盾','装備試作',null,'leather'],['helmet','鉄兜','装備試作','wardrobe:linen/helmet','metal'],['plate','鉄の胸甲','装備試作','wardrobe:linen/none/plate/none','metal'],
+ ['bread','パン','食品試作',null,'bread'],['meat','肉','食品試作',null,'meat'],['wool','羊毛','素材試作',null,'wool'],['leather','革','素材試作',null,'leather'],['ore','鉱石','素材試作',null,'ore']
+].map(Object.freeze));
+const ITEM_STUDY_INKS=Object.freeze({
+ woodmetal:['#49392f','#694b38','#b38355','#e0dfc4','#b4bdb5','#7b8682'],
+ straw:['#49392f','#694b38','#b38355','#e1b974','#b99a5d','#8c7548'],
+ cup:['#49392f','#805c3b','#b38355','#e1b974','#527e8d','#a8d2d3'],
+ metal:['#333d42','#64757c','#96a8ac','#d4ded6','#7b8c8f','#926d43'],
+ leather:['#50392c','#886344','#b38a5d','#d6b07c','#8b9b9b','#6f503a'],
+ bread:['#69452e','#a06c40','#cb9855','#edc986','#b2844b','#e3b274'],
+ meat:['#653b36','#9b5c4f','#bf8070','#e3b59b','#d9c2a2','#9a6a58'],
+ wool:['#6b6656','#b4ad98','#d9d5c1','#f5efd9','#948c76','#c5bda6'],
+ ore:['#394340','#65736d','#919e95','#c6cfc0','#b48250','#e1b582']
+});
+function studyMask(id){
+ const px=Array(256).fill('.');
+ const dot=(x,y,k)=>{if(x<0||y<0||x>15||y>15)throw Error('study pixel outside cell');px[y*16+x]=k;};
+ const rect=(x,y,w,h,k)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)dot(x+i,y+j,k);};
+ function line(x,y,X,Y,k){const dx=Math.abs(X-x),dy=-Math.abs(Y-y),sx=x<X?1:-1,sy=y<Y?1:-1;let e=dx+dy;for(;;){dot(x,y,k);if(x===X&&y===Y)break;const f=2*e;if(f>=dy){e+=dy;x+=sx;}if(f<=dx){e+=dx;y+=sy;}}}
+ function oval(cx,cy,rx,ry,k,edge='o'){for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){if((x/rx)**2+(y/ry)**2>1.01)continue;const inside=(x/Math.max(1,rx-1))**2+(y/Math.max(1,ry-1))**2<=1.01;dot(cx+x,cy+y,inside?k:edge);}}
+ const handle=(x,y,X,Y)=>{line(x,y,X,Y,'o');line(x+1,y,X+1,Y,'m');};
+ if(id==='axe'){handle(3,14,10,4);rect(9,2,5,6,'o');rect(10,3,3,4,'a');rect(12,3,1,3,'h');rect(9,5,1,2,'b');}
+ else if(id==='pick'){handle(3,14,9,4);line(3,5,7,2,'b');line(7,2,10,2,'a');line(10,2,14,6,'a');line(5,4,9,3,'h');dot(14,7,'b');}
+ else if(id==='hammer'){handle(3,14,10,5);rect(7,2,7,5,'o');rect(8,3,5,3,'a');rect(8,3,4,1,'h');rect(8,5,5,1,'b');}
+ else if(id==='broom'){handle(5,10,13,1);for(let y=10;y<15;y++)for(let x=3-(y-10>2?1:0);x<=8+(y-10>2?1:0);x++)dot(x,y,y===10||y===14?'o':x%2?'h':'a');rect(4,11,4,1,'s');}
+ else if(id==='sickle'){handle(3,14,8,8);line(8,8,11,7,'b');line(11,7,12,4,'a');line(12,4,10,2,'a');line(10,2,6,2,'h');line(6,2,4,4,'a');line(11,6,10,7,'h');}
+ else if(id==='cup'){rect(3,5,9,8,'o');rect(4,6,7,6,'m');rect(4,5,7,2,'a');rect(5,5,5,1,'b');rect(12,7,3,5,'o');rect(12,8,2,3,'.');rect(4,10,7,2,'s');}
+ else if(id==='club'){handle(3,14,9,7);oval(10,5,4,4,'m');line(9,2,12,4,'h');rect(8,5,1,2,'s');}
+ else if(id==='sword'){handle(3,14,5,11);line(3,9,7,13,'s');line(4,9,8,13,'m');line(6,10,14,2,'a');line(7,10,14,3,'h');line(6,9,13,2,'b');}
+ else if(id==='bow'){line(4,1,4,14,'h');line(4,1,8,3,'m');line(8,3,11,7,'m');line(11,7,9,11,'m');line(9,11,4,14,'m');line(5,2,9,5,'s');line(10,8,7,12,'s');}
+ else if(id==='shield'){for(let y=2;y<14;y++){const w=y<9?11:11-(y-8)*2;const x=8-Math.floor(w/2);rect(x,y,w,1,'o');if(w>2)rect(x+1,y,w-2,1,y<4?'h':'m');}line(6,3,6,10,'s');line(10,3,10,10,'s');oval(8,7,2,2,'a');dot(7,6,'h');}
+ else if(id==='helmet'){oval(8,7,6,5,'m');rect(3,6,10,5,'m');rect(2,9,12,1,'o');rect(4,10,8,3,'.');rect(2,10,2,3,'s');rect(12,10,2,3,'s');line(5,4,8,3,'h');}
+ else if(id==='plate'){rect(2,2,4,5,'o');rect(10,2,4,5,'o');rect(3,3,2,3,'h');rect(11,3,2,3,'m');rect(4,5,8,9,'o');rect(5,6,6,7,'m');rect(5,6,2,4,'h');rect(5,11,6,2,'b');rect(7,11,2,2,'h');}
+ else if(id==='bread'){oval(8,9,7,5,'m');for(let i=0;i<3;i++)line(4+i*3,6,3+i*3,8,'h');line(3,11,12,11,'s');}
+ else if(id==='meat'){oval(6,7,5,4,'m');line(3,5,7,4,'h');rect(8,9,5,2,'a');oval(12,10,2,2,'a');}
+ else if(id==='wool'){for(const [x,y] of [[5,6],[9,5],[11,8],[5,10],[9,11]])oval(x,y,4,3,'m');for(const [x,y] of [[4,4],[8,3],[10,7],[4,8],[8,9]])line(x,y,x+2,y,'h');}
+ else if(id==='leather'){for(let y=3;y<14;y++){const w=y<6||y>11?12:8;rect(8-Math.floor(w/2),y,w,1,'o');rect(9-Math.floor(w/2),y,w-2,1,y%3?'m':'h');}rect(6,3,4,2,'.');rect(6,12,4,2,'.');}
+ else if(id==='ore'){oval(8,8,6,5,'m');line(5,5,10,5,'h');rect(5,7,2,2,'a');rect(10,9,2,2,'a');dot(6,7,'b');dot(11,9,'b');}
+ return Array.from({length:16},(_,i)=>px.slice(i*16,i*16+16).join('')).join(' ');
+}
+function itemStudies(runtime){return ITEM_STUDIES.map(([id,name,category,pose,palette])=>({id,name,category,pose,spec:runtime.itemSpec(id,name,ITEM_STUDY_INKS[palette],studyMask(id))}));}
+
 const WARDROBE_BODIES=Object.freeze([
  {id:'none',name:'元の服',detail:'採用済みの服・外見'},
  {id:'linen',name:'亜麻の作業着',detail:'生成り・革の前掛け',palette:['#534437','#87664b','#b8a17a','#e0d1ac']},
@@ -497,6 +544,7 @@ const css=[
  '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
  '.dev-animal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.dev-animal-card canvas{display:block;width:144px;height:128px;max-width:100%;object-fit:contain;margin:auto;background:#2b4131;border-radius:4px;image-rendering:pixelated;cursor:default}.dev-animal-card h3{font-size:14px}.dev-animal-card p{font-size:12px}.dev-animal-card button{width:100%}.dev-animal-compare{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.dev-animal-compare figure{margin:0;text-align:center}.dev-animal-compare canvas{width:216px;height:192px;max-width:100%;image-rendering:pixelated;background:#2b4131;cursor:default}.dev-animal-compare figcaption{font-size:12px;color:#c5d2bd}.dev-animal-motion canvas{width:144px;height:128px}',
  '.dev-wardrobe-compare{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;background:#263d30;border:1px solid #4b6651;border-radius:5px;padding:8px}.dev-wardrobe-compare figure{margin:0;text-align:center}.dev-wardrobe-compare canvas{display:block;width:144px;height:168px;image-rendering:pixelated;max-width:100%;margin:auto}.dev-wardrobe-compare figcaption{font-size:12px;color:#d9e0cd}.dev-wardrobe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px}.dev-wardrobe-card canvas{display:block;width:96px;height:112px;max-width:100%;image-rendering:pixelated;margin:auto;background:#304536;border-radius:4px}.dev-wardrobe-card p{font-size:12px}#wardrobe-studies select,#wardrobe-studies button{min-height:44px}',
+ '.dev-item-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px}.dev-item-pair{display:flex;align-items:center;justify-content:space-around;gap:5px;flex-wrap:wrap}.dev-item-pair figure{margin:0;text-align:center}.dev-item-pair canvas{display:block;image-rendering:pixelated;background:#2b4131;border-radius:4px;margin:auto;cursor:default}.dev-item-pair canvas[data-item-icon],.dev-item-pair canvas[data-item-study]{width:64px;height:64px}.dev-item-pair canvas[data-item-stack]{width:96px;height:auto}.dev-item-pair canvas[data-item-carry],.dev-item-pair canvas[data-item-pose]{width:72px;height:84px}.dev-item-pair figcaption{font-size:11px;color:#c7d5bf}',
  '.dev-light-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.dev-light-pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}.dev-light-pair figure{margin:0;text-align:center}.dev-light-pair canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#182b35;border:1px solid #41564b}.dev-light-pair figcaption{font-size:11px;color:#a8baad}.dev-season-card canvas{display:block;width:220px;height:auto;max-width:100%;margin:auto;image-rendering:pixelated;background:#273c2e;border:1px solid #455e4b}',
  '.dev-interior-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.dev-interior-room canvas{display:block;width:360px;height:auto;max-width:100%;image-rendering:pixelated;background:#304536;border:1px solid #455e4b;margin:auto}.dev-interior-room p{font-size:12px;color:#b7c9b7}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
@@ -510,7 +558,8 @@ function createWorkspace(game,doc,win){
   const art=createCharacterArt(doc,win.GritCharacterArt);win.__devCharacterArt=art;
   let active='game',live=false,targetId='player',face='front',previewPose='idle',animTick=0,headerHeight=52;
   const animalArt=createAnimalArt(doc);let animalId='deer',animalDirection='front-right',animalAction='move';
-  const wardrobeArt=createWardrobeArt(doc,win.GritCharacterArt);let wardrobeBody='wool',wardrobeHead='cap',wardrobeArmor='none',wardrobeCloak='none',wardrobeDir='front-right',wardrobeMotion='walk';
+  const runtime=win.GritCharacterArt,itemArt=runtime.createItemArt(doc),itemCatalog=itemStudies(runtime);
+  const wardrobeArt=createWardrobeArt(doc,runtime);let wardrobeBody='wool',wardrobeHead='cap',wardrobeArmor='none',wardrobeCloak='none',wardrobeDir='front-right',wardrobeMotion='walk';
   const root=doc.createElement('div');root.id='developer-tools';
   const style=doc.createElement('style');style.textContent=css;doc.head.appendChild(style);
   root.innerHTML='<header id="dev-header"><div class="dev-brand">GRIT-LAND <small>DEV</small></div><nav id="dev-tabs" role="tablist" aria-label="開発専用タブ">'+TABS.map(([id,label])=>'<button id="dev-tab-'+id+'" class="dev-tab" type="button" data-tab="'+id+'" role="tab" aria-controls="dev-panel" aria-selected="'+(id==='game')+'" tabindex="'+(id==='game'?'0':'-1')+'">'+label+'</button>').join('')+'</nav><span class="dev-head-note">開発専用 · 製品版では非表示</span></header><section id="dev-panel" role="tabpanel" aria-label="開発情報" hidden></section>';
@@ -611,9 +660,25 @@ function createWorkspace(game,doc,win){
   function environmentHTML(){
     return '<section class="dev-section"><h2>夜間照明の比較</h2><p class="dev-muted">同じ木壁・同じ人物を、実ゲームの照明描画器で比較します。光源の強さは比較用の固定値。現在の時刻・天候やゲーム状態を変更しません。</p><div class="dev-light-grid">'+LIGHT_STUDIES.map(([id,n])=>'<article class="dev-card"><h3>'+esc(n)+'</h3><div class="dev-light-pair"><figure><canvas width="120" height="112" data-light-preview="'+id+'" data-light-kind="wall" aria-label="'+esc(n)+'の木壁"></canvas><figcaption>木壁</figcaption></figure><figure><canvas width="120" height="112" data-light-preview="'+id+'" data-light-kind="person" aria-label="'+esc(n)+'の人物"></canvas><figcaption>人物</figcaption></figure></div></article>').join('')+'</div><h3>季節のデザイン試作（ゲーム未連動）</h3><p class="dev-muted">同じ縮尺の4期の色・植生・積雪案です。現時点で暦・気温・作物・健康には接続しません。</p><div class="dev-building-grid">'+SEASON_STUDIES.map(([id,n])=>'<article class="dev-card dev-season-card"><canvas width="220" height="184" data-season-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>開発専用・試作</p></article>').join('')+'</div></section>';
   }
+  function itemHTML(){
+    const cell=(attr,id,w,h,label)=>'<canvas width="'+w+'" height="'+h+'" '+attr+'="'+esc(id)+'" aria-label="'+esc(label)+'"></canvas>';
+    return '<section class="dev-section" id="item-studies"><h2>物資・道具・装備の統一グラフィック</h2><p class="dev-muted">実物資6種はHUD・地面・在庫・運搬で共通の16×16px原画を使用。作業道具は既存の作業モーションと比較するアイコン案。装備・食品・素材の追加案はゲーム未連動です。</p><div class="dev-item-grid">'+runtime.ITEM_ART.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+' · 実物資</h3><div class="dev-item-pair"><figure>'+cell('data-item-icon',s.id,16,16,s.name+' アイコン')+'<figcaption>アイコン</figcaption></figure><figure>'+cell('data-item-stack',s.id,72,64,s.name+' 地面')+'<figcaption>地面（数量6）</figcaption></figure><figure>'+cell('data-item-carry',s.id,48,56,s.name+' 運搬')+'<figcaption>運搬</figcaption></figure></div></article>').join('')+'</div><h3>作業道具・装備・食品・素材の候補</h3><div class="dev-item-grid">'+itemCatalog.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+'</h3><p>'+esc(s.category)+' · '+(s.category==='作業道具'?'アイコン案／作業描画あり':'未実装')+'</p><div class="dev-item-pair"><figure>'+cell('data-item-study',s.id,16,16,s.name+' 試作アイコン')+'<figcaption>4倍表示</figcaption></figure>'+(s.pose?'<figure>'+cell('data-item-pose',s.id,48,56,s.name+' 描画比較')+'<figcaption>人物表示</figcaption></figure>':'')+'</div></article>').join('')+'</div></section>';
+  }
+  function drawItemStudies(){
+    if(active!=='buildings')return;
+    const p=art.appearanceFor('player');
+    for(const c of panel.querySelectorAll('canvas[data-item-icon]')){const g=c.getContext('2d');g.clearRect(0,0,16,16);itemArt.draw(g,c.dataset.itemIcon,0,0);}
+    for(const c of panel.querySelectorAll('canvas[data-item-stack]'))game.renderDeveloperBuilding(c.dataset.itemStack+'-stack',c);
+    for(const c of panel.querySelectorAll('canvas[data-item-carry]')){const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);art.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right','carry-2','#f4efd7',c.dataset.itemCarry,p.bodyId,p);}
+    for(const c of panel.querySelectorAll('canvas[data-item-study]')){const s=itemCatalog.find(s=>s.id===c.dataset.itemStudy),g=c.getContext('2d');g.clearRect(0,0,16,16);runtime.paintItem(g,s.spec);}
+    for(const c of panel.querySelectorAll('canvas[data-item-pose]')){const s=itemCatalog.find(s=>s.id===c.dataset.itemPose),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+      if(s.pose.startsWith('wardrobe:'))wardrobeArt.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right','idle','#f4efd7',null,p.bodyId,p,s.pose.slice(9));
+      else art.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right',s.pose,'#f4efd7',null,p.bodyId,p);
+    }
+  }
   function buildingHTML(){
     return top('建物','現行ゲームの描画関数をそのまま使用したグラフィック一覧。設計図・完成状態と現在の建築状況を確認できます。')+
-      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
+      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+itemHTML()+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
   }
   function infoHTML(){
     return top('各種情報','シミュレーションの現在値を読み取り専用で確認できます。画面を切り替えてもゲームを再起動しません。')+
@@ -647,6 +712,7 @@ function createWorkspace(game,doc,win){
   }
   function drawBuildings(){
     if(active!=='buildings')return;
+    drawItemStudies();
     for(const c of panel.querySelectorAll('canvas[data-building]'))game.renderDeveloperBuilding(c.dataset.building,c);
     for(const c of panel.querySelectorAll('canvas[data-light-preview]'))game.renderDeveloperBuilding(c.dataset.lightKind,c,c.dataset.lightPreview);
     for(const c of panel.querySelectorAll('canvas[data-season-study]'))renderSeasonStudy(c.getContext('2d'),c.dataset.seasonStudy,c.width,c.height);
@@ -760,7 +826,7 @@ function createWorkspace(game,doc,win){
   setTab('game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
-const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy,ANIMAL_STUDIES,ANIMAL_DIRECTIONS,ANIMAL_ACTIONS,ANIMAL_W,ANIMAL_H,ANIMAL_X,ANIMAL_Y,animalPixels,renderAnimalStudy,createAnimalArt,WARDROBE_BODIES,WARDROBE_HEADS,WARDROBE_ARMORS,WARDROBE_CLOAKS,WARDROBE_MOTIONS,wardrobeKey,wardrobeLayer,wardrobePose,createWardrobeArt};
+const exported={ITEM_STUDIES,itemStudies,createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy,ANIMAL_STUDIES,ANIMAL_DIRECTIONS,ANIMAL_ACTIONS,ANIMAL_W,ANIMAL_H,ANIMAL_X,ANIMAL_Y,animalPixels,renderAnimalStudy,createAnimalArt,WARDROBE_BODIES,WARDROBE_HEADS,WARDROBE_ARMORS,WARDROBE_CLOAKS,WARDROBE_MOTIONS,wardrobeKey,wardrobeLayer,wardrobePose,createWardrobeArt};
 if(typeof module==='object'&&module.exports)module.exports=exported;
 else if(global?.document&&global.GritCharacterArt&&!new URLSearchParams(global.location.search).has('release')){
   global.__devWorkspace=createWorkspace(global.__game,global.document,global);
