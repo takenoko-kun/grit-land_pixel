@@ -51,9 +51,10 @@ check(task('forage','oak'),'wild tree accessible');finish();
 check(!task('forage','oak')&&g.stock.wood===10,'harvested tree cannot duplicate its output');
 const mill=g.placeBuild('mill',7,7);
 check(mill.accepted&&task('build',mill.id),'select a particular mill blueprint');finish();
-check(g.setResearch('farm')&&task('research',mill.id),'start chosen research');finish();
-check(task('research',mill.id),'repeat research');finish();
-check(g.unlockTechnology('wheat_cultivation')&&g.setResearch(null),'shared research points unlock farming');
+check(!task('research',mill.id)&&g.editFarm(true,6,10,10,10,'herb').accepted,'mill no longer offers research, herbs need no unlock');
+for(const herb of g.farmTiles()){check(task('farm',herb.id),'hero sows herbs');finish();}
+check(g.unlockTechnology('wheat_cultivation')&&g.unlockTechnology('herbal'),'five sown tiles fund both disciplines');
+check(g.editFarm(false,6,10,10,10).accepted,'clear herb plot');
 check(g.editFarm(true,6,9).accepted,'valid farm placement');
 const f=g.farmAt(6,9);
 check(task('farm',f.id),'start sowing');finish();

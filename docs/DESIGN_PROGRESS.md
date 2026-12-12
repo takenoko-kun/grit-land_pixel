@@ -389,3 +389,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-013](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で屋根と建築時の屋根枠を廃止。無人でも室内が見える。開発タブの室内見本は通常の壁と上部透過の比較に変更。前景の下部8pxを維持。Linux Chromiumで開発版・単一HTML版の[旧セーブと室内表示](../tests/rooms-browser.py)を検証。Windowsとスマートフォン実機は未確認。[a6b1e1f](https://github.com/takenoko-kun/grit-land_pixel/commit/a6b1e1f698eda2488f4af7d603088cf6586f1792)
 
 [SYS-014](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で木と岩の接地点を奥の角寄りからマス中央へ移動。集落の森と採石場も接地範囲を調整。[採集マスの実画面](images/system/resource-centers.png)では右クリックの対象を金色で表示。Linux Chromiumの開発版・単一HTML版で3段階のズームと採掘後の選択を検証。Windows・スマートフォン実機は未確認。[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6)
+
+[SYS-015](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で下部の「研究」を「技術」（T）に変更。技術ツリーは分野タブ、効果と費用、2列の習得経路を表示。[医療の実画面](images/system/practice-tree.png)。建物（B）に薬草畑を追加し、畑の描画で緑の葉と薄紫の花を区別。仕事の研究列を廃止。キャラクター・敵の描画素材に変更なし。Linux Chromiumで開発版・単一HTML版を検証。

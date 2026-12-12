@@ -58,7 +58,7 @@ function make(game,state,dev,articles,wardrobe){
     door:['部屋の出入口','B → 木扉。開いていても部屋の境界になります。閉めるには扉のマスと移動予約を空けます。','work-doors'],
     floor:['清掃しやすい床','設備とは別の層に置けます。設備を残すときは「床のみ撤去」を選びます。','work-demolish'],
     bed:['休息・救助','最初の固定枠は 施工（N）から指示可能。自由配置には建築の「家具作り」が必要です。','work-bed'],
-    mill:['研究・製粉','B → 製粉台。製粉と研究は同じ台を共用します。研究停止で台を空けるか、2台目を建てましょう。','work-research'],
+    mill:['製粉','B → 製粉台。完成後に食品生産で製粉を指示し、生産ポイントをためます。','work-bread'],
     oven:['乾燥パン','B → かまど。建てるだけなら未習得でも可能です。使用には生産の「製パン」が必要です。','work-bread']
   };
   sheet(base,'buildings','建築物','build','木材と基準作業時間を比較できます。移動・運搬時間は含みません。行を開くと複数棟の材料を計算できます。',
@@ -69,25 +69,25 @@ function make(game,state,dev,articles,wardrobe){
   sheet(base,'recipes','加工レシピ','flour','主拠点での1回分。加工指示は最大'+production.limit+'件。実際の所要時間は作業者の技能や体調で変わります。',
     ['加工','設備','材料','完成品','基準時間'],production.recipes.map(r=>row(
       [r.id==='bake'?'乾燥パン':r.label,dev.defs[r.station].label,units(r.inputs,labels),labels[r.output]+' ×'+r.yield,r.seconds+'秒'],'work-bread',
-      (r.id==='bake'?'製パンの習得が必要です。乾燥パンは食料に加算されます。':'製粉に技術は不要です。製粉台を研究中の人が使っていないか確認します。')+' 主拠点で完了した回数は'+production.completed[r.id]+'回です。',
+      (r.id==='bake'?'製パンの習得が必要です。乾燥パンは食料に加算されます。':'製粉に技術は不要です。製粉1回で生産2.4 ptを獲得。')+' 主拠点で完了した回数は'+production.completed[r.id]+'回です。',
       'item:'+(r.id==='bake'?'bread':'flour'),r.inputs,{label:labels[r.output],count:r.yield})));
-  sheet(base,'tech','研究・技術','book','研究（T）。製粉台での研究1回は基準'+tech.researchSeconds+'秒で4 pt。分野ごとに残高を使います。',
-    ['技術','分野','必要pt','保有pt','状態','効果'],tech.technologies.map(t=>{
+  sheet(base,'tech','技術ツリー','book','技術（T）で分野と技術を選び、左のボタンで習得。行を開くとポイントの獲得方法が分かります。',
+    ['技術','分野','前提','必要pt','保有pt','状態','効果'],tech.technologies.map(t=>{
       const cat=tech.categories.find(v=>v.id===t.category);
-      return row([t.label,cat.label,t.cost,round(cat.balance),t.unlocked?'習得済み':t.affordable?'習得可能':'未習得',t.description],
-        {build:'work-bed',farm:'work-wheat',production:'work-bread'}[t.category],
-        '累積獲得 '+round(cat.earned)+' pt ／ 使用済み '+round(cat.spent)+' pt。'+(tech.researchCategory===t.category?'この分野を研究中です。':'研究は同時に1分野だけ進められます。'));
+      return row([t.label,cat.label,tech.technologies.find(n=>n.id===t.requires)?.label||'なし',t.cost,round(cat.balance),t.unlocked?'習得済み':t.affordable?'習得可能':'未習得',t.description],
+        {build:'work-bed',farm:'work-wheat',production:'work-bread',medical:'work-research',gather:'work-tech'}[t.category],
+        '累積獲得 '+round(cat.earned)+' pt ／ 使用済み '+round(cat.spent)+' pt。'+cat.guide);
     }));
   const crops=c.farmingView.counts;
-  sheet(base,'farming','小麦栽培','grain','畑のあるマスの気温で判定します。1回128マス、合計512マスまで指定できます。種の備蓄は不要です。',
+  sheet(base,'farming','薬草と小麦','grain','薬草の在庫 '+tech.herbs+'個。畑のあるマスの気温で判定します。1回128マス、合計512マスまで指定できます。種の備蓄は不要です。',
     ['段階','条件','時間','現在のマス数'],[
-    row(['種まき','小麦栽培を習得・農業担当','基準4秒',crops.empty],'work-wheat','B → 小麦畑を指定。地形は草地・苔地・土に限られます。'),
-    row(['生育中','2〜35℃で成長','適温で120秒',crops.growing],'work-growth','適温を外れると成長が止まります。温度が戻れば生育が再開します。'),
-    row(['成熟・収穫','農業担当が収穫','基準5秒',crops.mature],'work-wheat','小麦6を収穫。すべて加工するなら製粉3回で小麦粉6、製パン3回と木材3で食料12になります。'),
+    row(['種まき','農業担当・薬草は初期解放','基準4秒',crops.empty],'work-wheat','B → 薬草畑または小麦畑を指定。地形は草地・苔地・土に限られます。'),
+    row(['生育中','2〜35℃で成長','薬草40秒・小麦120秒',crops.growing],'work-growth','適温を外れると成長が止まります。温度が戻れば生育が再開します。'),
+    row(['成熟・収穫','農業担当が収穫','基準5秒',crops.mature],'work-wheat','基本は薬草1または小麦6。すべて加工するなら製粉3回で小麦粉6、製パン3回と木材3で食料12になります。'),
     row(['枯死','−10℃未満または42℃超','連続45秒で枯死',crops.dead],'work-growth','生育中と成熟後に判定します。枯れたマスは農業担当が再び種をまきます。')
   ]);
   sheet(people,'residents','住民名簿','home',run.active?'現在の住民と個人技能。行を開くと体調・作業内容を確認できます。':'開始前の仮の名簿です。経歴・性格・技能は新規開始時に決まります。',
-    ['名前','経歴','性格','建築','農業','生産','研究','医療'],c.people.map(p=>{
+    ['名前','経歴','性格','建築','農業','生産','薬草','医療'],c.people.map(p=>{
       const q=c.pawns.find(v=>v.id===p.id),m=c.moodView.people.find(v=>v.id===p.id),med=c.medicalView.people.find(v=>v.id===p.id);
       const status=q.health.body.status;
       const action=world.farm.ids.includes(p.id)?'農場':world.parties.some(t=>t.ids.includes(p.id))?'遠征中':dev.actors.find(a=>a.id===p.id)?.action;
@@ -99,7 +99,7 @@ function make(game,state,dev,articles,wardrobe){
   const jobs={
     build:['施工・解体・資材の搬入','work-build'],haul:['地面の物資回収・薪や水の補充','work-haul'],wood:['木材の採集','work-gather'],stone:['石材の採集','work-gather'],
     food:['食料の採集','life-food'],water:['採水・濾過・煮沸・砂集め','world-water'],clean:['清掃区域内の汚れ除去','work-clean'],farm:['種まき・収穫','work-wheat'],
-    production:['製粉・製パン・乾燥保存','work-bread'],research:['製粉台で発展ポイント獲得','work-research'],doctor:['手当て・搬送・処置','life-treatment']
+    production:['製粉・製パン・乾燥保存','work-bread'],doctor:['手当て・搬送・処置','life-treatment']
   };
   sheet(people,'work','仕事と担当','build','通常仕事は現在'+(c.work.enabled?'稼働中':'停止中')+'。数値は設定上の優先度です。1が最優先で、同じ数なら上の行から選びます。自律中の判断や不在は別です。',
     ['仕事','作業内容','設定中の住民'],c.work.columns.map(({id,label})=>{
@@ -111,8 +111,8 @@ function make(game,state,dev,articles,wardrobe){
     }));
   sheet(people,'traits','経歴・性格','heart','通常の初期技能はLv.1〜4で、対応する経歴があると＋2。親から技能を継承した子どもには追加補正があります。',
     ['名称','区分','補正','活かし方'],[
-      ...[['大工見習い','建築','建物を多く建てる時期に'],['農家','農業','種まきと収穫に'],['手仕事','生産','製粉・製パンに'],['学び舎出身','研究','技術の早期習得に']].map(([n,k,t])=>row([n,'経歴',k+'の初期Lv.＋2',t],'work-skills','個人の技能は60 XPで1レベル上昇。上限はLv.10です。分野の発展ポイントとは別です。')),
-      row(['働き者','性格','対象作業の速度＋8％','建築・農業・生産・研究・掃除に'],'work-skills','研究では研究技能と選んだ分野の技能の平均を使います。'),
+      ...[['大工見習い','建築','建物を多く建てる時期に'],['農家','農業','種まきと収穫に'],['手仕事','生産','製粉・製パンに'],['学び舎出身','薬草','薬草の栽培に']].map(([n,k,t])=>row([n,'経歴',k+'の初期Lv.＋2',t],'work-skills','個人の技能は60 XPで1レベル上昇。上限はLv.10です。分野の発展ポイントとは別です。')),
+      row(['働き者','性格','対象作業の速度＋8％','建築・農業・生産・薬草・掃除に'],'work-skills','薬草栽培は農業と薬草の平均速度を使います。'),
       row(['穏やか','性格','目標心情＋4','負担の多い時期の安定に'],'life-mood'),
       row(['きれい好き','性格','清潔度の係数が5から9に','身の回りを優先的に清掃'],'work-clean','清潔度が低い場所では心情が下がりやすくなります。')
   ]);
@@ -206,7 +206,7 @@ function make(game,state,dev,articles,wardrobe){
     ].map(([key,kind,ref,a])=>row([labels[key],kind,ref],a,'絵見本のため、この道具を備蓄したり住民に渡したりする必要はありません。','item:'+key)));
   const dress={
     traveler:'旅人の通常時',field:'種まき、収穫、食料・水の採集',artisan:'建築、解体、生産、石材の採集',
-    shepherd:'木材の採集',scholar:'研究',winter:'外気温5℃以下',guard:'徴兵・自衛行動中',medic:'医療・救助中'
+    shepherd:'木材の採集',scholar:'学者の衣装',winter:'外気温5℃以下',guard:'徴兵・自衛行動中',medic:'医療・救助中'
   };
   sheet(people,'outfits','衣服・装備','crest','衣装は作業・気温に応じて自動で変化します。守備・医療の服が防寒着より優先されます。見た目による能力補正はありません。',
     ['衣装','主な表示条件','頭部','服'],Object.entries(game.fieldGuide.outfitNames).map(([id,name])=>{
@@ -229,10 +229,10 @@ function make(game,state,dev,articles,wardrobe){
     if(points[s.id])for(const r of s.rows)r.pos=center(points[s.id][r.i]);
   }
   const route=[
-    ['備蓄を回す','初日','仕事（Z）で食料・採水と運搬を確認。食料と飲水が備蓄に戻るまで、研究や大きな工事は控えます。','食料 '+c.stock.food+' ／ 飲水 '+c.stock.water,'work-priority','items'],
+    ['備蓄を回す','初日','仕事（Z）で食料・採水と運搬を確認。食料と飲水が備蓄に戻るまで、大きな工事は控えます。','食料 '+c.stock.food+' ／ 飲水 '+c.stock.water,'work-priority','items'],
     ['最初の寝床を作る','初日','木材6が集まったら 施工（N）。最初の固定枠は家具作りを習得する前から使えます。','使用できる寝床 '+built('bed')+'台','work-bed','buildings'],
-    ['製粉台で農業を研究','生産','木材6で製粉台を作り、1人の研究優先度を1に。農業8 ptで小麦栽培を習得します。','製粉台 '+built('mill')+'台 ／ 小麦栽培 '+(learned('wheat_cultivation')?'習得済み':'未習得'),'work-research','tech'],
-    ['小麦をパンに変える','生産','農業担当で小麦を育てます。製パンを習得し、かまどを建て、研究を止めて製粉を開始します。小麦2と木材1から食料4が目安です。','小麦畑 '+c.farmingView.tiles.length+'マス ／ 製パン '+(learned('baking')?'習得済み':'未習得'),'work-bread','recipes'],
+    ['薬草畑で農業と医療を育てる','生産','Bで薬草畑を指定。5マス種まき後、技術（T）で小麦栽培と薬草療法を習得できます。','薬草 '+tech.herbs+'個 ／ 小麦栽培 '+(learned('wheat_cultivation')?'習得済み':'未習得'),'work-research','tech'],
+    ['小麦をパンに変える','生産','農業担当で小麦を育てます。製粉4回で製パンを習得し、かまどを建てます。小麦2と木材1から食料4が目安です。','小麦畑 '+c.farmingView.tiles.filter(t=>!t.crop).length+'マス ／ 製パン '+(learned('baking')?'習得済み':'未習得'),'work-bread','recipes'],
     ['最初の襲撃に備える','防衛','襲撃が来たら、どの段階でも防衛を優先。時間が止まっている間に住民の配置を決め、撃退後は徴兵を解除して治療を確認します。','襲撃 '+run.waves+'回 ／ 住民 '+run.living+'人','fight-pause','difficulty'],
     ['人手と食料源を増やす','発展','寝床を増設し、平時に移住者を迎えます。動物は同種を2頭そろえると繁殖を始められます。','飼育 '+Object.values(life.herd).reduce((s,h)=>s+h.count,0)+'頭','life-guest','animals'],
     ['遠征と農場を開拓する','発展','ハシバ交易所へ木材を運んで食料や水と交換。川辺の農場には同じ隊に木材8・石材4を積んで向かいます。','川辺の農場 '+(world.farm.built?'開設済み':'未開設'),'world-first-trip','trade'],
