@@ -16,6 +16,9 @@ def check(page, url):
     center = page.evaluate("""()=>{
       const g=__game, key='grit-land-pixel-save-v19', tiles=[];
       g.setWorkEnabled(false);
+      // The new exterior start is farther from the northern room. Reveal its plot.
+      if(!g.goTo(128,136).accepted)throw Error('room approach blocked');
+      g.setSpeed(1);g.step(180);g.setSpeed(0);
       function plan(kind,x,y){
         const r=g.placeBuild(kind,x,y);
         if(!r.accepted)throw Error([kind,x,y,r.reason]);

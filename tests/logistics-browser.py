@@ -77,21 +77,23 @@ def check(page, url, capture=None):
     cart=ev('g.logisticsState()[2]')
     cell(int(cart['x']),int(cart['y']),True)
     until("g.logisticsState()[2].held")
+    # A shared cart may already contain supplies collected by residents.
+    load=ev('g.logisticsState()[2].items.wood')+8
     cell(133,135,True)
-    until('g.logisticsState()[2].items.wood===8')
+    until(f'g.logisticsState()[2].items.wood==={load}')
     page.keyboard.press('x')
     tick()
     assert ev('!g.logisticsState()[2].held')
     page.reload(timeout=60000)
     resume(page)
-    assert ev('g.logisticsState()[2].items.wood===8')
+    assert ev('g.logisticsState()[2].items.wood')==load
     cart=ev('g.logisticsState()[2]')
     cell(int(cart['x']),int(cart['y']),True)
     until('g.logisticsState()[2].held')
     wood=ev('g.logisticsState()[0].items.wood')
     cell(131,139,True)
     until('!g.logisticsState()[2].held')
-    assert ev('g.logisticsState()[0].items.wood')==wood+8
+    assert ev('g.logisticsState()[0].items.wood')==wood+load
     print('PASS: right click hitch, harvest, detach, restore cart load, reattach and unload')
     cell(122,140)
     assert ev('g.getState().selected[0]')=='obj4966'
