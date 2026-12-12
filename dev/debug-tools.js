@@ -259,6 +259,11 @@ const guideStyle=`
 #developer-tools .enemy-tabs b{font-size:12px;margin-left:5px;color:#eac584}
 #developer-tools .enemy-tabs button[aria-pressed=true]{background:#365649;border-color:#f2c774;color:#fff2cb}
 #developer-tools .enemy-gallery{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}
+#developer-tools .village-line{display:grid;gap:10px;margin:14px 0}
+#developer-tools .village-line.moods{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+#developer-tools .village-line.stock{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));max-width:1110px;margin-inline:auto}
+#developer-tools .village-line canvas{width:100%;height:auto;display:block;image-rendering:pixelated}
+#developer-tools .village-line.moods figcaption{justify-content:center;padding:7px 0 2px}
 #developer-tools .enemy-gallery.flights{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));max-width:1100px}
 #developer-tools .enemy-focus{margin:0;padding:6px;background:#142521;border:1px solid #b49a60;box-shadow:inset 0 0 0 3px #263b34}
 #developer-tools .enemy-focus figcaption{display:flex;align-items:center;gap:10px;padding:10px;flex-wrap:wrap;color:#d7c595;font-size:13px}
@@ -446,12 +451,12 @@ function createWorkspace(game,doc,win){
     panel.querySelector('[data-focus]').setAttribute('aria-label',b.textContent+'の拡大表示');
   }
   const catalogue=game.fieldGuide;
-  let span=2,attackSlot=0,sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
+  let cargoFill=2,span=2,attackSlot=0,sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
   const dirs=['right','front-right','front','front-left','left','back-left','back','back-right'];
   const directions=['右','右下','下','左下','左','左上','上','右上'];
   function guideNav(){
     if(!catalogue)return '';
-    return '<nav class="guide-tabs" aria-label="見本の種類">'+[['people','人物'],['enemies','敵'],['flights','発射物'],['wildlife','動物'],['clothes','衣服・装備'],['goods','道具と産物']].map(([id,name])=>
+    return '<nav class="guide-tabs" aria-label="見本の種類">'+[['people','人物'],['community','暮らし'],['enemies','敵'],['flights','発射物'],['wildlife','動物'],['clothes','衣服・装備'],['goods','道具と産物']].map(([id,name])=>
       '<button data-sheet="'+id+'" aria-pressed="'+(sheet===id)+'">'+name+'</button>').join('')+'</nav>';
   }
   function flightGuide(){
@@ -488,7 +493,41 @@ function createWorkspace(game,doc,win){
       art.drawFlight(g,x+hand,y-(stone?18:Math.round(look.heightPx*.47)),u,v-(stone?0:16),(phase-start)/(end-start),stone,(phase-end)/7);
     }
   }
+  const expressions=[['happy','上機嫌'],['hungry','空腹'],['tired','あくび'],['sleep','寝返り'],['fear','逃走'],['hurt','負傷'],['talk','会話'],['wipe','作業のあと']];
+  const freightArt=[['hub','村の中心'],['hall','大型倉庫'],['cart','共有荷車']];
+  function communityHTML(){
+    const choose=(id,name,options,value)=>'<label>'+name+' <select data-setting="'+id+'">'+options.map((s,i)=>'<option value="'+i+'" '+(i===value?'selected':'')+'>'+s+'</option>').join('')+'</select></label>';
+    return top('村の暮らし','人物の表情と物流の動きを見比べられます。見本の積載量は本編の在庫に影響しません。')+guideNav()+
+      '<div class="dev-controls"><label>人物 <select data-actor>'+actorOptions()+'</select></label>'+
+      choose('orientation','向き',directions,orientation)+choose('fill','積載量',['空','少量','満載'],cargoFill)+
+      choose('twilight','照明',['昼','夜'],Number(night))+
+      '<label><input data-setting="sequence" type="checkbox" '+(sequence?'checked':'')+'> アニメーション</label><button data-action="next-frame">1コマ進む</button><span data-frame></span></div>'+
+      '<div class="village-line moods">'+expressions.map(([id,name])=>'<figure class="enemy-focus"><canvas width="68" height="57" data-emote="'+id+'"></canvas><figcaption>'+name+'</figcaption></figure>').join('')+'</div>'+
+      '<div class="village-line stock">'+freightArt.map(([id,name])=>'<figure class="enemy-focus"><canvas width="232" height="164" data-freight="'+id+'"></canvas><figcaption><strong>'+name+'</strong></figcaption></figure>').join('')+'</div>';
+  }
+  function showCommunity(phase){
+    const info=game.developerInfo(),who=info.actors.find(a=>a.id===targetId)||info.actors[0],profile=who.profile;
+    const light=night?'#afaac9':'#f4efd7';
+    for(const c of panel.querySelectorAll('[data-emote]')){
+      const g=c.getContext('2d'),e=c.dataset.emote;
+      g.imageSmoothingEnabled=false;g.drawImage(landscape(),78,78,68,57,0,0,68,57);
+      const sleep=e==='sleep',walk=e==='happy'||e==='hurt'||e==='fear';
+      const pose=sleep?'sleep-'+phase:walk?'walk-'+phase:'idle';
+      g.fillStyle='#32273b66';g.fillRect(24,sleep?40:45,20,3);
+      art.draw(g,info.appearance[who.id]||profile.faceId,34,46,dirs[orientation],pose,light,null,profile.bodyId,profile,null,e+'-'+phase);
+      if(sleep){
+        g.fillStyle=night?'#abc7db':'#fff9cf';const v=phase%4;
+        g.fillRect(44,24-v,3,1);g.fillRect(45,25-v,1,1);g.fillRect(44,26-v,3,1);
+      }
+    }
+    for(const c of panel.querySelectorAll('[data-freight]')){
+      game.renderDeveloperBuilding(c.dataset.freight,c,night?'night':null,{phase,fill:cargoFill});
+      const g=c.getContext('2d');g.save();g.globalCompositeOperation='destination-over';
+      g.drawImage(landscape(),0,0,c.width,c.height);g.restore();
+    }
+  }
   function guideHTML(){
+    if(sheet==='community')return communityHTML();
     if(sheet==='flights')return flightGuide();
     const enemies=sheet==='enemies',dress=sheet==='clothes',items=sheet==='goods';
     const title=enemies?'敵図鑑　34種':dress?'衣服・装備':items?'道具と産物':'動物';
@@ -524,6 +563,7 @@ function createWorkspace(game,doc,win){
       count.textContent=still?'静止':(phase+1)+' / '+frames;
       panel.querySelector('[data-action="next-frame"]').disabled=still;
     }
+    if(sheet==='community')return showCommunity(phase);
     if(sheet==='flights')return drawFlights(phase);
     if(sheet==='enemies'){
       const focus=panel.querySelector('[data-focus]');
@@ -740,6 +780,8 @@ function createWorkspace(game,doc,win){
       const k=el.dataset.setting;
       if(k==='orientation')orientation=+el.value;
       if(k==='span')span=+el.value;
+      if(k==='fill')cargoFill=+el.value;
+      if(k==='twilight')night=!!+el.value;
       if(k==='sequence')sequence=el.checked;
       if(k==='night')night=el.value==='night';
       if(k==='enemyPose'){enemyPose=el.value;animTick=0;updateMoves();}

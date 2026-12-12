@@ -104,12 +104,14 @@ def measure(browser, url, html, args, stress):
         if errors:
             raise RuntimeError(errors)
         page.evaluate(SETUP)
+        page.click("#start")
+        page.wait_for_selector("#boot", state="hidden")
         result = page.evaluate(base["MEASURE"],
                                dict(stress=stress, warmup=args.warmup, seconds=args.seconds))
         result.update(page.evaluate(REPORT))
         if errors:
             raise RuntimeError(errors)
-        if (result["speed_at_end"] != result["speed"] or result["residents"] != 20
+        if (result["elapsed_ticks"] <= 0 or result["speed_at_end"] != result["speed"] or result["residents"] != 20
                 or len(result["livestock"]) != 5 or min(result["livestock"].values()) < 2
                 or sum(result["plots"].values()) != 24):
             raise RuntimeError(f"Workload changed or simulation paused: {result}")

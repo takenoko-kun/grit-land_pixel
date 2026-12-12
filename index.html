@@ -873,7 +873,8 @@ function drawGround(now){
     if(!explored[cell.i])continue;
     const {x,y}=cell,p=tilePoint(x,y);
     if(!onScreen(p,25))continue;
-    const r=artHash(x,y,22),f=(now*.8+r*2+x*.09+y*.13)%1;
+    const r=artHash(x,y,22);if(r<.026)waterLife(p,r,now);
+    const f=(now*.8+r*2+x*.09+y*.13)%1;
     if(f<.42){
       const ox=Math.floor(artHash(x,y,95)*16-8+Math.sin(now+r*TAU)*2);
       rect(p.x+ox,p.y-1,6,1,color(C.water2));if(weather!=='霧'&&f<.16)rect(p.x+ox+2,p.y-1,2,1,color(C.waterHi));
@@ -901,7 +902,7 @@ prepareGround();
 // All shadows and sprites in one lighting condition share the same sun.
 let sunSample=null;
 function lightingState(){
-  const v=reviewNight?.92:timeMode==='morning'?.26:timeMode==='day'?.48:timeMode==='dusk'?.73:timeMode==='night'?.92:dayClock/240;
+  const v=reviewNight==='day'?.48:reviewNight?.92:timeMode==='morning'?.26:timeMode==='day'?.48:timeMode==='dusk'?.73:timeMode==='night'?.92:dayClock/240;
   const night=v<.20||v>.81,cloud=!reviewNight&&(weather==='雨'||weather==='霧');
   if(sunSample&&sunSample.v===v&&sunSample.cloud===cloud)return sunSample;
   const dark=v<.31?clamp((.31-v)/.13,0,1):clamp((v-.67)/.16,0,1);
@@ -927,7 +928,7 @@ function sampleLocalLight(x,y,lights,blockers){
   let warm=0,cool=0,strongest=0,dx=0,dy=0;
   for(const l of lights){
     const ax=x-l.x,ay=y-l.y,d2=ax*ax+ay*ay;
-    if(d2>=l.radius*l.radius||!lightRayClear(x,y,l,blockers))continue;
+    if(!l.strength||d2>=l.radius*l.radius||!lightRayClear(x,y,l,blockers))continue;
     const d=Math.sqrt(d2),power=l.strength*(1-d/l.radius)**1.35;
     if(l.tone==='cool')cool+=power;else warm+=power;
     if(power>strongest&&d>.08){strongest=power;dx=ax-ay;dy=(ax+ay)*.5;}
@@ -969,7 +970,7 @@ function characterLightTone(l=null){
   return actorTones.get(id);
 }
 function withWorldLight(p,draw){
-  if(!p||!worldLights.length)return draw();
+  if(!p||!worldLights.length||!lightingState().local)return draw();
   const l=sampleLocalLight(p.x,p.y,worldLights,worldLightBlockers);
   if(l.warm+l.cool<.015)return draw();
   const old=palette,key=paletteKey,prev=activeLight;
@@ -1014,8 +1015,148 @@ function collectWorldLights(now,stationViews=productionVisuals()){
 }
 // Cosmetic footprints sample real world movement at fixed ticks. Never emit
 // simulated dirt, change RNG, health, jobs, pathfinding or the saved state.
+// Only cosmetic marks persist between draws. Sample the path already taken, never route requests.
+const wornSoil=new Map(),axles=new Map(),ruts=[],siteBursts=[];
+let lastShower=-1000;
+function pressSoil(x,y){
+  const id=idx(Math.floor(x),Math.floor(y)),old=wornSoil.get(id);
+  if(old){
+    old.pressure=Math.min(28,Math.max(0,old.pressure-(elapsed-old.time)/24)+1);
+    old.x+=(x-old.x)*.12;old.y+=(y-old.y)*.12;old.time=elapsed;
+    wornSoil.delete(id);wornSoil.set(id,old);return;
+  }
+  if(wornSoil.size>=256)wornSoil.delete(wornSoil.keys().next().value);
+  wornSoil.set(id,{x,y,time:elapsed,pressure:1});
+}
+function sampleTracks(){
+  if(weather==='雨')lastShower=elapsed;
+  for(const q of colony.carts){
+    if(!q.built)continue;
+    const a=axles.get(q.id);
+    if(!a){if(axles.size>=96)axles.delete(axles.keys().next().value);axles.set(q.id,{x:q.x,y:q.y});continue;}
+    const dx=q.x-a.x,dy=q.y-a.y,d2=dx*dx+dy*dy;
+    if(d2<.065)continue;
+    if(d2<2.5&&isExploredPoint(q)){
+      const d=Math.sqrt(d2);
+      ruts.push({x:a.x,y:a.y,dx,dy,u:-dy/d*.24,v:dx/d*.24,time:elapsed});
+      if(ruts.length>112)ruts.shift();
+    }
+    a.x=q.x;a.y=q.y;
+  }
+}
+function soilMarks(){
+  const old=ctx.globalAlpha;
+  for(const [key,m] of wornSoil){
+    const weight=m.pressure-(elapsed-m.time)/24;
+    if(weight<=0){wornSoil.delete(key);continue;}
+    if(weight<5||terrain[key]===TERR.water||!explored[key])continue;
+    const p=screenPos(m.x,m.y);if(!onScreen(p,22))continue;
+    const r=Math.min(14,Math.floor(4+weight*.4));
+    ctx.globalAlpha=Math.min(.47,weight*.024);
+    for(let j=-3;j<=3;j++){
+      const w=r-Math.abs(j)*2;
+      rect(p.x-w,p.y+j*2,2*w,2,color(j%2?C.soil1:C.soil0));
+    }
+  }
+  const life=weather==='雨'?8:42;
+  while(ruts.length&&elapsed-ruts[0].time>life)ruts.shift();
+  for(const a of ruts){
+    const p=screenPos(a.x,a.y);if(!onScreen(p,32))continue;
+    ctx.globalAlpha=.42*(1-(elapsed-a.time)/life);
+    for(let s=-1;s<=1;s+=2){
+      const x=p.x+s*(a.u-a.v)*24,y=p.y+s*(a.u+a.v)*12;
+      line(x,y,x+(a.dx-a.dy)*24,y+(a.dx+a.dy)*12,color(C.soil0),2);
+      line(x,y+1,x+(a.dx-a.dy)*24,y+(a.dx+a.dy)*12+1,color(C.soil1));
+    }
+  }
+  ctx.globalAlpha=old;
+}
+function scaffold(p,progress,r=12){
+  if(progress<=0||progress>=1)return;
+  const h=12+Math.round(progress*15),P=isoLocal(p.x,p.y);
+  for(const z of [-1,1]){
+    const a=P(z*r,-r),b=P(z*r,r);
+    for(const [x,y] of [a,b]){
+      rect(x-1,y-h,3,h,color(C.wood0));rect(x,y-h,1,h,color(C.wood3));
+      rect(x-2,y-h+3,5,2,color(C.gold0));
+    }
+    line(a[0],a[1]-4,b[0],b[1]-h+3,color(C.wood2),2);
+    line(a[0],a[1]-h+4,b[0],b[1]-h+4,color(C.wood3),2);
+  }
+}
+function siteChanged(p,built){
+  if(siteBursts.length>=18)siteBursts.shift();
+  siteBursts.push({x:p.x,y:p.y,start:motionClock,built});
+}
+function landDust(p,t,r){
+  const old=ctx.globalAlpha;ctx.globalAlpha=old*Math.max(0,1-t);
+  for(let j=0;j<9;j++){
+    const a=j*2.4,x=p.x+Math.cos(a)*r*(.45+t),y=p.y+Math.sin(a)*r*.35;
+    rect(x,y-t*(6+j%3*4),3+j%3,2+j%2,color(j%2?C.wood3:C.white));
+  }
+  ctx.globalAlpha=old;
+}
+function siteEffects(){
+  for(let i=siteBursts.length-1;i>=0;i--){
+    const e=siteBursts[i],t=(motionClock-e.start)/36;
+    if(t>=1){siteBursts.splice(i,1);continue;}
+    const p=screenPos(e.x,e.y);if(!isExploredPoint(e)||!onScreen(p,50))continue;
+    landDust(p,t,18);
+    for(let j=0;j<6;j++){
+      const x=p.x+(j%2?1:-1)*(6+j*3)*t,y=p.y-4-(e.built?25*t:16*Math.sin(t*Math.PI))-j*2;
+      if(e.built){
+        if(t<.8){rect(x-2,y,5,1,'#ffe18a');rect(x,y-2,1,5,'#fff5ca');}
+      }else if(t<.7)rect(x,y,4,2,color(C.wood1));
+    }
+  }
+}
+function waterLife(p,r,t){
+  const f=(t*.17+r*73)%1;
+  if(f>.86)return;
+  const k=r<.013?1:-1,x=p.x+Math.round((f-.43)*32)*k,y=p.y+Math.round(Math.sin(f*TAU)*2);
+  const old=ctx.globalAlpha;ctx.globalAlpha=old*Math.min(.66,5*f,5*(.86-f));
+  rect(x-3,y-1,8,3,color(C.water0));rect(x+k*3,y,3,1,color(C.waterHi));
+  rect(x-k*6,y+Math.round(Math.sin(t*6)),3,2,color(C.water0));
+  if(f>.44){const w=(f-.44)*20;rect(x-w,y-2,w*2,1,color(C.waterHi));rect(x-w+1,y+2,w*2,1,color(C.water2));}
+  ctx.globalAlpha=old;
+}
+// Sample a stable world lattice. No per-tile animation loop over the map.
+function meadowBreeze(now){
+  const old=ctx.globalAlpha,wet=weather==='雨'?1:Math.max(0,1-(now-lastShower)/40);
+  const radius=cam.zoom<.9?25:cam.zoom>1.5?13:20;
+  const x0=Math.floor(cam.x/3)*3,y0=Math.floor(cam.y/3)*3,wind=now*2.1;
+  const spring=landscapeSeason==='春',winter=landscapeSeason==='冬',autumn=landscapeSeason==='秋';
+  const shade=lightingState().night;
+  for(let y=y0-radius+radius%3;y<=y0+radius;y+=3)for(let x=x0-radius+radius%3;x<=x0+radius;x+=3){
+    if(x<0||y<0||x>=MW||y>=MH)continue;
+    const i=idx(x,y),t=terrain[i];if(!explored[i]||t===TERR.water||t===TERR.stone||blocked[i])continue;
+    const p=tilePoint(x,y);if(!onScreen(p,22))continue;
+    const seed=artHash(x,y,97),w=Math.sin(x*.58+y*.31-wind);
+    if(wet>.02&&seed<.19&&!winter){
+      ctx.globalAlpha=old*.50*wet;rect(p.x-9,p.y,17,3,color(C.water1));rect(p.x-5,p.y-1,12,5,color(C.water2));
+      rect(p.x+w*3-2,p.y,6,1,color(C.waterHi));
+      if(weather==='雨')rect(p.x-6,p.y+(now*3+seed*4)%3,3,1,color(C.white));
+    }else if((t===TERR.grass||t===TERR.moss)&&w>.24&&!winter){
+      ctx.globalAlpha=old*(.23+.43*w);
+      for(let j=0;j<4;j++){
+        const a=p.x-8+j*5,b=p.y+(j%2)*3;
+        rect(a,b,1,3,color(C.grass1));rect(a+Math.round(w*2),b-1,2,1,color(C.grass3));
+      }
+    }
+    if((spring||autumn||winter)&&seed>.72){
+      ctx.globalAlpha=old*.76;
+      rect(p.x+3,p.y+4,3,2,winter?color(C.white):autumn?color(C.gold0):'#f4adac');
+      rect(p.x+6,p.y+3,2,1,color(C.white));
+    }
+    if(!winter&&shade&&seed<.09&&weather!=='雨'){
+      ctx.globalAlpha=old*(.45+.4*w);rect(p.x+Math.sin(now+seed*75)*9,p.y-10+w*6,2,2,'#fff595');
+    }
+  }
+  ctx.globalAlpha=old;
+}
 function updateFootprints(){
   if(simTick%6!==0)return;
+  sampleTracks();
   const lifetime=weather==='雨'?2.4:6;
   while(footprints.length&&elapsed-footprints[0].born>lifetime)footprints.shift();
   const seen=new Set();
@@ -1029,6 +1170,7 @@ function updateFootprints(){
     if(d>1.9)continue;
     const x=a.x-dy/d*.09*side,y=a.y+dx/d*.09*side,t=terrainAt(Math.floor(x),Math.floor(y));
     if(t<0||t===TERR.water||t===TERR.stone||!isExploredPoint({x,y})||colony.plotAt(x,y,'floor')?.status==='built')continue;
+    pressSoil(x,y);
     footprints.push({actorId:id,x,y,dx:dx/d,dy:dy/d,born:elapsed,wet:weather==='雨'});
     if(footprints.length>TRAIL_LIMIT)footprints.shift();
   }
@@ -1226,7 +1368,10 @@ function treeSprite(v,kind){
   treeCache.set(key,c);return c;
 }
 function treeShape(o){return Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));}
-function treeSway(o,now){return Math.round(Math.sin(now*1.1+(o.phase||0)));}
+function treeSway(o,now){
+  const rate=o.variant%3,wind=now*(.85+rate*.19)+(o.phase||0)*.45-o.x*.21-o.y*.12;
+  return Math.round(Math.sin(wind)*(.72+rate*.11));
+}
 function drawTree(o,now){
   const p=screenPos(o.x,o.y),kind=treeShape(o),v=o.variant%5,sway=treeSway(o,now);
   drawShadow(p.x,p.y+2,v===3?22:33);
@@ -1302,7 +1447,7 @@ function fernFronds(v,sway){
   }
 }
 function drawFern(o,now){
-  const p=screenPos(o.x,o.y),sway=Math.round(Math.sin(now*1.6+o.x));
+  const p=screenPos(o.x,o.y),sway=Math.round(Math.sin(now*2.1-o.x*.58-o.y*.31));
   drawShadow(p.x,p.y,6);
   ctx.drawImage(understorySprite('fern',o.variant,sway,fernFronds),p.x-24,p.y-31);
 }
@@ -1324,7 +1469,7 @@ function reedHeads(v,sway){
   }
 }
 function drawReed(o,now){
-  const p=screenPos(o.x,o.y),sway=Math.round(Math.sin(now*1.2+o.x)*2);
+  const p=screenPos(o.x,o.y),sway=Math.round(Math.sin(now*1.7-o.x*.58-o.y*.31)*2);
   ctx.drawImage(understorySprite('reed',o.variant,sway,reedHeads),p.x-24,p.y-31);
 }
 // Architecture uses the same 2:1 projection as the ground. All dimensions are visual;
@@ -2296,6 +2441,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(c.weapon==='bow')target=firstHostile(p,target);
     c.lastAttack=attackEvent(p,target,c.weapon);
     if(c.weapon==='bow')hooks.arrow?.(p,target,siege.position(p),siege.position(target));
+    else hooks.contact?.(target,c.lastAttack);
     target.hp-=weapon.damage*bodyCapability(p,'work');
     if(target.hp>0)return;
     removeEnemy(target);
@@ -2759,6 +2905,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(!a||!b||!atHome(a)||!atHome(b)||dead(a)||dead(b)||down(a)||down(b)||inBreak(a)||inBreak(b)||a.job?.phase==='moving'||b.job?.phase==='moving'||!visibleWithin(a,b))continue;
         const delta=a.mood.score>=55&&b.mood.score>=55?4:a.mood.score<40||b.mood.score<40?-4:0;
         rel.value=cap(rel.value+delta,-100,100);
+        hooks.chat?.(a,b);
       }
     }
   }
@@ -4270,7 +4417,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(!completeWall(plan)){j.wallRetry=.5;return;}
       }
       for(const s of owned('plot',plan.id))consume(s,s.amount);
-      plan.status='built';
+      plan.status='built';hooks.effort?.(p);hooks.siteChanged?.(plan,true);
       if(campaign.active)environment.syncRooms();
       if(plan.kind==='wall'){dirt.delete(cleanKey(plan.x,plan.y));invalidateCleanTargets();}
       announce(defs[plan.kind].label+'が完成しました');
@@ -4288,7 +4435,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       // consumption commit together in the same fixed simulation tick.
       for(const s of owned('order',b.id))consume(s,s.amount);
       mint(r.output,r.yield,'ground',null,cell(plot),b.recipe==='bake'?foodRiskAt(plot)*(hasTechnology('hygiene')?.5:1):0);
-      completed[b.recipe]++;batches.splice(batches.indexOf(b),1);
+      hooks.effort?.(p);completed[b.recipe]++;batches.splice(batches.indexOf(b),1);
       announce(r.label+'が完成しました');release(p);p.retry=0;return;
     }
     if(farmJob(j.type)){
@@ -4301,6 +4448,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(f.crop==='herb')gainSkill(p,'research',previous-j.remaining);
     }else{j.remaining-=dt*handlingRate(j);if(p===hero&&j.remaining<1e-9)j.remaining=0;}
     if(j.remaining>0)return;
+    if(['wild','forage','gather','harvest','sow','demolish'].includes(j.type))hooks.effort?.(p);
     if(j.type==='wild'||p===hero&&j.type==='forage'){
       finishForage(p,j);return;
     }
@@ -4476,6 +4624,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     p.status='planned';p.progress=0;announce(defs[p.kind].label+'の建築を指示');return true;
   }
   function removePlot(p){
+    if(p.status==='built')hooks.siteChanged?.(p,false);
     if(campaign.active)siege.remove(p.id);
     if(fixedPlots.has(p.id)){Object.assign(p,{status:'empty',progress:0,closed:false,demolish:false,demolishProgress:0});}
     else plots.splice(plots.indexOf(p),1);
@@ -6930,7 +7079,8 @@ function makeSettlementLayout(){
   ],plots:[{id:'wall-1',kind:'wall',...point(136,141)},{id:'bed-1',kind:'bed',...point(134,142)}]};
 }
 const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
-  arrow:startArrow,
+  arrow:startArrow,contact:(target,event)=>markStrike(target,event,motionClock),
+  chat:registerChat,effort:showEffort,siteChanged,
   stoneLanded(p){queueFlight({stone:true,tx:p.x,ty:p.y,tz:0,start:motionClock,end:motionClock});},
   enemyFell(e,p){
     if(!raidArt)return;
@@ -7063,8 +7213,8 @@ function drawQuarry(x,y,v,f,fx,scale=1){
   drawShadow(x,y,Math.ceil(15*ratio));
   ctx.drawImage(understorySprite('rock',v,0,stoneGroup),x-Math.round(w/2),y-Math.round(31*ratio),Math.max(w,1),Math.max(h,1));
 }
-function drawNaturalNode(o,now){
-  const {x,y}=screenPos(o.x,o.y),data=colony.nodeInfo(o),fx=resourceEffects.get(o.id);
+function drawNaturalNode(o,now,data=colony.nodeInfo(o)){
+  const {x,y}=screenPos(o.x,o.y),fx=resourceEffects.get(o.id);
   if(o.kind==='tree'){
     if(fx&&fx.before>fx.after)drawFelling(o,x,y,fx.age);
     if(data.amount)drawTree(o,now);
@@ -7120,8 +7270,8 @@ function drawResourceSite(s,x,y,fraction){
 
 // Open timber platforms keep workers visible. The gaps on all four sides
 // are usable aisles; the central inventory is shared by the whole platform.
-function drawStoreDeck(q){
-  const origin=screenPos(q.x,q.y),P=isoLocal(origin.x,origin.y),r=q.size*12;
+function paintStoreBase(q,origin){
+  const P=isoLocal(origin.x,origin.y),r=q.size*12;
   const hub=q.kind==='hub',edge=hub?'#ffda88':'#a4cbbe';
   const corners=[[-r,-r],[r,-r],[r,r],[-r,r]];
   if(!q.built){
@@ -7155,11 +7305,6 @@ function drawStoreDeck(q){
       }
     }
   }
-  const [x,y]=P(-r+2,-r+2+(hub?31:0));
-  line(x,y,x,y-47,color(C.wood0),4);line(x,y,x,y-47,color(C.wood3),2);
-  rect(x-2,y-50,5,5,edge);
-  poly([[x+1,y-44],[x+23,y-44],[x+18,y-37],[x+23,y-30],[x+1,y-30]],hub?'#24635c':'#3e536d','#342a29');
-  poly([[x+10,y-42],[x+15,y-37],[x+10,y-32],[x+5,y-37]],edge);
   if(hub){
     for(const u of [-1,1]){
       const [a,b]=P(u*r,-u*r);
@@ -7167,32 +7312,193 @@ function drawStoreDeck(q){
       rect(a-3,b-36,6,7,'#efad4c');rect(a-1,b-35,3,5,'#fff1be');
       rect(a-5,b-39,10,3,'#715038');
     }
-  }else{
-    for(let i=0;i<Math.ceil(q.used/q.capacity*6);i++){
-      const u=i%3*11-15,v=Math.floor(i/3)*10-10;
-      timberBlock(P,u,v,u+9,v+8,0,10);isoLine(P,[u,v+8,0],[u+9,v+8,10],color(C.wood0));
+  }
+}
+// The roof occupies the back edge of the deck. The four walkable aisles
+// and the central drop point remain open, including in cutaway views.
+const deckSprites=new Map(),wheelMotion=new Map();
+function villageRoof(x,y,hub){
+  const dark=color(C.ink),oak=color(C.wood1),beam=color(C.wood3),gold=color(C.gold1);
+  const roof=hub?['#194451','#22615f','#35847a','#65a68b']:['#643b35','#944e39','#c16b47','#ea9963'];
+  const night=lightingState().dark;
+  const tint=c=>night>.4?mixHex(c,color(C.deep),.40):c;
+  const w=hub?34:24;
+  // Half timber end walls and leaded panes.
+  for(const z of [-1,1]){
+    const P=(u,v)=>[x+z*u,y+v-u*.48];
+    const panel=(l,b,r,t,c)=>poly([P(l,b),P(r,b),P(r,t),P(l,t)],c,dark);
+    panel(0,0,w-4,-25,z<0?color(C.wood2):oak);
+    for(let j=0;j<w-4;j+=8)line(...P(j,-22),...P(j+7,-4),oak,2);
+    for(const k of [0,w-5])line(...P(k,1),...P(k,-27),dark,3);
+    for(const k of [-20,-4])line(...P(0,k),...P(w-4,k),beam,2);
+    panel(6,-7,w-10,-18,dark);
+    panel(8,-8,w-12,-16,night>.3?'#ffca63':'#77b6ad');
+    for(let j=10;j<w-11;j+=5)line(...P(j,-7),...P(j,-17),oak);
+    line(...P(6,-12),...P(w-10,-12),dark);
+    line(...P(5,-6),...P(w-9,-6),gold,2);
+  }
+  // Copper cap, stepped shingles and alternating tile seams.
+  for(const z of [-1,1]){
+    const R=(u,t)=>[x+z*w*u*t,y-60+t*(40-u*w*.48)];
+    for(let j=0;j<7;j++){
+      const a=j/7,b=(j+1)/7;
+      poly([R(0,a),R(1,a),R(1,b),R(0,b)],tint(roof[z<0?2:1]),dark);
+      line(...R(0,b-.03),...R(1,b-.03),tint(roof[z<0?3:2]));
+      for(let k=1;k<=j;k++)line(...R(k/(j+1),a),...R(k/(j+1),b),tint(roof[z<0?1:0]));
+    }
+    line(...R(1,0),...R(1,1),dark,3);line(...R(1,0),...R(1,1),beam);
+    line(...R(0,1),...R(1,1),dark,4);line(...R(0,1),...R(1,1),gold);
+  }
+  rect(x-2,y-63,5,7,dark);rect(x-1,y-63,3,5,gold);
+  if(hub){
+    rect(x-6,y-30,13,13,dark);rect(x-5,y-29,11,11,'#28665d');
+    poly([[x,y-28],[x+4,y-24],[x,y-20],[x-4,y-24]],gold);
+    rect(x-1,y-25,3,3,'#fff0b3');
+  }
+}
+function deckStock(q,x,y){
+  const r=q.size*12,P=isoLocal(x,y),bins=Object.entries(q.items).filter(([,n])=>n>0);
+  for(let i=0;i<bins.length;i++){
+    const [k,n]=bins[i],z=i%2?1:-1,j=Math.floor(i/2);
+    const slot=q.size===2?-11+j*12:4+j*13;
+    const a=P(z<0?-r+7:slot,z>0?-r+7:slot);
+    const sx=a[0],sy=a[1];
+    for(let h=0;h<Math.min(3,Math.ceil(n/12));h++){
+      const yy=sy-h*4;
+      if(k==='wood'||k==='stone'){
+        const T=isoLocal(sx,yy);
+        if(k==='wood')timberBlock(T,-7,-3,7,2,0,4,C.wood3,C.wood2,C.wood1);
+        else isoBlock(T,-5,-4,5,4,0,4);
+      }else if(k==='water'){
+        rect(sx-4,yy-8,9,9,color(C.wood1));rect(sx-3,yy-8,7,3,color(C.waterHi));
+        for(const v of [2,5])rect(sx-4,yy-v,9,1,color(C.stone2));
+      }else if(k==='flour'||k==='grain')drawFlourSack(sx,yy);
+      else{
+        rect(sx-5,yy-6,11,7,color(C.wood0));rect(sx-4,yy-4,9,4,color(C.wood2));
+        for(let m=-1;m<=1;m++)rect(sx+3*m-1,yy-7+(m?1:0),3,3,m?'#db7246':'#e8ae48');
+      }
     }
   }
 }
-function drawHaulCart(q){
-  const at=screenPos(q.x,q.y),x=at.x+(q.driver?15:0),y=at.y+2,P=isoLocal(x,y);
+function drawStoreDeck(q,now=elapsed){
+  const p=screenPos(q.x,q.y),r=q.size*12,hub=q.kind==='hub';
+  if(!q.built){paintStoreBase(q,p);scaffold(p,q.progress/colony.logisticsDefs[q.kind].seconds,r);return;}
+  const key=[paletteKey,q.kind,q.size,Math.floor(q.x),Math.floor(q.y),lightingState().dark>.3,...Object.values(q.items).map(n=>Math.min(3,Math.ceil(n/12)))].join('/');
+  let sprite=deckSprites.get(key);
+  if(!sprite){
+    sprite=document.createElement('canvas');sprite.width=216;sprite.height=190;
+    const prev=ctx;
+    try{
+      ctx=sprite.getContext('2d');paintStoreBase(q,{x:108,y:126});
+      if(q.size>=3)villageRoof(108,126-r+26,hub);
+      deckStock(q,108,126);
+    }finally{ctx=prev;}
+    if(deckSprites.size>=32)deckSprites.delete(deckSprites.keys().next().value);
+    deckSprites.set(key,sprite);
+  }
+  ctx.drawImage(sprite,p.x-108,p.y-126);
+  const light=lightingState().dark;
+  if(q.size>=3&&light>.05){
+    const old=ctx.globalAlpha;ctx.globalAlpha=light*.48;
+    for(const z of [-1,1])ctx.drawImage(amberGlow,p.x+z*15-21,p.y-r-15,42,42);
+    ctx.globalAlpha=old;
+  }
+  if(!hub)return;
+  const wave=Math.round(Math.sin(now*2.7)*2),x=p.x-40,y=p.y-56;
+  const sx=p.x+15,sy=p.y-73;
+  rect(sx-3,sy,7,11,color(C.stone0));rect(sx-2,sy,4,11,color(C.stone2));
+  rect(sx-4,sy-2,9,4,color(C.wood0));rect(sx-3,sy-2,7,2,color(C.stone3));
+  const alpha=ctx.globalAlpha;
+  for(let i=0;i<5;i++){
+    const f=(now*.36+i/5)%1;
+    ctx.globalAlpha=alpha*.43*(1-f);
+    rect(sx-1+f*12+Math.sin(f*8)*2,sy-4-f*23,3+f*5,2+f*4,color(C.white));
+  }
+  ctx.globalAlpha=alpha;
+  rect(x-1,y-19,3,45,color(C.wood0));rect(x,y-18,1,43,color(C.wood3));
+  rect(x-2,y-21,5,5,color(C.gold1));
+  for(let i=0;i<18;i++){
+    const top=y-15+Math.round(Math.sin(i*.23+now*3)*i*.13);
+    rect(x-i-1,top,1,13-Math.max(0,i-14),i%5?'#be533e':'#db7450');
+    rect(x-i-1,top,1,1,'#ffc268');
+    if(i>4&&i<12)rect(x-i-1,top+3+Math.abs(i-8),1,8-2*Math.abs(i-8),'#ffe49b');
+  }
+  // Washing line and two wind poses. No geometry on the central aisle.
+  for(const i of [0,27]){
+    const y=p.y-43+i*.45;
+    rect(p.x+35+i,y-2,3,26,color(C.wood0));rect(p.x+36+i,y-2,1,25,color(C.wood3));
+  }
+  for(let j=0;j<3;j++){
+    const u=p.x+37+j*9,v=p.y-41+j*4;
+    line(u-2,v-1,u+9,v+4,color(C.wood1));
+    rect(u+wave,v+2,7,8,j===0?'#ffeac6':j===1?'#7fb5af':'#d87754');
+    rect(u,v+1,7,2,color(C.wood3));rect(u+wave,v+8,7,1,'#f7d49a');
+  }
+  for(const z of [-1,1]){
+    const a=p.x+z*2*r,b=p.y-33;
+    if(light>.03){const old=ctx.globalAlpha;ctx.globalAlpha=light*(.65+.06*Math.sin(now*4+z));ctx.drawImage(amberGlow,a-26,b-26,52,52);ctx.globalAlpha=old;}
+  }
+}
+function wheelAt(x,y,angle){
+  const rim=color(C.wood0);
+  rect(x-6,y-2,13,5,rim);rect(x-2,y-6,5,13,rim);rect(x-5,y-4,11,9,rim);rect(x-4,y-5,9,11,rim);
+  rect(x-4,y-2,9,5,color(C.wood2));rect(x-2,y-4,5,9,color(C.wood2));
+  for(let j=0;j<3;j++){
+    const dx=Math.round(Math.cos(angle+j*Math.PI/3)*4),dy=Math.round(Math.sin(angle+j*Math.PI/3)*4);
+    line(x-dx,y-dy,x+dx,y+dy,color(C.wood1));
+  }
+  rect(x-1,y-1,3,3,color(C.gold1));rect(x,y-1,1,1,color(C.white));
+}
+function cartView(q){
+  let v=wheelMotion.get(q.id);
+  if(!v){
+    if(wheelMotion.size>=96)wheelMotion.delete(wheelMotion.keys().next().value);
+    v={x:q.x,y:q.y,angle:0,load:q.load,since:-100,dir:1};wheelMotion.set(q.id,v);
+  }
+  const dx=q.x-v.x,dy=q.y-v.y,d=Math.hypot(dx,dy);
+  if(d>.001&&d<2){
+    if(Math.abs(dx-dy)>.001)v.dir=dx-dy>0?-1:1;
+    v.angle=(v.angle-v.dir*d*4)%TAU;
+  }
+  if(v.load!==q.load){v.add=q.load>v.load;v.since=motionClock;v.load=q.load;}
+  v.x=q.x;v.y=q.y;return v;
+}
+function drawHaulCart(q,view=cartView(q)){
+  const at=screenPos(q.x,q.y),x=at.x+(q.driver||q.held?view.dir*15:0),y=at.y+2;
+  const P=(u,v,z=0)=>[x+view.dir*(u-v),y+(u+v)*.5-z];
   drawShadow(x,y,16);
   for(const v of [-6,6])timberBlock(P,-19,v-1,10,v+1,3,5);
   timberBlock(P,-9,-7,10,7,4,7);
   for(const v of [-7,6])timberBlock(P,-9,v,10,v+1,7,13);
   for(const u of [-9,9])timberBlock(P,u,-7,u+1,7,7,13);
-  const k=Object.keys(q.items).find(k=>q.items[k]);
+  const goods=Object.keys(q.items).filter(k=>q.items[k]);
   for(let i=0;i<Math.ceil(q.load/20);i++){
+    const k=goods[i%goods.length];
     const v=(i%3)*4-6,h=9+Math.floor(i/3)*5;
     if(k==='stone')isoBlock(P,-7,v,8,v+4,h,h+5);
     else if(k==='wood')timberBlock(P,-8,v,9,v+4,h,h+5);
-    else isoBlock(P,-7,v,8,v+4,h,h+5,k==='food'?C.cloth1:C.gold1,C.gold0,C.wood1);
+    else if(k==='flour'||k==='grain'){
+      for(const u of [-4,3]){
+        const a=P(u,v+2,h+1);drawFlourSack(a[0],a[1]);
+        if(k==='grain')rect(a[0]-3,a[1]-7,6,2,color(C.gold0));
+      }
+    }else{
+      timberBlock(P,-7,v,8,v+4,h,h+5);
+      for(let j=0;j<4;j++){
+        const a=P(-5+j*3,v+2,h+5);
+        rect(a[0]-1,a[1]-2,3,3,k==='water'?color(C.waterHi):j%2?'#d44938':'#f0a240');
+        rect(a[0]-1,a[1]-2,1,1,color(C.white));
+      }
+    }
   }
-  for(const [a,b] of [[x-8,y],[x+10,y-1]]){
-    rect(a-4,b-5,9,10,color(C.wood0));rect(a-5,b-3,11,6,color(C.wood0));
-    rect(a-3,b-3,7,7,color(C.wood2));rect(a-1,b-4,2,9,color(C.wood1));rect(a-4,b,9,2,color(C.wood1));rect(a-1,b-1,3,3,color(C.gold1));
+  wheelAt(x-view.dir*8,y,view.angle);wheelAt(x+view.dir*10,y-1,view.angle);
+  const t=(motionClock-view.since)/28;
+  if(t>=0&&t<1){
+    const f=view.add?t:1-t;
+    const a=x+view.dir*21*(1-f),b=y-15-16*Math.sin(f*Math.PI);
+    rect(a-4,b-4,9,8,color(C.wood0));rect(a-3,b-3,7,6,color(C.wood3));rect(a,b-3,1,6,color(C.wood1));
   }
-  if(q.load){rect(x-12,y-25,24,4,'#15292d');rect(x-11,y-24,Math.ceil(q.load*22/120),2,'#ffe298');}
+  if(q.load){rect(x-12,y-34,24,4,'#15292d');rect(x-11,y-33,Math.ceil(q.load*22/120),2,'#ffe298');}
 }
 let logisticsGuide=false;
 function drawLogisticsGuide(){
@@ -7674,6 +7980,7 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
     if(progress>0){if(p.kind==='wall')drawTimberWall(P,p,Math.max(2,Math.floor(progress*ARCHITECTURE_ART.wallHeight)));else if(p.kind==='floor'){ctx.globalAlpha=a*progress;drawWoodFloor(P,p);}else if(p.kind==='door')drawWoodDoor(P,p,progress);else if(p.kind==='mill'||p.kind==='oven')drawProductionStation(P,p.kind,progress);else drawBed(P,progress);}
     else if(materials>0){for(let i=0;i<Math.ceil(materials*3);i++)timberBlock(P,-7,-6+i*4,7,-3+i*4,0,3,C.wood3,C.wood2,C.wood1);}
     ctx.globalAlpha=a;
+    if(p.kind!=='floor')scaffold({x,y},progress);
     return;
   }
   if(cutaway&&['wall','door'].includes(p.kind)){drawShadow(x,y,8);drawCutawayStructure(P,p);}
@@ -8365,7 +8672,7 @@ function actorVisual(actor,now=elapsed){
 // have separate animation tracks, so resting hooves stay planted while grazing.
 const faunaArt=(()=>{
   let upload;
-  const W=64,H=56,X=32,Y=50,frames=new Map(),cap=256;
+  const W=64,H=56,X=32,Y=50,frames=new Map(),cap=512;
   // Scratch buffers are reused after each synchronous upload.
   const pixels=new Uint8Array(W*H),rgba=new Uint8ClampedArray(128*4);
   const colors=new Uint32Array(rgba.buffer);
@@ -9273,9 +9580,51 @@ function drawAnimal(a){
   const p=screenPos(a.x,a.y),tone=characterLightTone(activeLight);
   const width=a.k==='hen'?6:a.k==='dog'?9:a.k==='donkey'?14:12;
   drawShadow(p.x,p.y,width);
-  ctx.drawImage(faunaArt.frame(a.k,a.direction,a.pose,a.phase,tone),p.x-32,p.y-50);
+  const phase=cam.zoom<.9&&simSpeed>=6?a.phase&6:a.phase;
+  ctx.drawImage(faunaArt.frame(a.k,a.direction,a.pose,phase,tone),p.x-32,p.y-50);
 }
 
+// Presentation clocks belong to live actors only. Never write moods or change jobs here.
+const exchanges=new WeakMap(),workEnds=new WeakMap(),strikes=new WeakMap();
+function registerChat(a,b){
+  if(a.job||b.job||a.walking||b.walking||a.combat?.drafted||b.combat?.drafted)return;
+  if(exchanges.get(a)?.until>motionClock||exchanges.get(b)?.until>motionClock)return;
+  exchanges.set(a,{peer:b,until:motionClock+98});
+  exchanges.set(b,{peer:a,until:motionClock+98});
+}
+function showEffort(a){workEnds.set(a===colony.hero?player:a,motionClock+42);}
+function dailyLife(a,pose,action){
+  if(action)return '';
+  if(pose.startsWith('sleep-'))return 'sleep-'+pose.at(-1);
+  if(pose!=='idle'&&!pose.startsWith('walk-'))return '';
+  const idle=pose==='idle',phase=Math.floor(motionClock/6)+(a===player?0:Number(a.id.split('-').pop())||0)*13;
+  let kind='';
+  if(a.combat?.response==='flee')kind='fear';
+  else if(a.body&&Object.values(a.body.parts).some(l=>l.wound>=5||l.missing&&!l.prosthetic))kind='hurt';
+  else if(idle&&workEnds.get(a)>motionClock)kind='wipe';
+  else if(idle&&a.food<30)kind='hungry';
+  else if(idle&&a.rest<30)kind='tired';
+  else if(idle&&exchanges.get(a)?.until>motionClock&&!a.job&&!exchanges.get(a).peer.job)kind='talk';
+  else if(a.mood?.score>=75)kind='happy';
+  else if(phase%41===0)kind='blink';
+  return kind?kind+'-'+(idle?phase%8:+pose.at(-1)):'';
+}
+function markStrike(target,event,due){
+  const old=strikes.get(target);
+  // A second contact may sparkle but must not restart a recoil in progress.
+  const dir=combatDirection(event),hit={due,dir};
+  if(old&&due>=old.due&&due<old.due+16)return;
+  strikes.set(target,hit);
+}
+function hitSpark(p,t,dir,shield){
+  const theta=dir*Math.PI/4,x=p.x-Math.round(8*Math.cos(theta)),y=p.y-15-Math.round(6*Math.sin(theta));
+  const c=shield?'#a4e5eb':'#ffcd77',r=4+t*11;
+  for(let j=0;j<10;j++){
+    const a=j*TAU/10+theta;
+    rect(x+r*Math.cos(a),y+r*.64*Math.sin(a),t<.55?2:1,1,j%2?c:'#fff5ca');
+  }
+  if(shield&&t<.6){rect(x-4,y,9,1,'#fff4be');rect(x,y-4,1,9,'#fff4be');}
+}
 function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
   const p=screenPos(visual.x,visual.y),sx=p.x,sy=p.y;
   const profile=actorAppearance(actor),art=characterArt;
@@ -9285,7 +9634,9 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
     const {z,bed}=visual,rest=window.GritCharacterArt.isReclining(visual.pose);
     const event=actor.combat?.lastAttack,motion=!rest&&attackView(actor,event,event?.weapon==='bow'?108:84);
     const pose=motion?event.weapon+'-'+motion.phase:visual.pose;
-    const face=motion?combatFaces[combatDirection(event)]:visual.face;
+    const feeling=dailyLife(actor,pose,motion);
+    const partner=feeling.startsWith('talk-')&&exchanges.get(actor).peer;
+    const face=motion?combatFaces[combatDirection(event)]:partner?combatFaces[combatDirection({dx:partner.x-actor.x,dy:partner.y-actor.y})]:visual.face;
     if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
     const minor=actor!==player&&colony.child(actor),medical=actor.job?.type;
     const tending=medical==='medicalTreat'||medical==='rescuePickup';
@@ -9296,7 +9647,7 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
       if(minor)ctx.scale(.78,.72);
       if(bend)ctx.scale(1,1-bend/36);
     }
-    art.draw(ctx,look,transform?0:sx,transform?0:sy-z,face,pose,characterLightTone(activeLight),actor.cargo?.kind||null,profile.bodyId,profile,outfitOf(actor));
+    art.draw(ctx,look,transform?0:sx,transform?0:sy-z,face,pose,characterLightTone(activeLight),actor.cargo?.kind||null,profile.bodyId,profile,outfitOf(actor),feeling);
     if(transform)ctx.restore();
     if(minor&&!rest){
       rect(sx-6,sy-12,10,3,'#f0a849');rect(sx-7,sy-11,3,5,'#a75330');
@@ -9504,6 +9855,7 @@ function poolOfLight(l,blockKey){
 function lightGround(now){
   const blockers=[...worldLightBlockers].join('/');
   for(const l of worldLights){
+    if(!l.strength)continue;
     const p=screenPos(l.x,l.y),r=Math.round(17*l.radius);
     ctx.globalAlpha=l.strength;
     ctx.drawImage(poolOfLight(l,blockers),p.x-2*r,p.y-r,r*4,r*2);
@@ -9525,6 +9877,7 @@ function lightGround(now){
 function drawLuminousDetails(now){
   const l=lightingState();
   for(const source of worldLights){
+    if(!source.strength)continue;
     const p=screenPos(source.x,source.y),cool=source.tone==='cool';
     const radius=source.kind==='camp'?42:cool?54:30,up=source.kind==='lantern'?17:cool?23:12;
     ctx.globalAlpha=Math.min(.66,source.strength*.76);
@@ -9553,7 +9906,7 @@ function drawWorld(now){
   const stationViews=productionVisuals();worldLightBlockers=makeLightBlockers(colony.plots);worldLights=collectWorldLights(now,stationViews);
   artPlots=new Map(colony.plots.filter(p=>p.status==='built'&&p.kind!=='floor').map(p=>[plotArtKey(p.x,p.y),p]));
   const range=Math.ceil(36/cam.zoom)+8,minX=clamp(Math.floor(cam.x-range),0,MW-1),maxX=clamp(Math.ceil(cam.x+range),0,MW-1),minY=clamp(Math.floor(cam.y-range),0,MH-1),maxY=clamp(Math.ceil(cam.y+range),0,MH-1);
-  drawGround(now);lightGround(now);
+  drawGround(now);meadowBreeze(now);soilMarks();lightGround(now);
   // Floor is a distinct visual and logical layer below all structures and actors.
   for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))withWorldLight(p,()=>drawBuildPlot(p));
   const logistics=colony.logisticsState();
@@ -9616,8 +9969,6 @@ function drawWorld(now){
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(let band=Math.max(0,(minY-3)>>4);band<=Math.min(15,(maxY+3)>>4);band++)for(const o of featureBands[band]){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3)continue;
-    if(!visibleNode(o)&&!resourceEffects.has(o.id))continue;
-    if((o.kind==='fern'||o.kind==='reed')&&colony.depotAt(o.x,o.y))continue;
     const point=screenPos(o.x,o.y);
     if(o.kind==='tree'){
       const q=viewPoint(point),z=cam.zoom;
@@ -9625,7 +9976,10 @@ function drawWorld(now){
     }else if(!onScreen(point,o.kind==='rock'||o.kind==='reed'||o.kind==='fern'?36:150))continue;
     const known=isExploredPoint(o);
     if(!known&&!['tree','rock','fern','reed'].includes(o.kind))continue;
-    drawables.push({depth:o.x+o.y+.0001,kind:'object',o,known});
+    const data=naturalNodes.has(o.id)?colony.nodeInfo(o):null;
+    if(data&&!(o.kind==='berry'?data.growth>0&&berrySpace(o):data.amount>0||data.wait>0)&&!resourceEffects.has(o.id))continue;
+    if((o.kind==='fern'||o.kind==='reed')&&colony.depotAt(o.x,o.y))continue;
+    drawables.push({depth:o.x+o.y+.0001,kind:'object',o,known,point,data});
   }
   for(const p of pickups){if(!p.taken&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),25))drawables.push({depth:p.x+p.y,kind:'pickup',p});}
   for(const q of logistics)if(q.kind==='cart'&&q.built&&isExploredPoint(q)&&onScreen(screenPos(q.x,q.y),60))drawables.push({depth:q.x+q.y+.01,kind:'cart',s:q});
@@ -9658,11 +10012,28 @@ function drawWorld(now){
   const siegeArt=colony.siege.markers();
   for(const p of siegeArt)drawables.push({kind:'siegeArt',depth:p.x+p.y+.001,p});
   drawables.sort((a,b)=>a.depth-b.depth);
+  const localLights=worldLights.some(l=>l.strength>.01);
   for(const d of drawables){
+    if(d.known===false&&!resourceEffects.has(d.o.id)&&
+        (!d.data||d.data.growth===1)){
+      // Distant silhouettes have neither contact shadows nor local light.
+      // Skip head tests and tile queries here, but retain their place in the depth sort.
+      const o=d.o,p=d.point;
+      ctx.globalAlpha=.28;
+      if(o.kind==='tree'){
+        const sway=treeSway(o,Math.floor(now*3)/3);
+        ctx.drawImage(treeSprite(o.variant%5,treeShape(o)),0,(sway+1)*treeH,treeW,treeH,p.x-treeRootX,p.y-treeRootY,treeW,treeH);
+      }else if(o.kind==='rock')ctx.drawImage(understorySprite('rock',o.variant%4,0,stoneGroup),p.x-24,p.y-31);
+      else drawObject(o,Math.floor(now*3)/3);
+      ctx.globalAlpha=1;continue;
+    }
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
     if(d.kind==='siegeArt')drawSiegeArt(d.p);
-    else if(d.kind==='fallen')paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
+    else if(d.kind==='fallen'){
+      paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
+      if(d.phase>=3)landDust(screenPos(d.p.x,d.p.y,d.p.z),(motionClock-d.a.start-15)/25,12);
+    }
     else if(d.kind==='raider')drawRaider(d.e,d.p);
     else if(d.kind==='fauna')drawAnimal(d.p);
     else if(d.kind==='player')drawPlayer(now);
@@ -9674,20 +10045,20 @@ function drawWorld(now){
     else if(d.kind==='settler')drawPlayer(now,d.p,d.v);
     else if(d.kind==='pickup')drawPickup(d.p,now);
     else{
-      const o=d.o,p=screenPos(o.x,o.y);
+      const o=d.o,p=d.point;
       // Fade foreground trees only if they cover a visible character.
       const covers=o.kind==='tree'&&heads.some(q=>Math.abs(p.x-q.x)<34&&p.y-q.y>0&&p.y-q.y<95);
-      ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);
-      if(naturalNodes.has(o.id))drawNaturalNode(o,now);else drawObject(o,now);
+      ctx.globalAlpha=d.known?(covers?.48:1):.28;
+      if(d.data)drawNaturalNode(o,now,d.data);else drawObject(o,now);
       ctx.globalAlpha=1;
     }};
-    if(d.known===false)paint();else withWorldLight(lightPoint,paint);
+    if(localLights&&d.known!==false)withWorldLight(lightPoint,paint);else paint();
   }
   for(const id of colony.harvestOrders){
     const o=naturalNodes.get(id);if(!o||!isExploredPoint(o))continue;
     const t=screenPos(o.x,o.y);if(onScreen(t,24))diamond(t.x,t.y,null,'#f5ce73');
   }
-  paintFlights(siegeArt);
+  siteEffects();paintFlights(siegeArt);
   const fires=colony.environment.markers();paintBlaze(fires);
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
   drawLuminousDetails(now);
@@ -10413,6 +10784,7 @@ function validateGameSave(d,exploredBytes,nodes){
     particles.length=0;moveNotices.clear();moveOrderSequence=d.moveOrderSequence;
     runToggle=d.runToggle;Object.assign(collection,counts);discovered.clear();for(const id of found)discovered.add(id);
     nextHerdTick=-1;meadowSignature='';lastFlames.clear();soot.clear();fallen.length=0;flights.length=0;
+    siteBursts.length=ruts.length=0;wornSoil.clear();wheelMotion.clear();axles.clear();lastShower=-1000;
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);restoreSight();exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
@@ -10810,6 +11182,7 @@ function startArrow(actor,target,from,to){
   const end=start+Math.min(15,Math.round(5+1.5*Math.hypot(from.x-to.x,from.y-to.y)));
   const f={x:from.x,y:from.y,z:(from.z||0)+Math.round((actorAppearance(actor)?.heightPx||32)*.47),
     dir:combatDirection(event),target,tx:to.x,ty:to.y,tz:to.z||0,start,end};
+  markStrike(target,event,end);
   arrowHits.set(target,f);
   queueFlight(f);
 }
@@ -10875,12 +11248,18 @@ function drawRaider(e,high){
     const tick=colony.visualTick();
     let view=raidViews.get(e);
     if(!view){view={hp:e.hp,hit:-100,d};raidViews.set(e,view);}
-    if(e.hp<view.hp)view.hit=Math.max(motionClock,arrowHits.get(e)?.end||0);
+    const strike=strikes.get(e);
+    if(strike&&strike.due!==view.last&&motionClock>=strike.due){
+      view.last=strike.due;
+      if(motionClock-view.hit>=16){view.hit=strike.due;view.dir=strike.dir;}
+    }else if(e.hp<view.hp&&(!strike||motionClock>strike.due)&&motionClock-view.hit>=16){view.hit=motionClock;view.dir=(d+4)%8;}
     view.hp=e.hp;view.d=d;
     const hurt=motionClock-view.hit;
-    const pose=motion?'attack':hurt>=0&&hurt<16?'hit':next?'walk':'idle';
+    const pose=hurt>=0&&hurt<16?'hit':motion?'attack':next?'walk':'idle';
     const phase=pose==='hit'?hurt>>1:motion?motion.phase:(Math.floor(tick/(next?6:12))+v)%8;
-    paintRaid(high,raidLook(e),d,pose,phase,motion?.variant);
+    const i=raidLook(e),impact=pose==='hit'?(view.dir+4)%8:d;
+    paintRaid(high,i,impact,pose,phase,pose==='attack'?motion.variant:0);
+    if(hurt>=0&&hurt<10)hitSpark(p,hurt/10,view.dir,i===4);
   }else{
     drawShadow(p.x,p.y,10);
     ctx.drawImage(raiderFrame(v%3,d,next?(Math.floor(elapsed*10)+v)%8:8),p.x-19,p.y-44);
@@ -11357,9 +11736,9 @@ function developerInfo(){
     exploredCount,worldCells:N
   };
 }
-function renderDeveloperBuilding(kind,target,previewLight=null){
+function renderDeveloperBuilding(kind,target,previewLight=null,study=null){
   if(!DEVELOPER_TOOLS||!target?.getContext)return false;
-  const known=['camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused','wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'];
+  const known=['hub','hall','cart','camp','wall','wall-corner','bed','floor','door','door-closed','wall-plan','bed-plan','floor-plan','door-plan','wall-materials','wall-progress','wall-demolish','water','temple','ruins','shrine','plaza','statue','stone','bridge','crystalGarden','waterfall','wood-stack','stone-stack','food-stack','water-stack','wood-site','stone-site','food-site','fern','reed','lantern','farm-empty','farm-sown','farm-sprout','farm-growing','farm-ripening','farm-mature','farm-dead','grain-stack','flour-stack','food-risk','mill','mill-plan','mill-materials','mill-ready','mill-active','mill-paused','oven','oven-plan','oven-materials','oven-ready','oven-active','oven-paused','wall-v','wall-cutaway','wall-v-cutaway','door-cutaway','door-v'];
   const review=['night','camp','lantern','crystal','oven'].includes(previewLight);
   if(!known.includes(kind)&&!(kind==='person'&&review&&characterArt))return false;
   if(previewLight!==null&&!review)return false;
@@ -11368,7 +11747,8 @@ function renderDeveloperBuilding(kind,target,previewLight=null){
   ctx=g;g.save();
   try{
     g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,target.width,target.height);g.imageSmoothingEnabled=false;
-    g.translate(Math.floor(target.width/2)-W/2,target.height-(kind==='temple'?39:24)-H/2);
+    const stores=kind==='hub'||kind==='hall'||kind==='cart';
+    g.translate(Math.floor(target.width/2)-W/2,target.height-(stores?59:kind==='temple'?39:24)-H/2);
     if(review){
       reviewNight=true;palette=palettes.night;paletteKey='review:night';shadeInk=mixHex(color(C.deep),color(C.ink),.42);
       const power=({camp:.64,lantern:.53,crystal:.49,oven:.43})[previewLight]||0;
@@ -11377,7 +11757,19 @@ function renderDeveloperBuilding(kind,target,previewLight=null){
     }
     const at={x:cam.x,y:cam.y,kind,variant:0,phase:0,amount:12,max:24};
     const links={u0:false,u1:false,v0:false,v1:false};
-    if(kind==='person'){
+    if(stores){
+      if(!review){
+        reviewNight='day';palette=palettes.day;paletteKey='review:day';
+        shadeInk=mixHex(color(C.deep),color(C.ink),.42);
+      }
+      const f=study?.phase||0,fill=study?.fill??2,n=[0,5,38][fill];
+      const q={...at,built:true,size:4,items:{wood:n,stone:n,food:n,water:n,grain:n,flour:n},load:[0,30,120][fill]};
+      if(kind==='cart'){
+        g.translate(W/2,H/2+24);g.scale(2,2);g.translate(-W/2,-H/2);
+        drawHaulCart(q,{dir:1,angle:f*Math.PI/6,since:-100});
+      }else drawStoreDeck(q,f/4);
+    }
+    else if(kind==='person'){
       const p=screenPos(at.x,at.y),profile=actorAppearance(player);drawShadow(p.x,p.y,9);
       characterArt.draw(ctx,profile.faceId,p.x,p.y,'front-right','idle',characterLightTone(activeLight),null,profile.bodyId,profile);
     }

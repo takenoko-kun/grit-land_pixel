@@ -513,6 +513,13 @@ function render(doc,s,d,pose,f,night,variant){
    if(wind>.3&&is('star','frost','ring','float','breath','web'))star(x,y-round(wind*7));
    if(f<peak-2||f>=15)return;
    const u=(f-peak+2)/(17-peak),shade=after>.55?hue[2]:W;
+   if(is('cut','sweep','spin','rise')&&f>=peak&&f<peak+4){
+     const lift=is('rise')?-1:1;
+     for(let j=0;j<8;j++){
+       const arc=(j-4)*.34+u*1.6;
+       dot(x+cos(arc)*10,y+lift*sin(arc)*9,j<4?hue[2]:W);
+     }
+   }
    if(is('quake','slam','jump','dive','block')){
      if(f<peak)return;
      if(kind==='quake')for(let j=0;j<24;j++)r(cos(j*.262)*(9+after*14),-3+sin(j*.262)*4,2,1,hue[2]);

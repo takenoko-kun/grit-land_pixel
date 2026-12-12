@@ -406,13 +406,17 @@ function toneOf(light){
 function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
 // Light keys recur across residents. Quantize and tint each palette once.
 const lights=new Map();
+// One 48x56 upload, rather than a canvas command per colour run. putImageData
+// copies synchronously, so the next frame can safely reuse the same scratch.
+let pixels,packed;
+const rgbaBytes=new Uint8Array(4),rgbaWord=new Uint32Array(rgbaBytes.buffer);
 function lightPalette(light){
  const prev=lights.get(light);if(prev)return prev;
  const tone=toneOf(light),entry={tone,key:tone.join(','),colors:new Map()};
  if(lights.size>=64)lights.delete(lights.keys().next().value);
  lights.set(light,entry);return entry;
 }
-function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null){
+function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null,emotion=''){
  const faceDesign=Object.hasOwn(faceById,id)?faceById[id]:null;
  if(!Object.hasOwn(designById,id)&&!faceDesign)return null;
  const requested=id;if(faceDesign)id=Object.hasOwn(designById,bodyId)?bodyId:'A';
@@ -422,7 +426,12 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
  if(typeof outfit!=='string'||!Object.hasOwn(wardrobeRamps,outfit)||isReclining(pose))outfit=null;
  const lightInfo=lightPalette(light);
- const key=requested+'|'+id+'|'+face+'|'+pose+'|'+height+'|'+build+'|'+hair+'|'+lightInfo.key+'|'+(carrying?kind:'')+'|'+outfit;
+ const feeling=emotion.slice(0,-2),beatLife=Number(emotion.at(-1))||0;
+ const liftLife=[0,1,2,3,3,2,1,0][beatLife]||0;
+ // Keep one copy of identical expressions. Walking phases already live in pose.
+ const expression=feeling==='happy'||feeling==='hurt'||feeling==='blink'?feeling:
+  feeling==='hungry'||feeling==='tired'?feeling+liftLife:emotion;
+ const key=requested+'|'+id+'|'+face+'|'+pose+'|'+height+'|'+build+'|'+hair+'|'+lightInfo.key+'|'+(carrying?kind:'')+'|'+outfit+'|'+expression;
  const existing=cache.get(key);if(existing)return existing;
  const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
  const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0;
@@ -468,7 +477,7 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  const beat=combat?Number(pose.split('-')[1]):0;
  const pull=combat?[0,.2,.4,.6,.8,.9,1,1,.5,0,0,0,0,0,0,0][beat]:0;
  const follow=combat?[0,0,0,0,0,0,0,0,.5,1,1,.9,.7,.45,.2,0][beat]:0;
- const bob=combat?Math.round(follow*(bow?-1:2)-pull):moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
+ const bob=feeling==='tired'?1+Math.floor(liftLife/2):feeling==='happy'&&moving?-(phase%4===2?2:0):feeling==='hurt'&&moving?(phase>3?1:0):combat?Math.round(follow*(bow?-1:2)-pull):moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
  const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
  const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
  const spread=build?Math.max(2,Math.round(width/4)):3;
@@ -487,6 +496,7 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  const armY=bodyY+Math.min(4,body.length-2),reachY=bottom-1,armSpread=build?Math.round(width/2)+3:id==='D'?9:8;
  const arms=[{x:-armSpread,y:reachY+(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)},{x:armSpread,y:reachY-(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)}];
  if(side||diagonal){arms[0].x=-4+Math.round(step*4);arms[1].x=5-Math.round(step*4);}
+ if(feeling==='hurt'&&moving){feet[0].lift=0;feet[0].x=Math.round(feet[0].x*.55);}
  const loadX=side?7:diagonal?4:0,loadY=bodyY+Math.min(4,body.length-2);
  if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
  // Work gestures use independently articulated one-pixel arms.
@@ -494,6 +504,12 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  const striking=['chop','mine','hammer','demolish'].includes(action);
  const near=side?5:diagonal?7:Math.round(width/2)+1;
  const swingX=[2,3,5,6,7,6,4,2][phase],swingY=[-6,-9,-11,-5,5,7,3,-2][phase];
+ if(pose==='idle'&&feeling==='wipe')arms[1]={x:5-liftLife*2,y:headY+7-liftLife};
+ if(pose==='idle'&&feeling==='talk')arms[1]={x:armSpread+liftLife,y:armY+3-3*liftLife};
+ if(pose==='idle'&&feeling==='tired')arms[1]={x:side?5:1,y:headY+13-liftLife};
+ if(pose==='idle'&&feeling==='hungry'){
+  arms[0]={x:-2,y:bottom-2};arms[1]={x:1+liftLife,y:bottom-3};
+ }
  if(combat){
   const depth=side?0:back?-1:1;
   const x=near+Math.round((side?6:3)*(pull+follow)),y=armY+Math.round(depth*follow*3);
@@ -764,6 +780,33 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  if(!outfit&&id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
  if(!outfit&&id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
  if(outfit)headwear();
+ // Locate the eye pixels on the fitted head, including diagonal masks.
+ if(feeling&&!back){
+  const row=head[8],left=(side?2:diagonal?1:0)-Math.floor(Math.max(...head.map(r=>r.length))/2);
+  const eyes=[];for(let j=0;j<row.length;j++)if(row[j]==='e')eyes.push(left+j);
+  const mouth=eyes.length?Math.round((eyes[0]+eyes.at(-1))/2):side?6:0;
+  const y=headY+8;
+  for(const x of eyes){
+   if(['happy','sleep','tired','hurt','wipe','blink'].includes(feeling)){
+    dot(x-1,y,'q');dot(x+1,y,'q');
+    if(feeling==='happy'||feeling==='hurt')dot(x,y-1,'q');
+    if(feeling==='happy'||feeling==='talk')dot(x,y+1,'r',headPalette);
+   }else if(feeling==='fear'){
+    dot(x,y-1,'U');dot(x,y+1,'q');
+   }
+  }
+  if(feeling!=='blink'){
+   dot(mouth,y+2,'q');
+   if(feeling==='happy'){dot(mouth-1,y+1,'q');dot(mouth+1,y+1,'q');}
+   if(feeling==='fear'||(feeling==='talk'||feeling==='tired')&&beatLife>1&&beatLife<6)dot(mouth,y+3,'q');
+   if(feeling==='hurt'||feeling==='hungry')dot(mouth+1,y+3,'q');
+  }
+ }
+ if(feeling==='fear'||feeling==='wipe'){
+  const h=headY+4+beatLife;dot(10,h,'Z');dot(10,h+1,'Y');dot(11,h+1,'Z');
+ }
+ if(feeling==='wipe'&&!back)stamp(handTip,arms[1].x,arms[1].y-1);
+ if(feeling==='talk'&&beatLife<6)for(let i=0;i<3;i++)dot(10+2*i,headY+2-(beatLife>>1===i?2:0),'U');
  if(combat||action&&!isReclining(pose))drawTool();
  if(isReclining(pose)){
   // Reproject the approved head/body pixels onto an isometric reclining axis.
@@ -773,7 +816,7 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
   for(let yy=0;yy<FH;yy++)for(let xx=0;xx<FW;xx++){
    const ink=src[yy*FW+xx];if(!ink)continue;
    const rx=xx-ANCHOR_X,ry=yy-ANCHOR_Y;
-   const u=(ry-mid)*.59,v=rx*.72;
+   const u=(ry-mid)*.59,v=rx*(feeling==='sleep'&&beatLife>=4?.54:.72);
    const x=Math.round(u-v)+ANCHOR_X,y=Math.round((u+v)*.5-10-(ry>headY+head.length?breath:0))+ANCHOR_Y;
    if(x>=0&&x<FW&&y>=0&&y<FH)px[y*FW+x]=ink;
   }
@@ -787,7 +830,21 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  }
  const c=doc.createElement('canvas');c.width=FW;c.height=FH;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
  const {tone,colors}=lightInfo;
- for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
+ if(typeof ImageData!=='undefined'&&g.putImageData){
+  if(!pixels){pixels=new ImageData(FW,FH);packed=new Uint32Array(pixels.data.buffer);}
+  const inks=lightInfo.inks??=new Map();
+  for(let i=0;i<px.length;i++){
+   const col=px[i];if(!col){packed[i]=0;continue;}
+   let ink=inks.get(col);
+   if(ink===undefined){
+    const rgb=parseInt(tint(col,tone).slice(1),16);
+    rgbaBytes[0]=rgb>>16;rgbaBytes[1]=rgb>>8;rgbaBytes[2]=rgb;rgbaBytes[3]=255;
+    ink=rgbaWord[0];inks.set(col,ink);
+   }
+   packed[i]=ink;
+  }
+  g.putImageData(pixels,0,0);
+ }else for(let y=0;y<FH;y++)for(let x=0;x<FW;){const col=px[y*FW+x];if(!col){x++;continue;}let end=x+1;while(end<FW&&px[y*FW+end]===col)end++;
   let ink=colors.get(col);if(!ink){ink=tint(col,tone);colors.set(col,ink);}
   g.fillStyle=ink;g.fillRect(x,y,end-x,1);x=end;
  }
@@ -840,7 +897,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
   faceById[f.id]=f;
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
- const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null)=>makeFrame(doc,cache,faceById,scratch,id,face,pose,light,cargo,bodyId,profile,outfit);
+ const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null,emotion='')=>makeFrame(doc,cache,faceById,scratch,id,face,pose,light,cargo,bodyId,profile,outfit,emotion);
  return {drawFlight,designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
   getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
   bounds(id,bodyId='A',profile=null,pose='idle'){
@@ -850,8 +907,8 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
   frame,
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null){
-   const sprite=frame(id,face,pose,light,cargo,bodyId,profile,outfit);if(!sprite)return false;
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null,emotion=''){
+   const sprite=frame(id,face,pose,light,cargo,bodyId,profile,outfit,emotion);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
   }
  };
