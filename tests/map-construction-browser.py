@@ -11,6 +11,7 @@ def check(page, url, capture=None):
     page.goto(url, timeout=60000)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     box = page.locator('#game').bounding_box()
 
     def run(expr):

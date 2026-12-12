@@ -11,6 +11,7 @@ def check(page, url):
     open_fixture(page, url)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     page.mouse.move(5, 5)
     center = page.evaluate("""()=>{
       const g=__game, key='grit-land-pixel-save-v19', tiles=[];

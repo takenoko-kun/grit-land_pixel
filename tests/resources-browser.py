@@ -13,6 +13,7 @@ def check(page, url):
     # Keep the 600-second grove cycle within the pre-raid window.
     page.select_option('#civil-difficulty','easy')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     box = page.locator('#game').bounding_box()
 
     def run(code):

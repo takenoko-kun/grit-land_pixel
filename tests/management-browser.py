@@ -12,6 +12,7 @@ def check(page, url, release):
     page.goto(url)
     page.set_default_timeout(8000)
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.evaluate("__game.setSpeed(0)")
 
     def state():

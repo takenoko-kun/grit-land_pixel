@@ -27,6 +27,7 @@ def check_browser(browser, site, release):
     assert run("g.setSpeed(0)")
     page.select_option("#civil-difficulty", "hard")
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.wait_for_selector("#civil-launch")
     assert run("g.campaignState().difficulty === 'hard' && g.campaignState().tick === 0")
     keyboard.press("j")

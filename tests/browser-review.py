@@ -59,6 +59,7 @@ def review(browser, url, out):
         check(response is not None and response.ok, f"HTTP success: {width}x{height}")
         page.wait_for_function("!!window.__game")
         page.locator("#start").click()
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("""() => {
             const g=window.__game;
             g.setSpeed(0);
@@ -346,6 +347,7 @@ def review(browser, url, out):
         # Start from the same unobstructed resident positions on every runner.
         page.evaluate("window.__game.setSpeed(0)")
         page.locator("#start").click()
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("""() => {
             const g = window.__game;
             g.setSpeed(1);

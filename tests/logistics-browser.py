@@ -13,6 +13,7 @@ def check(page, url, capture=None):
     ev('__game.setSpeed(0)')
     page.select_option('#civil-difficulty', 'easy')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     ev('window.g=__game;g.setSpeed(0)')
     def tick(count=0):
         ev('n=>{if(n)g.setSpeed(1);g.step(n);g.setSpeed(0)}', count)

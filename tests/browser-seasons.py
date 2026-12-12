@@ -23,6 +23,7 @@ def review(page, root, output):
         page.evaluate('__game.setSpeed(0)')
         page.select_option('#civil-difficulty', 'hard')
         page.click('#start')
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("__game.setTime('day'); __game.setZoom(1.25); __game.step(0)")
         page.wait_for_function("artTest.audio()==='running'", timeout=4000)
         colors = set()

@@ -100,6 +100,7 @@ def detours(browser, url):
     page.set_default_timeout(6000)
     page.goto(url, timeout=60000)
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.click("#lesson-open")
     page.keyboard.press("m")
     page.wait_for_selector('[data-target="地図を閉じる"]')

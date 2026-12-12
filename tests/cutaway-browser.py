@@ -11,6 +11,7 @@ def check(page, url):
     open_fixture(page, url)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     # Prepare an isolated save at the starting clearing. Keep the wood ledger balanced.
     result = page.evaluate("""()=>{
       const g=__game, key='grit-land-pixel-save-v19';

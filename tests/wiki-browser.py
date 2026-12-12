@@ -106,6 +106,7 @@ def check_wiki(browser, url):
     page.locator(".wk-return").click()
     evaluate("__game.setSpeed(0)")
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     keys.press("b")
     assert evaluate("__game.getState().buildMode") == "catalog"
     evaluate("__game.step(0)")
@@ -235,6 +236,7 @@ def check_database(browser, url):
     assert page.locator(".wk-route section [data-db]").count() == 8
     page.click(".wk-return")
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.evaluate("__game.setSpeed(0)")
     page.click("#barn-launch")
     page.click("[data-animal=sheep] [data-command=tame]")

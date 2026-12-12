@@ -11,6 +11,7 @@ def check(page, url):
     page.goto(url, timeout=60000)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     box = page.locator('#game').bounding_box()
 
     def point(x, y):
@@ -99,6 +100,7 @@ def touch(page, url):
     page.goto(url, timeout=60000)
     page.evaluate('__game.setSpeed(0)')
     page.tap('#start')
+    page.wait_for_selector('#boot', state='hidden')
     box = page.locator('#game').bounding_box()
 
     def point(x, y):

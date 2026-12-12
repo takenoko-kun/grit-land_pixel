@@ -12,6 +12,7 @@ def check(page, url):
     page.goto(url, timeout=60000)
     page.evaluate("__game.setSpeed(0)")
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.evaluate("__game.setWorkEnabled(false)")
 
     def step(n=0):
