@@ -756,7 +756,7 @@ function runTests(html,log,artSource=''){
   const fresh= freshWalk.g,slow=slowWalk.g;
   check(fresh.moveResidents(id1,12.5,3.5)[0].accepted&&slow.moveResidents(id1,12.5,3.5)[0].accepted,'healthy and fatigued residents accept same direct route');
   run(fresh,1);run(slow,1);
-  check(Math.abs(fresh.pawns[0].x-5)<1e-7&&Math.abs(slow.pawns[0].x-(2.5+2.5*.76))<1e-7&&slow.pawns[0].job?.type==='move'&&stopInvariant(slow,slowWalk.valid),'exhaustion slows actual movement without changing destination ownership');
+  check(Math.abs(fresh.pawns[0].x-3.75)<1e-7&&Math.abs(slow.pawns[0].x-(2.5+1.25*.76))<1e-7&&slow.pawns[0].job?.type==='move'&&stopInvariant(slow,slowWalk.valid),'exhaustion slows actual movement without changing destination ownership');
   const freshBuild=construction(4),slowBuild=construction(4);
   function beginMeasuredBuild(f,condition){
     const v=f.c.snapshot();v.pawns[0].rest=40;v.pawns[0].conditions.exhaustion=condition;
@@ -1097,7 +1097,7 @@ function runTests(html,log,artSource=''){
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
   const paused=m.step(60);check(paused.simTick===initial.simTick&&paused.dayClock===initial.dayClock&&JSON.stringify(paused.colony.stock)===JSON.stringify(initial.colony.stock),'pause freezes logical clock and colony');
-  m.input('w');const pan=m.step(60);m.input([]);check(pan.camera.x!==paused.camera.x&&pan.simTick===paused.simTick,'camera moves while simulation paused');
+  m.input('w');const pan=m.step(60);m.input([]);check(pan.camera.x===paused.camera.x&&pan.simTick===paused.simTick,'camera stays centered while simulation paused');
   check(m.setSpeed(2),'2x speed accepted');const x2=m.step(60);check(x2.simTick-paused.simTick===120,'2x executes 120 fixed ticks per second');
   check(m.setSpeed(6),'6x speed accepted');const x6=m.step(60);check(x6.simTick-x2.simTick===360,'6x executes 360 fixed ticks per second');
   check(!m.setSpeed(3),'invalid speed rejected');
@@ -1170,18 +1170,18 @@ function runTests(html,log,artSource=''){
   const qUi=ug.worldToScreen(...targetUi);
   mouse('pointerdown',qUi.x,qUi.y,2,false,2);
   const assignedUi=ug.colonyState();
-  check(assignedUi.pawns.every(p=>p.job?.type==='move')&&new Set(assignedUi.pawns.map(p=>cellKey(p.job.target))).size===3,'right click orders selected residents to three exclusive destinations');
-  check(ug.getState().player.pathLength===0,'resident command does not move the separate traveller');
+  check(assignedUi.pawns.every(p=>p.job?.type!=='move'),'selecting residents never redirects ordinary right clicks');
+  check(ug.getState().player.pathLength>0,'right click moves only the protagonist');
   ui.events.keydown({key:'x',repeat:false,preventDefault(){}});
-  check(ug.colonyState().stopReservations.length===0&&ug.colonyState().stopOccupancy.length===3,'X cancels selected moves while paused and retains origin occupancy');
+  check(ug.colonyState().stopReservations.length===0&&ug.colonyState().stopOccupancy.length===3,'X cancels protagonist path while paused and retains origin occupancy');
   ug.step(0);
   mouse('pointerdown',1180,300);mouse('pointerup',1180,300);
   check(ug.getState().camera.touchMoveMode,'touch movement mode remains accessible');
   const touchUi=(type,x,y)=>canvasNode.handlers[type]({pointerType:'touch',pointerId:51,button:0,clientX:x,clientY:y});
   touchUi('pointerdown',qUi.x,qUi.y);touchUi('pointerup',qUi.x,qUi.y);
-  check(ug.colonyState().pawns.every(p=>p.job?.type==='move'),'touch move orders selected residents using shared input path');
+  check(ug.colonyState().pawns.every(p=>p.job?.type!=='move')&&ug.getState().player.pathLength>0,'touch issues a protagonist action independent of selected residents');
   ug.input('x');
-  check(ug.colonyState().stopReservations.length===0,'debug X path cancels same resident orders');
+  check(!ug.getState().player.pathLength&&ug.colonyState().stopReservations.length===0,'X cancels only protagonist movement');
   ug.setSpeed(0);ug.step(0);
   mouse('pointerdown',left,top);mouse('pointermove',right,bottom);
   check(ug.configureDeveloperView('characters',48,false),'developer tab accepts switch during drag');
@@ -1210,9 +1210,9 @@ function runTests(html,log,artSource=''){
   const clickNotice=(y)=>canvasRoute.handlers.pointerdown({button:0,clientX:100,clientY:y,shiftKey:false});
   clickNotice(150);
   let nr=rg.getState(),who=nr.colony.pawns[0];
-  check(!nr.camera.following&&Math.abs(nr.camera.x-who.x)<1e-8&&Math.abs(nr.camera.y-who.y)<1e-8,'left upper notice click focuses first failed resident without selecting');
+  check(nr.camera.following&&Math.abs(nr.camera.x-nr.player.x)<1e-8&&Math.abs(nr.camera.y-nr.player.y)<1e-8,'notice click keeps the protagonist centered');
   clickNotice(150);nr=rg.getState();who=nr.colony.pawns[1];
-  check(Math.abs(nr.camera.x-who.x)<1e-8&&Math.abs(nr.camera.y-who.y)<1e-8&&JSON.stringify(nr.selected)===JSON.stringify(noticeBefore.selected),'second notice click cycles to next failed resident, selection unchanged');
+  check(Math.abs(nr.camera.x-nr.player.x)<1e-8&&Math.abs(nr.camera.y-nr.player.y)<1e-8&&JSON.stringify(nr.selected)===JSON.stringify(noticeBefore.selected),'second notice click keeps the protagonist centered, selection unchanged');
   check(JSON.stringify(nr.colony)===JSON.stringify(noticeBefore.colony),'notification interaction changes no simulation state');
   rg.step(299);check(rg.getState().moveNotices.length===2,'notices still visible just before five real seconds while paused');
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
@@ -1430,19 +1430,16 @@ function runTests(html,log,artSource=''){
   check(!du.workState().residents[1].cleanEnabled&&du.workState().residents[0].cleanEnabled,'independent cleaning ON/OFF button changes only chosen resident');
   du.input('c');du.input('b');du.step(0);clickDirt(820,148);du.step(0);clickDirt(880,110);du.step(0);
   check(du.getState().buildMode==='clean-manual','cleaning palette opens single tile manual tool');
-  clickDirt(535,204);du.step(0);
-  check(du.getState().cleanWorkerId==='settler-2','manual palette selects specific resident');
+  check(!du.getState().cleanWorkerId,'cleaning palette cannot issue forced jobs to residents');
   clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
-  check(!du.cleaningState().reservations.length,'manual UI respects resident cleaning OFF');
-  clickDirt(378,204);du.step(0);clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
-  const uiClean=du.colonyState().pawns[0].job;
-  check(uiClean?.type==='clean'&&uiClean.cleanMode==='manual'&&du.cleaningState().reservations.length===1,'manual map click creates actual single-tile Job for selected enabled resident');
-  check(du.save(),'paused manual order can be saved');
+  check(du.getState().hero.action==='clean'&&du.cleaningState().reservations.length===1,'protagonist reserves the tile for personal cleaning');
+  check(du.colonyState().pawns.every(p=>p.job?.type!=='clean'),'no resident is interrupted');
+  check(du.save(),'paused protagonist order can be saved');
   const uiCleanRaw=store.get(saveKey),uiCleanCopy=boot().game;
-  check(uiCleanCopy.save()&&store.get(saveKey)===uiCleanRaw&&!uiCleanCopy.workState().residents[1].cleanEnabled,'full-game manual Job and personal permission reload exactly');
-  uiCleanCopy.setWorkEnabled(false);uiCleanCopy.setSpeed(6);
-  for(let i=0;i<5&&uiCleanCopy.cleaningState().cleanedTiles===0;i++)uiCleanCopy.step(120);
-  check(uiCleanCopy.cleaningState().cleanedTiles===1&&!uiCleanCopy.tileCleanliness(areaPair.x,areaPair.y).types.length,'manual order from actual UI completes during global work OFF');
+  check(uiCleanCopy.save()&&store.get(saveKey)===uiCleanRaw&&!uiCleanCopy.workState().residents[1].cleanEnabled&&!uiCleanCopy.cleaningState().reservations.length,'save keeps permissions and drops transient protagonist claims');
+  du.setWorkEnabled(false);du.setSpeed(6);
+  for(let i=0;i<5&&du.cleaningState().cleanedTiles===0;i++)du.step(120);
+  check(du.cleaningState().cleanedTiles===1&&!du.tileCleanliness(areaPair.x,areaPair.y).types.length,'protagonist finishes cleaning while normal jobs disabled');
   {
   // Actual game UI: farm rectangle, independent priority, pause and reload.
   store.clear();const farmUI=boot(),fu=farmUI.game,fc=farmUI.doc.getElementById('game');
@@ -1718,6 +1715,8 @@ function runTests(html,log,artSource=''){
     const enemy=view().enemies[0],t=d.getState().simTick;
     check(enemy&&d.getState().simSpeed===0&&!d.demoRaid(),'trial interrupts 6x immediately and does not stack');
     const q=d.worldToScreen(enemy.x,enemy.y);click(q.x,q.y-18,2);
+    check(view().drafted===0,'right-click never drafts busy residents');
+    press('v');click(q.x,q.y-18,2);
     check(view().drafted===3&&view().people.every(p=>p.target===enemy.id),'enemy right-click orders all selected residents');
     const before=JSON.stringify(view());d.step(300);
     check(d.getState().simTick===t&&JSON.stringify(view())===before,'no attacks, movement, or cooldown changes during pause');

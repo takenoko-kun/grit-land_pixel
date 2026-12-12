@@ -19,7 +19,7 @@ const document={getElementById:k=>nodes[k]??=canvas(),createElement:canvas},win=
 // Expose the real draw and input functions within this test instance only.
 const instrumented=code.replace('window.__game={',`
   window.test={colony,moveNotices,pointer,paintHud,rosterY,rosterPitch,select:id=>{selected=[id];},drawUI,selectOrMove,setBuildMode,hitTargets,hudRegions,
-    state:()=>({residentPage,relationPage,medicalSelected,cleanWorkerId})};
+    state:()=>({residentPage,relationPage,medicalSelected})};
   window.__game={`);
 new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance',instrumented)(
   document,win,1280,720,listen,()=>{},{getItem:()=>null,setItem(){}},{now:()=>0});
@@ -122,12 +122,10 @@ const old=rows[47].priorities.stone;
 click('work-cell:settler-48:stone');
 check(rows[47].priorities.stone!==old&&rows[0].priorities.stone===old,'only target changes after priority click');
 setBuildMode('clean-manual');render();
-click('clean-worker:settler-48');
-check(state().cleanWorkerId==='settler-48','manual cleaning selects last resident');
-click('residents:1');click('residents:1');
-check(!shown('clean-worker:settler-5')&&!shown('clean-worker:settler-6')&&state().cleanWorkerId==='settler-7','cleaning ignores absent and underage residents');
+check(!hitTargets.some(t=>t.action.startsWith('clean-worker:')),'no direct resident cleaning orders on the last page');
+check(printed('住民は「仕事」'),'cleaning palette explains automatic assignment');
 rows.splice(5);render();
-check(state().cleanWorkerId===''&&printed('2 / 2'),'partial page with no available worker');
+check(!hitTargets.some(t=>t.action.startsWith('clean-worker:')),'no direct assignment on a partial page');
 rows.splice(3);render();
-check(state().residentPage===0&&!shown('residents:1')&&state().cleanWorkerId==='settler-1','smaller roster clamps stale page');
+check(!shown('residents:1'),'shrinking roster hides redundant paging controls');
 console.log('Population UI smoke passed ('+checks+' checks).');

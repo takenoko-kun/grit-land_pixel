@@ -71,7 +71,7 @@ def play(browser, url, touch, realtime):
             assert mark, (stage, target)
             x, y = mark['x'] + mark['width']/2, mark['y'] + mark['height']/2
             assert page.evaluate("([x,y])=>document.elementFromPoint(x,y).id", [x,y]) == "game", (stage, target)
-            page.mouse.click(x, y, button="right" if stage == "walk" and target == "tile" else "left")
+            page.mouse.click(x, y, button="right" if stage in ("walk", "wood") and target == "tile" else "left")
         page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))")
     assert milestones == "home jobs wood bed walk map return mill study field harvest journal save done".split(), milestones
     assert page.evaluate("""() => {

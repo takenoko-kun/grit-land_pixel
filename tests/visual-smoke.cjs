@@ -35,8 +35,8 @@ function runVisualSmoke(html,log,artSource=''){
   click(1200,150);check(g.getState().mapOpen,'minimap opens map overlay');key('escape');render();
   key('g');render();check(g.getState().showGrid&&draws.world.some(d=>d.name==='stroke'&&d.stroke==='#e4edbb40'),'grid toggle renders optional tile outlines');
   key('g');render();check(!g.getState().showGrid&&!draws.world.some(d=>d.name==='stroke'&&d.stroke==='#e4edbb40'),'grid can be hidden again');
-  key('d');g.step(30);handlers.keyup({key:'d'});check(!g.getState().camera.following,'manual camera pan detaches follow');
-  key('f');g.step(60);check(g.getState().camera.following,'F restores player following');
+  key('d');g.step(30);handlers.keyup({key:'d'});check(g.getState().camera.following&&g.getState().player.x===g.getState().camera.x,'WASD keeps the player centered');
+  key('f');g.step(60);check(g.getState().camera.following,'F preserves hero camera');
   const p=g.getState().player;check(g.goTo(p.x,p.y).accepted&&g.getState().player.pathLength===0,'same tile move is harmless');
   render();click(700,670,2);check(g.getState().player.pathLength===0,'right-click HUD does not move player');
   const destination=[[p.x+2,p.y],[p.x-2,p.y],[p.x,p.y+2],[p.x,p.y-2]].find(([x,y])=>g.goTo(x,y).accepted&&g.getState().player.pathLength>0);check(!!destination,'path exists in starting area');render();
@@ -63,13 +63,13 @@ function runVisualSmoke(html,log,artSource=''){
   render();const q=g.worldToScreen(p.x,p.y);click(q.x,q.y-48);check(g.getState().selected[0]==='player','zoomed player sprite selection');
   g.setZoom(1);render();nodes.start.events.click();let prevented=false;
   const wheel={clientX:800,clientY:400,deltaY:-1,preventDefault(){prevented=true;}};
-  const anchor=g.screenToWorld(800,400);nodes.game.events.wheel(wheel);const after=g.screenToWorld(800,400);
-  check(prevented&&g.getState().camera.zoom===1.25&&Math.hypot(after.x-anchor.x,after.y-anchor.y)<.001,'wheel zoom anchors cursor world position');
+  const anchor=g.screenToWorld(640,360);nodes.game.events.wheel(wheel);const after=g.screenToWorld(640,360);
+  check(prevented&&g.getState().camera.zoom===1.25&&Math.hypot(after.x-anchor.x,after.y-anchor.y)<.001,'wheel zoom anchors the protagonist');
   render();nodes.game.events.wheel({...wheel,clientX:1200,clientY:150});check(g.getState().camera.zoom===1.25,'wheel over minimap leaves zoom unchanged');
   g.setZoom(1);key('f');g.step(120);render();
   const touch=(type,id,x,y)=>nodes.game.events[type]({pointerType:'touch',pointerId:id,button:0,clientX:x,clientY:y});
   const cam0=g.getState().camera;touch('pointerdown',1,600,360);touch('pointermove',1,680,360);touch('pointerup',1,680,360);
-  const cam1=g.getState().camera;check(!cam1.following&&cam1.x!==cam0.x&&g.getState().player.pathLength===0,'touch drag pans without issuing movement');
+  const cam1=g.getState().camera;check(cam1.following&&cam1.x===cam0.x&&g.getState().player.pathLength===0,'touch drag cannot detach the camera');
   touch('pointerdown',1,550,360);touch('pointerdown',2,650,360);touch('pointermove',2,750,360);touch('pointerup',2,750,360);touch('pointerup',1,550,360);
   check(g.getState().camera.zoom>1&&g.getState().camera.zoom<=2,'pinch changes zoom');
   key('0');key('f');g.step(120);render();

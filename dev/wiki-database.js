@@ -36,7 +36,7 @@ function make(game,state,dev,articles,wardrobe){
   const base='資源とものづくり',people='住民と暮らし',travel='探索と交易',nature='環境と衛生',battle='襲撃と防衛';
   const materials={
     wood:['森林の採集・交易','建築、製パン、暖房、医療','world-planting','森が枯れたら飲水1で植林。600秒後に最大12回復します。交易なら小麦4で木材6です。'],
-    stone:['岩場の採集','農場開設、礼拝所、攻城設備','work-gather','自然回復しない資源です。川辺の農場を開くなら石材4を遠征隊に積みます。'],
+    stone:['岩場の採集','農場開設、礼拝所、攻城設備','work-gather','固定の採集地点は自然回復しません。主人公は岩からも採集できます。川辺の農場を開くなら石材4を遠征隊に積みます。'],
     food:['採集・畜産・製パン・交易','食事、行事、給餌、移住','life-food','卵・乳・肉・乾燥パンは共通の食料に加算されます。食料の採集地点は18秒ごとに1回復します。'],
     water:['採水・交易','飲水、植林、冷却壺、遠征','world-water','水源の残量と飲水の備蓄は別です。川から採った水は濾過か煮沸で食中毒のリスクを抑えます。'],
     grain:['小麦畑・川辺の農場','製粉、給餌、木材との交換','work-wheat','小麦栽培を習得し、畑を指定します。収穫後は運搬担当が地面の小麦を回収します。'],
@@ -50,9 +50,9 @@ function make(game,state,dev,articles,wardrobe){
       [labels[r.kind],r.stock,r.ground,r.cargo,r.plot+r.order,depot('farm',r.kind)],'work-stock',
       '建築に搬入済み '+r.plot+' ／ 加工に搬入済み '+r.order+' ／ 備蓄の予約 '+(r.stock-available[r.kind])+'。備蓄区域の容量は1マスあたり'+c.stockpiles.capacityPerTile+'個です。','item:'+r.kind)));
   const gather=records('work-gather');
-  sheet(base,'sites','採集地点','stone','旅人が探索する地図上の座標です。採集された物資は運搬が済むと備蓄に入ります。',
-    ['品目','座標','残量','上限','1回の上限'],dev.sites.map(s=>row([labels[s.kind],Math.floor(s.x)+', '+Math.floor(s.y),s.amount,s.max,
-      gather.find(v=>v[0]===(s.kind==='water'?'採水':labels[s.kind]))[2]],materials[s.kind][2],materials[s.kind][3],'item:'+s.kind)));
+  sheet(base,'sites','採集地点','stone','採集地点を右クリックすると主人公が採集・運搬します。備蓄に入るのは搬入完了時です。',
+    ['品目','座標','残量','上限','住民1回','主人公1回'],dev.sites.map(s=>row([labels[s.kind],Math.floor(s.x)+', '+Math.floor(s.y),s.amount,s.max,
+      gather.find(v=>v[0]===(s.kind==='water'?'採水':labels[s.kind]))[2],s.kind==='food'?6:8],materials[s.kind][2],materials[s.kind][3],'item:'+s.kind)));
   const structures={
     wall:['部屋の囲い・防衛','B → 木壁。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
     door:['部屋の出入口','B → 木扉。開いていても部屋の境界になります。閉めるには扉のマスと移動予約を空けます。','work-doors'],
