@@ -30,6 +30,9 @@ function runVisualSmoke(html,log,artSource=''){
   render();check(exploredCount()===before,'rendering unexplored terrain does not reveal map');
   const key=k=>handlers.keydown({key:k,repeat:false,preventDefault(){}});
   const click=(x,y,button=0,shiftKey=false)=>nodes.game.events.pointerdown({button,clientX:x,clientY:y,shiftKey});
+  const resources=g.resourceNodes(),workSites=g.getState().workSites;
+  check(['tree','rock','berry'].every(k=>resources.some(o=>o.kind===k))&&[...resources,...workSites].every(o=>o.x%1===.5&&o.y%1===.5),'wild resources and settlement gathering sites share tile-center coordinates');
+  check(resources.filter(o=>o.kind!=='berry').every(o=>g.map.blocked[Math.floor(o.y)*g.map.width+Math.floor(o.x)]===1),'trees and rocks still block their original tile');
   click(640,335);check(g.getState().selected[0]==='player','player selection uses visible body');
   click(600,90);check(g.getState().selected.length===0,'empty terrain deselects');
   click(1200,150);check(g.getState().mapOpen,'minimap opens map overlay');key('escape');render();

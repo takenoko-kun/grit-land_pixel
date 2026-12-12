@@ -32,10 +32,11 @@ def check(page, url):
     def node(key):
         return run(f'g.resourceNodes().find(n=>n.id==="{key}")')
 
-    def harvest(key):
+    def harvest(key, offset=0):
         n = node(key)
         assert n['amount'] and n['visible'], n
-        tile(n['x'], n['y'], 'right')
+        pos = run(f"g.worldToScreen({n['x']},{n['y']})")
+        click(pos['x'],pos['y']+offset,'right')
         h = step(0)
         assert h['action']=='forage' and h['target']==key, (n,h)
         for _ in range(40):
@@ -54,13 +55,24 @@ def check(page, url):
     run('g.setWorkEnabled(false)')
     tree,rock,fruit = 'obj4809','obj4909','berry-34171'
     assert not run('g.isWalkable(133,135)') and not node(fruit)['visible']
+    for zoom in (1, 1.5, 2):
+        run(f'g.setZoom({zoom})')
+        for key in (tree,rock):
+            n=node(key)
+            assert n['x']%1==n['y']%1==.5
+            pos=run(f"g.worldToScreen({n['x']},{n['y']})")
+            for dx,dy in [(0,0),(0,9),(-19,0),(19,0),(0,-9)]:
+                click(pos['x']+dx*zoom,pos['y']+dy*zoom)
+                assert run('g.getState().selected')[0]==key,(zoom,key,dx,dy)
+    print('PASS: center and four edges of resource diamonds select the same node at three zooms')
+    run('g.setZoom(1)')
     harvest(tree)
     assert not node(tree)['visible'] and run('g.isWalkable(133,135)')
     assert run('g.colonyState().stock.wood') == 8
     reload()
     assert not node(tree)['visible'] and run('g.isWalkable(133,135)')
     for left in [16,8,0]:
-        harvest(rock)
+        harvest(rock,9)
         assert node(rock)['amount']==left
         assert run('g.isWalkable(127,138)')==(left==0)
         reload()

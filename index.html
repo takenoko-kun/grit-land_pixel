@@ -450,7 +450,16 @@ const landmarks=[
 function setTerrain(x,y,t){if(x>=0&&y>=0&&x<MW&&y<MH)terrain[idx(x,y)]=t;}
 function lineTiles(x0,y0,x1,y1,fn){let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,err=dx+dy;while(true){fn(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}}
 function carveRoad(ax,ay,bx,by,salt){const steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay));for(let i=0;i<=steps;i++){const t=steps?i/steps:0;const cx=ax+(bx-ax)*t,cy=ay+(by-ay)*t;const wiggle=Math.sin(t*Math.PI*2+salt)*2.1+Math.sin(t*Math.PI*5+salt*.7)*.8;const nx=-(by-ay)/(Math.hypot(bx-ax,by-ay)||1),ny=(bx-ax)/(Math.hypot(bx-ax,by-ay)||1);for(let w=-1;w<=1;w++){const x=Math.round(cx+nx*(w+wiggle*.25)),y=Math.round(cy+ny*(w+wiggle*.25));if(x<2||y<2||x>253||y>253)continue;const t0=terrain[idx(x,y)];if(t0!==TERR.water){setTerrain(x,y,(w===0&&hash(x,y,3)>.55)?TERR.stone:TERR.path);}}}}
-function addObject(o){o.id=o.id||`obj${objects.length}`;objects.push(o);if(o.block!==false){const r=o.blockRadius||0;for(let y=Math.floor(o.y-r);y<=Math.ceil(o.y+r);y++)for(let x=Math.floor(o.x-r);x<=Math.ceil(o.x+r);x++){if(x>=0&&y>=0&&x<MW&&y<MH&&dist(x,y,o.x,o.y)<=r+.25)blocked[idx(x,y)]=1;}}}
+function addObject(o){
+  o.id=o.id||`obj${objects.length}`;objects.push(o);
+  if(o.block===false)return;
+  // A one-tile object occupies its own cell regardless of the sprite's anchor.
+  if(!o.blockRadius){blocked[idx(Math.floor(o.x),Math.floor(o.y))]=1;return;}
+  const r=o.blockRadius;
+  for(let y=Math.floor(o.y-r);y<=Math.ceil(o.y+r);y++)for(let x=Math.floor(o.x-r);x<=Math.ceil(o.x+r);x++){
+    if(x>=0&&y>=0&&x<MW&&y<MH&&dist(x,y,o.x,o.y)<=r+.25)blocked[idx(x,y)]=1;
+  }
+}
 function nearLandmark(x,y,r=8){return landmarks.some(l=>dist(x,y,l.x,l.y)<r);}
 function generateWorld(){
   // Biome foundation: coherent patches, not per-tile random noise.
@@ -508,8 +517,8 @@ function generateWorld(){
     const t=terrain[idx(x,y)];if(t===TERR.water||t===TERR.path||t===TERR.stone||t===TERR.sand||nearLandmark(x,y,10))continue;
     const forestBias=(x<105&&y>115)||(x>145&&y<110)||(x<105&&y<100);
     const chance=forestBias?.17:.075;
-    if(h<chance){addObject({kind:'tree',x:x+.15,y:y+.12,variant:Math.floor(hash(x,y,102)*5),phase:hash(x,y,103)*TAU,blockRadius:.34});}
-    else if(h>.84&&h<.91){addObject({kind:'rock',x:x+.2,y:y+.1,variant:Math.floor(hash(x,y,104)*4),blockRadius:.2});}
+    if(h<chance){addObject({kind:'tree',x:x+.5,y:y+.5,variant:Math.floor(hash(x,y,102)*5),phase:hash(x,y,103)*TAU});}
+    else if(h>.84&&h<.91){addObject({kind:'rock',x:x+.5,y:y+.5,variant:Math.floor(hash(x,y,104)*4)});}
     else if(h>.94&&h<.955){addObject({kind:'fern',x:x+.2,y:y+.2,variant:Math.floor(hash(x,y,105)*3),block:false});}
   }
   // A few small pondside reeds and crystal shards.
@@ -1176,8 +1185,10 @@ function treeSprite(v,kind){
   if(treeCache.size>=64)treeCache.delete(treeCache.keys().next().value);
   treeCache.set(key,c);return c;
 }
+function treeShape(o){return Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));}
+function treeSway(o,now){return Math.round(Math.sin(now*1.1+(o.phase||0)));}
 function drawTree(o,now){
-  const p=screenPos(o.x,o.y),kind=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3)),v=o.variant%5,sway=Math.round(Math.sin(now*1.1+(o.phase||0)));
+  const p=screenPos(o.x,o.y),kind=treeShape(o),v=o.variant%5,sway=treeSway(o,now);
   drawShadow(p.x,p.y+2,v===3?22:33);
   ctx.drawImage(treeSprite(v,kind),0,(sway+1)*treeH,treeW,treeH,p.x-treeRootX,p.y-treeRootY,treeW,treeH);
 }
@@ -6493,7 +6504,7 @@ function drawFelling(o,x,y,age,size=1){
   const a=ctx.globalAlpha??1;
   ctx.save();ctx.translate(x,y);ctx.rotate(side*tilt);
   ctx.globalAlpha=a*clamp((1.31-age)*3.4,0,1);
-  const k=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));
+  const k=treeShape(o);
   ctx.drawImage(treeSprite(o.variant%5,k),0,treeH,treeW,treeH,-treeRootX*size,-treeRootY*size,treeW*size,treeH*size);
   ctx.restore();
   scatterChips(x,y,age,true);
@@ -6551,7 +6562,7 @@ function drawNaturalNode(o,now){
       if(data.growth<.2)drawSapling(x,y,data.growth*5);
       else{
         const f=.19+.81*(data.growth-.2)/.8;
-        const k=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));
+        const k=treeShape(o);
         drawShadow(x,y,Math.round(26*f));
         ctx.drawImage(treeSprite(o.variant%5,k),0,treeH,treeW,treeH,x-Math.round(treeRootX*f),y-Math.round(treeRootY*f),Math.round(treeW*f),Math.round(treeH*f));
       }
@@ -6563,20 +6574,22 @@ function drawNaturalNode(o,now){
     if(fx)scatterChips(x,y,fx.age,true);
   }
 }
+// Each group of roots fits the site's 48 × 24 diamond, including the last tree.
+const groveRoots=[[0,0],[-8,-3],[8,-3],[0,-6],[-15,0],[15,0],[-6,2],[6,2],[-10,4],[1,6]];
 function drawResourceSite(s,x,y,fraction){
   const fx=resourceEffects.get(s.id),grow=fx?.after>fx?.before;
-  if(s.kind==='stone')drawQuarry(x,y,1,fraction,fx,1.45);
+  if(s.kind==='stone')drawQuarry(x,y,1,fraction,fx,1.08);
   if(s.kind==='wood'){
     const due=colony.environment.plantDue(),stage=due?clamp(1-(due-simTick/60)/600,0,1):0;
     const count=Math.ceil(s.amount/4);
     // One trunk per four units. A hero may fell two in a single trip.
     for(let i=0;i<10;i++){
-      const u=x+[-15,1,16,-8,10,-20,21,0,-12,13][i],v=y-8+Math.floor(i/3)*5;
+      const [dx,dy]=groveRoots[i],u=x+dx,v=y+dy;
       const tree={x:s.x+i,y:s.y,variant:i%3};
       if(i<count){
         const f=grow&&i>=Math.ceil(fx.before/4)?clamp(fx.age*1.6,0,1):1;
         const size=(.34+(i%3)*.028)*(.76+.24*f);
-        const sprite=treeSprite(tree.variant,Math.min(2,Math.floor(artHash(Math.floor(tree.x),Math.floor(tree.y),50)*3)));
+        const sprite=treeSprite(tree.variant,treeShape(tree));
         ctx.drawImage(sprite,0,treeH,treeW,treeH,u-Math.round(treeRootX*size),v-Math.round(treeRootY*size),Math.round(treeW*size),Math.round(treeH*size));
       }else if(fx&&!grow&&i<Math.ceil(fx.before/4))drawFelling(tree,u,v,fx.age,.31);
       else if(due&&i<count+3)drawSapling(u,v,stage);
@@ -8742,8 +8755,12 @@ function selectionObject(id){
   if(typeof id==='string'&&id.startsWith('farm-')){const f=colony.farmState().tiles.find(t=>t.id===id);return f&&isExploredPoint(f)?{...f,kind:'farm-tile'}:null;}
   return colony.pawns.find(p=>p.id===id&&colony.atHome(p))||objects.find(o=>o.id===id&&visibleNode(o))||colony.sites.find(s=>s.id===id&&(s.amount||s.kind==='water'))||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||colony.storageCells().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
 }
+function resourceById(id){
+  return naturalNodes.get(id)||colony.sites.find(s=>s.id===id);
+}
 function drawSelectionRing(o,selectedRing=true){
   const p=screenPos(o.x,o.y),w=o.kind==='tree'?19:12,c=selectedRing?'#f0d98f':'#dbe6aa';
+  if(resourceById(o.id)){diamond(p.x,p.y,null,c);return;}
   line(p.x-w,p.y,p.x-5,p.y-5,c,2);line(p.x+5,p.y-5,p.x+w,p.y,c,2);
   line(p.x-w,p.y,p.x-5,p.y+5,c,2);line(p.x+5,p.y+5,p.x+w,p.y,c,2);
 }
@@ -8840,6 +8857,7 @@ function drawLuminousDetails(now){
 // Static map features are indexed once in insertion order, by 16-tile bands.
 const featureBands=Array.from({length:16},()=>[]);
 for(const o of objects)featureBands[Math.floor(o.y/16)]?.push(o);
+let hoverTask=null;
 function drawWorld(now){
   paintingFrame++;groundBudget=7;treeBudget=2;
   if(paintingFrame>=fadeUntil)formerTrees=null;
@@ -8871,10 +8889,21 @@ function drawWorld(now){
     if(onScreen(p,24)){diamond(p.x,p.y,null,'#f5dc94');poly([[p.x,p.y-11],[p.x+5,p.y-6],[p.x,p.y-2],[p.x-5,p.y-6]],'#ebcc7e','#4c543d');}
   }
   for(const a of colony.pawns){if(a.job?.type==='move'&&selected.includes(a.id)&&a.reservedStop){const p=tilePoint(Math.floor(a.reservedStop.x),Math.floor(a.reservedStop.y));if(onScreen(p,24))diamond(p.x,p.y,null,'#f5dc94');}}
+  foregroundCutaways=architectureCutaways(now);
+  hoverTask=null;
   if(pointer.x>=0&&pointer.y>=0&&!mapOpen&&!inventoryOpen&&!colonyOpen&&!inHud(pointer.x,pointer.y)){
     const t=screenToWorld(pointer.x,pointer.y),x=Math.floor(t.x),y=Math.floor(t.y);
     if(x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]){
-      if(['clean-a','clean-b','clean-remove'].includes(buildMode)){
+      if(!buildMode){
+        hoverTask=heroTarget(pointer);
+        const resource=hoverTask&&resourceById(hoverTask.id);
+        if(resource){
+          const p=screenPos(resource.x,resource.y);
+          diamond(p.x,p.y,'#ffda6638','#ffe196');
+        }else{
+          const p=tilePoint(x,y);diamond(p.x,p.y,null,walkable(x,y)?'#e6dfa47e':'#c59a7b8c');
+        }
+      }else if(['clean-a','clean-b','clean-remove'].includes(buildMode)){
         const a=zoneAnchor||{x,y},l=Math.min(a.x,x),r=Math.max(a.x,x),top=Math.min(a.y,y),bottom=Math.max(a.y,y);
         if((r-l+1)*(bottom-top+1)<=512)for(let yy=top;yy<=bottom;yy++)for(let xx=l;xx<=r;xx++){const q=tilePoint(xx,yy),bad=colony.areaTileReason(xx,yy);if(onScreen(q,24))diamond(q.x,q.y,bad?'#b85f4944':'#9dbf6950',bad?'#e19b7e':'#cde0a4');}
       }else if(buildMode==='farm-add'||buildMode==='farm-remove'){
@@ -8884,10 +8913,9 @@ function drawWorld(now){
         const a=zoneAnchor||{x,y},l=Math.min(a.x,x),r=Math.max(a.x,x),top=Math.min(a.y,y),bottom=Math.max(a.y,y);
         if((r-l+1)*(bottom-top+1)<=128)for(let yy=top;yy<=bottom;yy++)for(let xx=l;xx<=r;xx++){const q=tilePoint(xx,yy),bad=colony.zonePlacementReason(xx,yy);if(onScreen(q,24))diamond(q.x,q.y,bad?'#b85f4944':'#4e99b155',bad?'#e19b7e':'#a9d9ed');}
         else {const q=tilePoint(x,y);diamond(q.x,q.y,'#a74b3c44','#e19b7e');}
-      }else if(!colony.defs[buildMode]&&buildMode!=='catalog'){const p=tilePoint(x,y);diamond(p.x,p.y,buildMode?'#9ebc6944':null,buildMode?'#c8df9d':walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
+      }else if(!colony.defs[buildMode]&&buildMode!=='catalog'){const p=tilePoint(x,y);diamond(p.x,p.y,'#9ebc6944','#c8df9d');}
     }
   }
-  foregroundCutaways=architectureCutaways(now);
   const drawables=[];
   gatherFauna(drawables,now,fields);
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
@@ -9719,8 +9747,15 @@ function hitUI(x,y){
 function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
+// Tree canopies extend over adjacent tiles. Ignore the empty pixels between branches.
+function hitTree(o,dx,dy){
+  const mask=treeMasks[o.variant*3+treeShape(o)];
+  if(!mask)return false;
+  const u=Math.floor(dx)+treeRootX-treeSway(o,elapsed)*(dy<-73?2:dy<-33?1:0),v=Math.floor(dy)+treeRootY;
+  return u>=0&&u<treeW&&v>=0&&v<treeH&&mask[v*treeW+u]!==0;
+}
 function pickScene(x,y){
-  const pt=unzoomPoint(x,y);x=pt.x;y=pt.y;
+  const world=screenToWorld(x,y),pt=unzoomPoint(x,y);x=pt.x;y=pt.y;
   const hits=[];
   for(const a of [player,...colony.pawns]){
     if(colony.dead(a)||a!==player&&!colony.atHome(a))continue;
@@ -9728,6 +9763,13 @@ function pickScene(x,y){
     const id=a===player?'player':a.id,look=DEVELOPER_TOOLS&&developerLooks.get(id),profile=actorAppearance(a);
     const bounds=profile&&characterArt?.bounds(look||profile.faceId,profile.bodyId,profile,visual.pose),left=bounds?.halfWidth??14,right=left,top=bounds?.height??48;
     if(x>=q.x-left&&x<=q.x+right&&y>=q.y-visual.z-top&&y<=q.y-visual.z+(bounds?.bottom??5))hits.push({id,depth:visual.x+visual.y,actor:true});
+  }
+  // The entire footprint wins over neighbouring sprites, even when the rock has shrunk.
+  if(!hits.length&&world.x>=0&&world.y>=0&&world.x<MW&&world.y<MH&&isExploredPoint(world)){
+    const cell=nodeIndex(world),node=nodeCells.get(cell);
+    if(node&&visibleNode(node))return node.id;
+    const site=colony.sites.find(s=>nodeIndex(s)===cell&&(s.amount||s.kind==='water'));
+    if(site)return site.id;
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
     if(!isExploredPoint(s)||s.amount===0&&s.kind!=='water')continue;const q=screenPos(s.x,s.y);
@@ -9744,13 +9786,17 @@ function pickScene(x,y){
       dx<23&&y>=q.y-buildingArtHeight(p)&&y<=q.y+10;
     if(hit)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});
   }
-  for(const o of objects){
-    if(!isExploredPoint(o)||!visibleNode(o))continue;const q=screenPos(o.x,o.y);
+  // Scan only the bands within reach of the tallest selectable sprite.
+  for(let band=Math.max(0,(world.y-12)>>4);band<=Math.min(featureBands.length-1,(world.y+12)>>4);band++)for(const o of featureBands[band]){
+    if(Math.abs(o.x-world.x)>12||!isExploredPoint(o)||!visibleNode(o))continue;
+    const q=screenPos(o.x,o.y);
     if(naturalNodes.has(o.id)){
-      const info=colony.nodeInfo(o);
-      const size=o.kind==='tree'?Math.max(.18,info.growth):o.kind==='rock'?Math.sqrt(info.amount/info.max):1;
-      const radius=o.kind==='tree'?46:19,height=o.kind==='tree'?110:o.kind==='rock'?27:21;
-      if(Math.abs(x-q.x)<=(y>q.y-16?Math.min(radius,19):radius)*size&&y>=q.y-height*size&&y<=q.y+5)hits.push({id:o.id,depth:o.x+o.y,actor:false});
+      const info=colony.nodeInfo(o),dx=x-q.x,dy=y-q.y;
+      const size=o.kind==='tree'?Math.max(.18,info.growth):o.kind==='rock'?Math.sqrt(info.amount/info.max):info.growth;
+      const height=o.kind==='tree'?110:o.kind==='rock'?27:21;
+      const hit=o.kind==='tree'&&info.amount?hitTree(o,dx,dy):
+        Math.abs(dx)<=19*size&&dy>=-height*size&&dy<=5;
+      if(hit)hits.push({id:o.id,depth:o.x+o.y,actor:false});
       continue;
     }
     const width=o.kind==='temple'?75:['ruins','waterfall','plaza','crystalGarden'].includes(o.kind)?60:o.kind==='shrine'?35:20;
@@ -10077,7 +10123,7 @@ function heroTarget(p){
   const at=nodeCells.get(idx(x,y)),node=at&&visibleNode(at)?at:naturalNodes.get(id);
   if(node&&visibleNode(node)){
     const info=colony.nodeInfo(node);
-    if(!info.amount)return {type:'setup',label:'生育中　あと'+info.wait+'秒'};
+    if(!info.amount)return {type:'setup',id:node.id,label:'生育中　あと'+info.wait+'秒'};
     return {type:'forage',id:node.id,label:node.kind==='tree'?'伐採する':node.kind==='berry'?'果実を摘む':'石材を採る　残り '+info.amount};
   }
   if((dirtHighlight||colony.tileCleanliness(x,y).types.some(v=>v.amount>=.5))&&colony.tileCleanliness(x,y).types.length)return {type:'clean',x,y,label:'掃除する'};
@@ -10100,7 +10146,7 @@ function heroStatus(){
 }
 function drawHeroBar(){
   const active=!!(colony.hero.job||player.path.length);
-  const target=pointer.x>0&&pointer.y>75&&pointer.y<640&&!inHud(pointer.x,pointer.y)&&!buildMode?heroTarget(pointer):null;
+  const target=hoverTask;
   if(!active&&!target)return;
   const x=302,y=581;
   hud(x,y,448,54,C.gold1);
@@ -10301,7 +10347,7 @@ function hudReadout(){
 }
 function paintHud(force,now){
   const key=[hudRevision,runToggle,colony.hero.job?.type,colony.hero.job?.phase,player.path.length,Math.round(pointer.x),Math.round(pointer.y),colony.enemies.length,scale,uiScale,paletteKey,simSpeed,cam.follow,cam.zoom,showGrid,muted,touchMoveMode,
-    hudHoverKey(),mapOpen,inventoryOpen,colonyOpen,buildMode,
+    hudHoverKey(),hoverTask?.label,mapOpen,inventoryOpen,colonyOpen,buildMode,
     selected.join(','),notificationTimer>0?notification:'',moveNotices.state().length,
     mouseSelect?.dragged?[mouseSelect.toX,mouseSelect.toY].join(','):''].join('|');
   if(!force&&previousHud===key&&now<hudSampleAt)return;
