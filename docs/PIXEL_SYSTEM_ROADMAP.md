@@ -2,8 +2,8 @@
 
 最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象　[a9263b8](https://github.com/takenoko-kun/grit-land_pixel/commit/a9263b887b5ad34f4362f5cff324e68d211a1006)。v0.36 上で Node.js 2,249項目、ブラウザ確認88項目に合格。<br>
-現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。実作業で5分野のポイントを獲得し、技術ツリーから手動習得。薬草畑、全10章の案内とWikiも更新。**<br>
+確認対象　[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4)。v0.36 上で Node.js 2,251項目、ブラウザ確認88項目に合格。<br>
+現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。建築の進捗と解体はマップに統合。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。実作業で5分野のポイントを獲得し、技術ツリーから手動習得。薬草畑、全10章の案内とWikiも更新。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4技術ツリー](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) ｜ [M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)
@@ -65,7 +65,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-004** 開発タブのゲーム内Wiki。操作、各機能の条件、詰まったときの対処法、検索としおり。全10分類・84記事。[確認手順](PIXEL_WIKI.md)
 - [x] **SYS-005** Wikiに攻略チャートと分野別データベースを追加。既存の攻略記事と検索を維持。
 - [x] **SYS-006** 集落経営と探索を実際の操作で覚えるチュートリアル。全10章、途中再開、目次、配置と作業進捗の案内。[手順と検証](PIXEL_TUTORIAL.md)
-- [x] **SYS-007** 下部から住民 C・仕事 Z・建物 B・施工 N・在庫 K・技術 T・医療 H・地図 M・記録 I・設定 Esc を直接開く。右には文明、世界・交易、家畜、外交、通知履歴、チュートリアル。Xは主人公の作業・移動を中止。
+- [x] **SYS-007** 下部から住民 C・仕事 Z・建物 B・在庫 K・技術 T・医療 H・地図 M・記録 I・設定 Esc を直接開く。右には文明、世界・交易、家畜、外交、通知履歴、チュートリアル。Xは主人公の作業・移動を中止。
   - 開いた画面は同じボタンか Esc で閉じる。設定に保存・音量と操作早見表、開発版「各種情報」に時間帯・天候のテストを移動。音量とミュートはブラウザに別保存。ゲーム保存は v19／集落 v21 を維持。
   - 通知は在籍人数、通常仕事の停止、施工・解体件数、備蓄不足、習得可能技術数、治療対象者、保存異常。備蓄不足は食料か飲水が在籍者1人あたり1個を下回った時点を暫定基準とする。
 - [x] **SYS-008** 主人公を画面中央に固定。WASD・矢印・右クリックで移動し、Rで走行。作業対象の右クリックで採集、運搬、建築・解体、農作業、加工、救護、掃除、消火などを実行。加工は予約が必要。
@@ -73,7 +73,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
   - 住民の基本移動は毎秒2.5→1.25マス。主人公は歩き2.8→5.6、走り4.6→9.2マス。標準作業速度の2倍、運搬は8個（食料6個）。収穫量や加工レシピは共通。野外の資源は SYS-010 の採集・再生ルールに従う。
   - 現行の保存形式を維持。再読込時は主人公の手作業を中断し、手荷物を足元に残す。再開は対象を右クリック。
 
-- [x] **SYS-009** 建物（B）を押すと下部メニューの真上に木壁・木扉・木床・寝床・製粉台・かまどを絵と木材数付きで表示。種類を選ぶまでは地図に設計図を置かない。施工（N）で進捗と解体を管理。寝床は家具作りの習得前は初期の固定枠のみ。建築の担当・資材・予約は既存の方式を維持。
+- [x] **SYS-009** 建物（B）を押すと下部メニューの真上に木壁・木扉・木床・寝床・製粉台・かまどを絵と木材数付きで表示。種類を選ぶまでは地図に設計図を置かない。マップで進捗と解体を管理。寝床は家具作りの習得前は初期の固定枠のみ。建築の担当・資材・予約は既存の方式を維持。
   - 木壁の始点を押して終点で離すと、斜めでも辺でつながる列を指定。ドラッグ中に建築できるマス数・必要な木材・除外数を表示。確定時に再判定し、赤い×の場所は飛ばす。右クリック・Esc で中止。設計図は現行のゲームv19／集落v21で保存。
 
 - [x] **SYS-010** 伐採時に木が倒れ、切り終えた跡地は通行と建築に使用可能。建物（B）→「苗木 水1」で、緑の印は野外の木1本を120秒で育成、金の印は既存の植林と同様に集落の森を600秒後に最大12回復。植えた後は経路と占有状態を更新。
@@ -89,6 +89,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-014** 野外の木と岩の接地点をマス中央に移動。集落の木材・石材採集地も足元を調整。資源のあるマス全体を選択でき、右クリックの採集先を[金色のひし形](images/system/resource-centers.png)で示す。成木は枝葉の透明部分を選択から除外。
 
 - [x] **SYS-015** 研究作業と担当欄を廃止。5分野各6技術の[技術ツリー](images/system/practice-tree.png)を追加。実作業で得たポイントをプレイヤーが使う。薬草畑は最初から指定可能。旧セーブの研究分を引き継ぎ、研究中の予約を解放。費用・効果・成長時間は仮値。[仕様と移行](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md)
+- [x] **SYS-016** 施工一覧と N キーを廃止。下部9項目の建物（B）に建築・解体件数を表示。[マップ上の建築操作](images/system/map-construction.png)に進捗と停止理由、建築取消・解体・解体取消、床と設備の切り替えを統合。完成した木扉は左クリックで開閉。初期の寝床は建物（B）から指定。
 
 ### M1 — 移動・時間・保存
 
@@ -168,7 +169,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 2026-12-12、全2,249項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
+- [x] **SYS-Q00** 2026-12-12、全2,251項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
 - [x] **SYS-Q01** 今回の変更の正常・異常・競合・取消・保存往復の試験を追加。以後も各変更で追加する。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** Linux Chromium で通常59.70 FPS、負荷時59.80 FPS。20人の模擬戦闘・農場・動物を別途計測。Windows 実機での長時間の描画とメモリは未測定。
@@ -189,11 +190,11 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-12（JST）　[a9263b8](https://github.com/takenoko-kun/grit-land_pixel/commit/a9263b887b5ad34f4362f5cff324e68d211a1006) で検証。
+2026-12-12（JST）　[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
-| colony-smoke --campaign（第8波まで） | 768 |
+| colony-smoke --campaign（第8波まで） | 770 |
 | hero-smoke | 36 |
 | bestiary-smoke | 1 |
 | visual-smoke | 46 |
@@ -220,7 +221,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | environment-smoke | 52 |
 | path-smoke（1,200地図を含む） | 5 |
 | population-smoke | 33 |
-| **合計** | **2,249/2,249** |
+| **合計** | **2,251/2,251** |
 
 Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の88項目と [Wiki全84記事と初期225件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
@@ -237,6 +238,8 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 [無人の部屋のブラウザ試験](../tests/rooms-browser.py)で旧セーブの屋根データを除去し、再保存・再読込後の室温と、カーソルを出し入れしたときの室内表示を開発版・単一HTML版で確認。旧版では屋根が再表示されることも比較。Windows・スマートフォン実機は未確認。
 
 [資源の選択試験](../tests/resources-browser.py)で、100・150・200%の木と岩の中心と四隅、採掘で縮んだ岩の手前側を開発版と単一HTML版で確認。変更前と全65,536マスの通行判定、7,980地点の資源ID・種類・所属マス、収集物24個のデータが一致。Windows・スマートフォン実機は未確認。
+
+[マップ建築の試験](../tests/map-construction-browser.py)で開発版と単一HTML版の配置、担当なし・木材不足・通常仕事停止、床と設備の選択、取消、扉の開閉、ドラッグ時の誤操作防止、解体指示の保存・復元を確認。タッチ操作は Chromium で再現。経路がない場合の表示と、進捗を調べても保存内容が変わらないことは colony-smoke で確認。チュートリアルは両版でマウスとタッチ操作の全10章を検証。Windows・スマートフォン実機は未確認。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -309,6 +312,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-013 | 屋根を廃止し、部屋の判定を雨よけに使用。旧セーブを移行。Node.js 2,195項目、Chromium 88項目、2版の部屋・透過・建築試験に合格。[a6b1e1f](https://github.com/takenoko-kun/grit-land_pixel/commit/a6b1e1f698eda2488f4af7d603088cf6586f1792) |
 | 2026-12-12 | SYS-014 | 資源の接地点、マス選択と採集先の表示を統一。Node.js 2,197項目、Chromium 88項目、2版の採集と保存試験に合格。[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6) |
 | 2026-12-12 | SYS-015 | 実作業による5分野30技術、薬草栽培と医療の連携、旧セーブ移行。Node.js 2,249項目、Chromium 88項目と技術・案内・Wikiを確認。[a9263b8](https://github.com/takenoko-kun/grit-land_pixel/commit/a9263b887b5ad34f4362f5cff324e68d211a1006) |
+| 2026-12-12 | SYS-016 | 施工画面を廃止。建築操作をマップに移し、寝床の案内とWikiを更新。Node.js 2,251項目、Chromium 88項目と2版のマップ建築・チュートリアルを確認。[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4) |
 
 次回記録テンプレート:
 
