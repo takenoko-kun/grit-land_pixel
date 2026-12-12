@@ -8977,13 +8977,17 @@ function loop(now){
 
 // Read-only views and temporary visual overrides for the external developer console.
 function configureDeveloperView(tab='game',header=0,live=false){
-  if(!DEVELOPER_TOOLS||!['game','characters','buildings','info'].includes(tab))return false;
-  const changed=tab!==developerTab,wasGame=developerTab==='game';developerTab=tab;developerLive=!!live;
+  if(!DEVELOPER_TOOLS||!['game','characters','buildings','info','wiki'].includes(tab))return false;
+  const changed=tab!==developerTab,wasGame=developerTab==='game';
+  const reading=tab==='wiki'||developerTab==='wiki';
+  developerTab=tab;developerLive=tab!=='wiki'&&!!live;
   developerHeaderHeight=Number.isFinite(header)?clamp(header,0,Math.max(0,innerHeight-1)):0;
   stage.style.display=tab==='game'?'':'none';resizeStage();
   if(changed){
     for(const key of Object.keys(keys))keys[key]=false;
-    cancelMouseSelection();buildMode=null;zoneAnchor=null;touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
+    cancelMouseSelection();
+    if(!reading){buildMode=null;zoneAnchor=null;}
+    touchPoints.clear();touchGesture=null;pointer.x=pointer.y=-999;acc=0;
     if(audioCtx&&wasGame!==(tab==='game')){
       try{const task=tab==='game'?audioCtx.resume():audioCtx.suspend();task?.catch?.(()=>{});}catch(e){}
     }
@@ -9476,6 +9480,7 @@ window.__game={
   save(){return saveGame();},load(){return loadGame();},toggleMap(){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
+  developerIcons(){return DEVELOPER_TOOLS?{masks:{...hudMasks},colors:{...hudPigments}}:null;},
   fieldGuide:DEVELOPER_TOOLS?{livestock,outfitNames,productNames,paintAnimalPlate,icon:goodsArt.frame,animal:faunaArt.frame}:null,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
@@ -9497,6 +9502,9 @@ document.getElementById('start').addEventListener('click',()=>{gameStarted=true;
 updatePalette();reveal();setupTitle(resumedGame);requestAnimationFrame(loop);
 })();
 </script>
+<link rel="stylesheet" href="dev/wiki.css" data-dev-only>
+<script src="dev/wiki-articles.js" data-dev-only></script>
+<script src="dev/wiki.js" data-dev-only></script>
 <script src="dev/debug-tools.js" data-dev-only></script>
 </body>
 </html>

@@ -3,9 +3,12 @@
 function buildRelease(html,artSource){
   const flag='const DEVELOPER_TOOLS = true;';
   const devScript='<script src="dev/debug-tools.js" data-dev-only></script>';
+  const wikiFiles=['<link rel="stylesheet" href="dev/wiki.css" data-dev-only>',
+    '<script src="dev/wiki-articles.js" data-dev-only></script>','<script src="dev/wiki.js" data-dev-only></script>'];
   const artScript='<script src="art/character-art.js"></script>';
   if(typeof artSource!=='string'||!artSource.includes('createCharacterArt')||/<\/script/i.test(artSource))throw Error('Valid runtime character art required');
-  if([flag,devScript,artScript,'<script>'].some(marker=>html.split(marker).length!==2))throw Error('Release markers changed: inspect the release build before exporting.');
+  if([flag,devScript,...wikiFiles,artScript,'<script>'].some(marker=>html.split(marker).length!==2))throw Error('Release markers changed: inspect the release build before exporting.');
+  for(const tag of wikiFiles)html=html.replace(tag,'');
   return html.replace(flag,'const DEVELOPER_TOOLS = false;').replace(devScript,'').replace(artScript,'').replace('<script>',()=>'<script>\n'+artSource+'\n;\n');
 }
 module.exports={buildRelease};

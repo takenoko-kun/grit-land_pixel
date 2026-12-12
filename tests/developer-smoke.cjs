@@ -61,7 +61,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   }
   const a=boot(html),g=a.game,root=a.doc.getElementById('developer-tools'),panel=root.querySelector('#dev-panel'),ws=a.win.__devWorkspace;
   check(!!root&&!!ws,'developer UI is mounted outside the game stage');
-  check(root.querySelectorAll('[data-tab]').map(x=>x.dataset.tab).join(',')==='game,characters,buildings,info','four external tabs in requested order');
+  check(root.querySelectorAll('[data-tab]').map(x=>x.dataset.tab).join(',')==='game,characters,buildings,info,wiki','five external tabs including Wiki');
   check(panel.hidden&&g.developerInfo().tab==='game'&&a.nodes.stage.style.top.includes('26px'),'game is default and viewport reserves header height');
   a.nodes.start.events.click();
   a.advance(100);const t0=g.getState().simTick;
@@ -347,6 +347,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const without=boot(html,true,'?release=1');
   check(!without.doc.getElementById('developer-tools')&&!without.win.__devCharacterArt&&without.nodes.stage.style.top==='50%','release preview does not mount tabs or reserve header');
   const built=release.buildRelease(html,artSource);
+  check(!built.includes('dev/wiki')&&!built.includes('data-dev-only'),'standalone release omits Wiki scripts and styles');
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');

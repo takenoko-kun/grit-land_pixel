@@ -1,0 +1,156 @@
+/* Confine handbook styles to the external workspace. */
+#dev-panel[data-view="wiki"] {
+  --wk-ink:#eaeede; --wk-dim:#adc2b8; --wk-warm:#f2d395; --wk-line:#344f47;
+  --wk-side:240px; --wk-gap:32px;
+  padding:0;overflow:hidden;background:#101f1e;
+}
+#dev-panel .wk-shell {max-width:1360px;height:100%;margin:auto;padding:0 clamp(18px,3.5vw,52px);display:flex;flex-direction:column;color:var(--wk-ink);line-height:1.65;font-size:15px}
+#dev-panel .wk-shell :is(h2,h3,p,ol) {margin:0}
+#dev-panel .wk-shell button {border:0;padding:0;background:none;display:inline-flex;align-items:center;gap:9px;color:inherit;text-align:left;line-height:1.5;min-width:0;font-size:inherit}
+#dev-panel .wk-shell button:hover {background:none;color:var(--wk-warm)}
+#dev-panel .wk-shell button:focus-visible {outline-offset:-2px}
+#dev-panel .wk-icon {width:18px;height:18px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
+#dev-panel .wk-pixel {width:22px;height:22px;flex:none;filter:drop-shadow(0 2px 0 #07131166)}
+#dev-panel .wk-bar {display:grid;grid-template-columns:var(--wk-side) minmax(0,1fr) auto;gap:var(--wk-gap);align-items:center;border-bottom:1px solid var(--wk-line);padding:17px 0}
+#dev-panel .wk-bar .wk-brand {font:700 23px/1.25 Georgia,serif;letter-spacing:.01em;color:#ffe2a8;white-space:nowrap;gap:13px}
+#dev-panel .wk-brand .wk-pixel {width:34px;height:34px}
+#dev-panel .wk-bar .wk-return,#dev-panel .wk-bottom button {padding:8px 13px 8px 16px;background:#203934;border:1px solid #46645a;font-size:14px;border-radius:5px}
+#dev-panel .wk-bar .wk-return:hover,#dev-panel .wk-bottom button:hover {background:#2d4b41;border-color:#778d72}
+#dev-panel .wk-search {background:#0b1919;display:flex;align-items:center;gap:12px;padding:0 13px;color:#96b2aa;border:1px solid #4e7067;border-radius:6px}
+#dev-panel .wk-search:focus-within {border-color:#dfb676;box-shadow:0 0 0 2px #d8b06d29}
+#dev-panel .wk-search input {width:100%;height:44px;border:none;background:none;min-width:0;outline:0;font:inherit;color:#faf7e6}
+#dev-panel .wk-search input::placeholder {color:#95afa7}
+#dev-panel .wk-search input::-webkit-search-cancel-button {display:none}
+#dev-panel .wk-search button {padding:10px 0}
+#dev-panel .wk-search kbd {padding:1px 7px;border:1px solid #49665c;background:#182e2a;border-radius:4px;font:14px/20px monospace}
+#dev-panel .wk-search button:not([hidden])+kbd {display:none}
+#dev-panel .wk-body {flex:1;min-height:0;display:grid;grid-template-columns:var(--wk-side) minmax(0,1fr);gap:var(--wk-gap)}
+#dev-panel .wk-body aside,#dev-panel .wk-scroll {overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#47635a transparent}
+#dev-panel .wk-body aside {border-right:1px solid var(--wk-line);padding:20px 14px 24px 0}
+#dev-panel .wk-body nav {display:flex;flex-direction:column;gap:3px}
+#dev-panel .wk-body nav h2 {color:#93b3a5;font-size:12px;letter-spacing:.12em;margin:14px 12px 5px}
+#dev-panel .wk-body nav button {padding:9px 11px;gap:12px;color:#d8e1d5;border-radius:4px;font-size:14px}
+#dev-panel .wk-body nav button:hover {background:#1a302d}
+#dev-panel .wk-body nav .wk-icon {width:22px;color:#abc4b5}
+#dev-panel .wk-body nav button[aria-current] {background:#2a4338;color:var(--wk-warm);box-shadow:inset 3px 0 #dbb471;font-weight:bold}
+#dev-panel .wk-body nav button[aria-current] .wk-icon {color:inherit}
+#dev-panel .wk-body nav small {margin-left:auto;color:#96b3a5;font-size:12px;font-variant-numeric:tabular-nums}
+#dev-panel .wk-main {padding:23px 10px 36px 0;min-width:0}
+#dev-panel .wk-main select {display:none}
+#dev-panel .wk-main main {outline:none}
+#dev-panel .wk-main .wk-answer {font-size:13px;color:var(--wk-warm)}
+#dev-panel .wk-main .wk-answer:not(:empty) {padding:0 0 8px}
+#dev-panel .wk-main:has(.wk-results,.wk-empty) .wk-answer {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+#dev-panel .wk-main footer {font-size:13px;margin:26px 0 0;color:#9bb6ab;border-top:1px solid var(--wk-line);padding-top:16px}
+#dev-panel .wk-hero {position:relative;isolation:isolate;overflow:hidden;background:#142d2b;border:1px solid #746849;border-radius:8px}
+#dev-panel .wk-hero canvas {z-index:-2;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 53%;image-rendering:pixelated;cursor:default}
+#dev-panel .wk-hero::before {content:"";z-index:-1;position:absolute;inset:0;background:linear-gradient(90deg,#0c1d21ed 0%,#0c1d21c9 32%,#0c1d2100 69%)}
+#dev-panel .wk-hero>div {padding:clamp(22px,2.4vw,38px)}
+#dev-panel .wk-kicker {font:bold 12px/1.5 "Yu Gothic",sans-serif;letter-spacing:.14em;color:#f2cb80}
+#dev-panel .wk-hero h2 {font-size:clamp(24px,2.2vw,33px);color:#fff0c9;margin:6px 0 4px;letter-spacing:.04em;text-shadow:0 2px 0 #102119}
+#dev-panel .wk-hero p {font-size:15px;color:#edf1dc;text-shadow:0 2px 3px #061415}
+#dev-panel .wk-hero .wk-cta {margin-top:20px;padding:9px 17px 9px 20px;gap:18px;border:1px solid #ffe29b;border-radius:4px;background:#efd097;color:#382b18;font-weight:bold;box-shadow:0 3px #89653d}
+#dev-panel .wk-hero .wk-cta:hover {background:#ffe3a8;color:#352616}
+#dev-panel .wk-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:24px 0 12px}
+#dev-panel .wk-heading.wk-top {margin-top:0}
+#dev-panel .wk-heading h2,#dev-panel .wk-heading h3 {font-size:19px;letter-spacing:.045em;color:#eee4c7}
+#dev-panel .wk-heading h2 small {color:var(--wk-dim);font-weight:400;font-size:14px;margin-left:7px}
+#dev-panel .wk-heading button {font-size:13px;color:var(--wk-warm);gap:4px}
+#dev-panel .wk-problems {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+#dev-panel .wk-problems button {background:#1b312d;border:1px solid var(--wk-line);border-radius:6px;padding:14px 16px;gap:14px;font-weight:600}
+#dev-panel .wk-problems .wk-pixel {height:27px;width:27px}
+#dev-panel .wk-problems .wk-icon,#dev-panel .wk-jump .wk-icon {margin-left:auto;color:#82a594;width:16px}
+#dev-panel .wk-short {display:flex;gap:8px;flex-wrap:wrap}
+#dev-panel .wk-short button {border:1px solid var(--wk-line);padding:9px 12px;background:#192d29;font-size:14px}
+#dev-panel .wk-short .wk-pixel {width:18px;height:18px}
+#dev-panel .wk-problems button:hover,#dev-panel .wk-short button:hover {border-color:#829878;background:#254039}
+#dev-panel .wk-alerts {padding:11px 18px;margin-bottom:16px;border:1px solid #956442;background:#34291f;border-radius:6px}
+#dev-panel .wk-alerts h2 {display:flex;align-items:center;gap:8px;color:#ffca87;font-size:15px}
+#dev-panel .wk-alerts .wk-jump {border-color:#6e5034}
+#dev-panel .wk-shell .wk-jump {display:flex;width:100%;padding:12px 8px;border-bottom:1px solid var(--wk-line);border-radius:0}
+#dev-panel .wk-shell .wk-jump:hover {background:#1c312d}
+#dev-panel .wk-shell mark {color:#ffe5a5;border-radius:2px;background:#74511d88}
+#dev-panel .wk-shell .wk-row {display:grid;grid-template-columns:132px 1fr auto;width:100%;align-items:baseline;gap:16px;border-top:1px solid var(--wk-line);border-radius:0;padding:16px 12px}
+#dev-panel .wk-row:hover {background:#192f2b}
+#dev-panel .wk-badge {color:#a3cbbb;font-size:13px}
+#dev-panel .wk-row strong {font-size:17px;line-height:1.6}
+#dev-panel .wk-row .wk-icon {color:var(--wk-warm);align-self:center}
+#dev-panel .wk-summary {display:block;margin-top:4px;color:#b6c9bf;font-size:14px;line-height:1.72}
+#dev-panel .wk-empty {background:#1e322e;padding:24px 20px;color:#c7d9ce;border-radius:6px}
+#dev-panel .wk-empty h3 {color:#f3dcac;margin-bottom:5px}
+#dev-panel .wk-main article {max-width:870px;margin:auto;padding:0 6px}
+#dev-panel .wk-trail,#dev-panel .wk-bottom {display:flex;align-items:center;gap:20px;color:var(--wk-dim);font-size:14px}
+#dev-panel .wk-trail button {padding:7px 0}
+#dev-panel .wk-trail button[data-pin] {margin-left:auto;border:1px solid #4e6358;padding:7px 12px}
+#dev-panel .wk-trail button[aria-pressed="true"] {color:var(--wk-warm)}
+#dev-panel .wk-trail button[aria-pressed="true"] svg {fill:currentColor}
+#dev-panel .wk-bottom {margin-top:24px;justify-content:space-between}
+#dev-panel .wk-main article h2 {font-size:clamp(22px,2vw,28px);margin:20px 0 15px;line-height:1.5;color:#f6e3b9}
+#dev-panel .wk-main .wk-lead {background:#213a31;font-weight:600;color:#eaf1da;border-left:3px solid #bdce8e;padding:14px 18px;font-size:16px;line-height:1.9}
+#dev-panel .wk-main ol {counter-reset:step;list-style:none;padding:0;margin:22px 0}
+#dev-panel .wk-main li {counter-increment:step;position:relative;margin:14px 0;padding-left:42px;font-size:16px;line-height:1.9}
+#dev-panel .wk-main li::before {content:counter(step);position:absolute;top:2px;left:0;width:27px;height:27px;text-align:center;line-height:27px;color:var(--wk-warm);background:#34483a;font-size:15px;font-weight:bold;border-radius:5px}
+#dev-panel .wk-table {overflow:auto;margin:18px 0;border:1px solid #3b574d;border-radius:5px}
+#dev-panel .wk-table table {border-collapse:collapse;width:100%;text-align:left;font-size:14px}
+#dev-panel .wk-table tr:nth-child(even) {background:#172b28}
+#dev-panel .wk-table :is(td,th) {padding:11px 15px;vertical-align:top;line-height:1.7}
+#dev-panel .wk-table th {background:#254037;color:#eed9ac}
+#dev-panel .wk-table td:first-child {font-weight:600;color:#c4ddcc;min-width:7em}
+#dev-panel .wk-note {display:flex;align-items:baseline;gap:10px;color:#e9d4a8;background:#322f22;border:1px solid #594d2e;border-radius:5px;padding:14px 16px;line-height:1.8}
+#dev-panel .wk-note svg {align-self:flex-start;margin-top:4px}
+@media(max-width:1000px){
+  #dev-panel[data-view="wiki"]{--wk-side:227px;--wk-gap:20px}
+  #dev-panel .wk-shell {padding:0 18px}
+  #dev-panel .wk-main {padding-right:6px}
+  #dev-panel .wk-body nav button {gap:8px;padding:9px 8px}
+  #dev-panel .wk-hero p {max-width:65%}
+  #dev-panel .wk-problems button {padding:13px 10px;gap:9px;font-size:14px}
+}
+@media(max-width:810px){
+  #dev-panel[data-view="wiki"]{--wk-gap:12px}
+  #dev-panel .wk-body {display:block}
+  #dev-panel .wk-body aside {display:none}
+  #dev-panel .wk-scroll {height:100%}
+  #dev-panel .wk-main {padding:13px 0 26px}
+  #dev-panel .wk-main select {display:block;width:100%;margin-bottom:14px}
+  #dev-panel .wk-bar {grid-template-columns:minmax(0,1fr) auto;padding:10px 0;gap:9px}
+  #dev-panel .wk-bar .wk-brand {font-size:21px;gap:8px}
+  #dev-panel .wk-brand .wk-pixel {width:27px;height:27px}
+  #dev-panel .wk-bar .wk-return {font-size:13px;padding:6px 10px}
+  #dev-panel .wk-search {grid-row:2;grid-column:1/-1;padding:0 10px;gap:7px}
+  #dev-panel .wk-search input {height:40px;font-size:16px}
+  #dev-panel .wk-search kbd {display:none}
+  #dev-panel .wk-search input::placeholder {font-size:13px}
+  #dev-panel .wk-main article {padding:0}
+  #dev-panel .wk-shell .wk-row {grid-template-columns:1fr auto;gap:4px 8px;padding:14px 4px}
+  #dev-panel .wk-row .wk-badge {grid-column:1/-1}
+}
+@media(max-width:600px){
+  #dev-panel .wk-shell {padding:0 12px;font-size:14px}
+  #dev-panel .wk-heading h2,#dev-panel .wk-heading h3 {font-size:17px}
+  #dev-panel .wk-hero>div {padding:19px 15px}
+  #dev-panel .wk-hero h2 {font-size:22px}
+  #dev-panel .wk-hero p {font-size:14px;max-width:72%}
+  #dev-panel .wk-hero canvas {object-position:78% 50%}
+  #dev-panel .wk-hero::before {background:linear-gradient(90deg,#0c1d21f5 0%,#0c1d21bd 55%,#0c1d2122 92%)}
+  #dev-panel .wk-problems {grid-template-columns:1fr;gap:7px}
+  #dev-panel .wk-problems button {padding:11px 15px}
+  #dev-panel .wk-trail {gap:9px;font-size:13px}
+  #dev-panel .wk-trail button[data-pin] {padding:6px 7px}
+  #dev-panel .wk-main :is(.wk-lead,li) {font-size:15px}
+  #dev-panel .wk-main li {padding-left:35px}
+  #dev-panel .wk-table :is(td,th) {padding:8px;min-width:5em}
+  #dev-panel .wk-table td:first-child {min-width:5.5em}
+}
+@media(max-width:365px){
+  #developer-tools #dev-tabs .dev-tab {font-size:11px;padding-inline:1px}
+  #dev-panel .wk-brand .wk-pixel {display:none}
+  #dev-panel .wk-bar .wk-brand {font-size:18px}
+  #dev-panel .wk-bar .wk-return {gap:4px;padding:6px}
+}
+@media(max-height:500px) and (max-width:810px){
+  #dev-panel .wk-bar {display:flex;padding:6px 0}
+  #dev-panel .wk-bar .wk-brand {display:none}
+  #dev-panel .wk-bar .wk-return {white-space:nowrap}
+  #dev-panel .wk-search {flex:1;min-width:0}
+}
