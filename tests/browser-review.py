@@ -179,6 +179,7 @@ def review(browser, url, out):
         page.reload(wait_until="load")
         page.wait_for_function("!!window.__game")
         check(page.evaluate("window.__game.getState().discovered.includes('temple')"), "real browser save reload")
+        check(page.locator("#start").inner_text() == "旅を続ける", "resume label for valid saves")
     finally:
         context.close()
 
@@ -193,6 +194,10 @@ def review(browser, url, out):
 
     context, page = start(844, 390, mobile=True)
     try:
+        game_box = page.locator("#game").bounding_box()
+        check(game_box["x"] >= -1 and game_box["y"] >= -1 and
+              game_box["x"] + game_box["width"] <= 845 and game_box["y"] + game_box["height"] <= 391,
+              "touch viewport fits including developer header")
         screenshot(page, "11-touch-landscape")
         page.locator("#dev-tab-characters").tap()
         screenshot(page, "15-developer-characters-mobile")
@@ -217,8 +222,47 @@ def review(browser, url, out):
         page.goto(release_url, wait_until="load")
         page.wait_for_function("!!window.__game")
         check(page.locator("#developer-tools").count() == 0, "release preview has no developer navigation")
+        screenshot(page, "00-title")
+        page.locator("#how-to").click()
+        check(page.locator("#guide").is_visible(), "control guide opens")
+        screenshot(page, "20-controls")
+        page.keyboard.press("Escape")
+        check(page.locator("#start").is_visible(), "Escape returns to title")
         page.locator("#start").click()
+        page.wait_for_timeout(200)
         screenshot(page, "16-release-preview")
+        page.mouse.click(*game_point(page, 1050, 672))
+        page.wait_for_function("window.__game.getState().buildMode === 'wall'")
+        check(True, "command bar opens construction")
+        page.keyboard.press("Escape")
+        page.mouse.move(*game_point(page, 115, 580))
+        page.wait_for_timeout(150)
+        screenshot(page, "21-roster")
+        page.mouse.move(*game_point(page, 455, 42))
+        page.wait_for_timeout(150)
+        screenshot(page, "22-stock")
+        page.keyboard.press("i")
+        page.wait_for_function("window.__game.getState().inventoryOpen")
+        screenshot(page, "23-collection")
+        page.keyboard.press("Escape")
+        page.wait_for_function("!window.__game.getState().inventoryOpen")
+        point = page.evaluate("""() => {
+            const g = window.__game;
+            g.setSpeed(0);
+            const p = g.colonyState().pawns[0];
+            return g.worldToScreen(p.x, p.y);
+        }""")
+        page.mouse.click(*game_point(page, point["x"], point["y"] - 14))
+        page.wait_for_function("window.__game.getState().selected.length === 1")
+        page.keyboard.press("c")
+        page.wait_for_function("window.__game.getState().colonyOpen")
+        page.mouse.click(*game_point(page, 72, 310))
+        page.wait_for_function("window.__game.defenseState().drafted === 1", timeout=3000)
+        check(page.evaluate("window.__game.getState().colonyOpen"), "selected resident actions stay accessible beside management")
+        screenshot(page, "24-resident-controls")
+        page.mouse.click(*game_point(page, 178, 310))
+        page.wait_for_function("window.__game.defenseState().drafted === 0", timeout=3000)
+        check(page.evaluate("window.__game.getState().colonyOpen"), "return to work keeps management open")
     finally:
         context.close()
     check(not errors, "no uncaught browser errors")
@@ -235,12 +279,13 @@ def review(browser, url, out):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default=str(ROOT / "artifacts" / "design-review"))
+    parser.add_argument("--executable", help="Use an installed Chromium executable")
     parser.add_argument("--url", help="Optional deployed page URL")
     args = parser.parse_args()
     out = Path(args.output).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, executable_path=args.executable)
         try:
             if args.url:
                 review(browser, args.url, out)
