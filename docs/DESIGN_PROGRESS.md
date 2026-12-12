@@ -381,3 +381,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-009](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で下部の建物（B）の上に6種の一覧と木材数を表示。施工状況は施工（N）に整理。配置前の半透明表示、木壁のドラッグ、赤い×による除外マスの表示を追加。建物の描画を再利用し、v0.34 のアート素材は変更なし。[168f9c1](https://github.com/takenoko-kun/grit-land_pixel/commit/168f9c1e245e2ac0532da5727c0d1db83a8f2144) で Chromium の80項目、2版の自動施工とタッチ入力を検証。実機の操作感は未確認。
 
 [SYS-010](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で木が倒れる動き、苗木の成長、岩の縮小、野生の果実の発芽・開花・成熟を採集状態に接続。「建物」に苗木と植林位置の表示を追加。既存の木・岩の描画を使用し、アート素材ファイルは変更なし。[8bb11d3](https://github.com/takenoko-kun/grit-land_pixel/commit/8bb11d3a9beb9754c4555d0c47e08a21ffc25c3e) で Chromium 80項目、開発版・単一HTML版の採集・植林・保存を確認。Windows とスマホ実機は未確認。
+
+[SYS-011](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で人物の手前の壁と扉を、上部24%・下部8pxの表示から影と土台を含む完全透過に変更。左右各48px・手前24pxに判定を拡張。屋根を外した部屋のマス枠は建築時のみ表示。開発版と単一HTML版の[画素比較・選択・再表示](../tests/cutaway-browser.py)をLinux Chromiumで確認。Windowsとスマートフォン実機は未確認。[e7335e9](https://github.com/takenoko-kun/grit-land_pixel/commit/e7335e9796d0f37c0f77e9a26710df34abfe8455)
