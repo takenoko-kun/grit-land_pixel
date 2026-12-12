@@ -440,7 +440,7 @@ function create(game,doc,source,returnToGame){
     const more=related[a.id]||same.sort((b,c)=>Math.abs(articles.indexOf(b)-articles.indexOf(a))-Math.abs(articles.indexOf(c)-articles.indexOf(a))).slice(0,3).map(b=>b.id);
     return '<article><div class="wk-trail"><button data-back>'+icon('back')+'戻る</button><button data-page="'+a.cat+'">'+categories[a.cat][0]+'</button>'+
       '<button data-pin aria-pressed="'+saved+'">'+star()+(saved?'しおり済み':'しおり')+'</button></div>'+
-      '<h2>'+highlight(a.title,q)+'</h2><p class="wk-lead">'+highlight(a.summary,q)+'</p>'+
+      '<h2>'+pix(categories[a.cat][1])+highlight(a.title,q)+'</h2><p class="wk-lead">'+highlight(a.summary,q)+'</p>'+
       '<ol>'+a.steps.map(s=>'<li>'+highlight(s,q)+'</li>').join('')+'</ol>'+
       (a.table?table(a.table,q):'')+(a.note?'<div class="wk-note">'+icon('alert')+'<span>'+highlight(a.note,q)+'</span></div>':'')+
       guideLink(a.id)+'<div class="wk-heading"><h3>関連する記事</h3></div>'+more.map(id=>jump(id,byId.get(id).title)).join('')+
