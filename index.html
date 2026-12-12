@@ -63,6 +63,7 @@
   #compact-ui .compact-card-list.two {grid-template-columns:repeat(2,minmax(0,1fr))}
   #compact-ui .compact-card {background:#20382e;border:1px solid #40594b;border-radius:5px;padding:7px;min-width:0;overflow-wrap:anywhere}
   #compact-ui .compact-card-title {font-size:14px;font-weight:600;color:#ece4cb}
+  #compact-ui .compact-item-icon {width:24px;height:24px;image-rendering:pixelated;vertical-align:middle;float:left;margin-right:7px}
   #compact-ui .compact-card-detail {font-size:13px;color:#c2d2bf;white-space:pre-wrap;margin:3px 0}
   #compact-ui .compact-card-actions {display:grid;gap:5px;margin-top:5px}
   #compact-ui .compact-card-actions:empty {display:none}
@@ -83,7 +84,7 @@
   <div id="boot">
     <div class="card">
       <h1>GRIT-LAND</h1>
-      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.16.4</div>
+      <div class="sub">森の遺跡と小さな集落 · ビジュアル更新 0.17.3</div>
       <p>古い森の奥には、まだ誰も知らない道が続いている。</p>
       <p>左クリックで選択、右クリックで移動。WASDで視点、ホイールまたは＋・－でズーム。タッチ操作も利用できます。</p>
       <p>遺跡を探索しながら、三人の住民が資源を集める小さな集落を見守りましょう。Cキーで集落管理を開けます。</p>
@@ -174,6 +175,7 @@ let developerTab='game',developerHeaderHeight=0,developerLive=false;
 const developerLooks=new Map();
 // The accepted stick-limb art is part of the game, independent of the debug workspace.
 const characterArt=window.GritCharacterArt?.createCharacterArt(document)||null;
+const itemArt=window.GritCharacterArt?.createItemArt(document)||null;
 function characterAppearance(id){return characterArt?.appearanceFor(id)||null;}
 function actorAppearance(actor){return characterAppearance(actor===player?'player':actor.id);}
 let scale=1;
@@ -3224,7 +3226,10 @@ function drawFlourSack(x,y){
 }
 function drawGroundStack(s){
   const {x,y}=groundStackPos(s),P=isoLocal(x,y),n=Math.min(3,Math.max(1,Math.ceil(s.amount/3)));drawShadow(x,y,8);
-  if(s.kind==='wood'){
+  if(itemArt?.has(s.kind)){
+    const light=characterLightTone(activeLight);
+    for(let i=0;i<n;i++){const q=P(-4+i*4,0,0);itemArt.draw(ctx,s.kind,q[0]-8,q[1]-15-(i===2?2:0),light);}
+  }else if(s.kind==='wood'){
     for(let i=0;i<n;i++){
       const v=-4+i*4,z=i%2*3;timberBlock(P,-8,v,8,v+4,z,z+4,C.wood2,C.wood1,C.wood1);
       isoPoly(P,[[8,v,z],[8,v+4,z],[8,v+4,z+4],[8,v,z+4]],color(C.wood3));const q=P(8,v+2,z+2);rect(q[0],q[1],1,1,color(C.wood1));
@@ -3681,7 +3686,7 @@ function drawStockOverlay(){
   pixelText('品目',385,220,14,color(C.gold1));
   for(let i=0;i<columns.length;i++)pixelText(columns[i][1],515+i*65,220,13,color(C.gold1),'center');
   const rows=colony.inventorySummary();
-  rows.forEach((s,i)=>{const y=245+i*34;rect(374,y,532,31,'#1c302e');pixelText(colony.labels[s.kind],385,y+13,15,'#e8dfbd');
+  rows.forEach((s,i)=>{const y=245+i*34;rect(374,y,532,31,'#1c302e');resourceIcon(382,y+7,s.kind);pixelText(colony.labels[s.kind],405,y+8,14,'#e8dfbd');
     columns.forEach(([k],j)=>pixelText(String(k==='site'?s.plot+s.order:s[k]),515+j*65,y+12,16,k==='ground'?color(C.gold1):'#e0e9d2','center'));});
   pixelText('予約は未取得・未消費の確保分（総量の内数）。',375,456,13,'#b9c7ae');
   const st=colony.stockpileView();pixelText('備蓄区域 '+st.zones.length+' / '+st.cells.length+'タイル · 保管 '+st.cells.reduce((n,c)=>n+c.used,0)+' / '+st.cells.reduce((n,c)=>n+c.capacity,0)+'（野営地は別）',375,478,12,'#b9c7ae','left',530);
@@ -4168,6 +4173,7 @@ function drawInventoryOverlay(){panel(420,170,440,380,C.gold1);pixelText('旅の
 function inHud(x,y){return hudRegions.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);}
 function hud(x,y,w,h,accent=C.gold0){panel(x,y,w,h,accent);hudRegions.push({x,y,w,h});}
 function resourceIcon(x,y,kind){
+  if(itemArt?.draw(ctx,kind,x,y-1))return;
   if(kind==='wood'){rect(x,y+3,15,7,'#5d422e');rect(x+1,y+3,11,2,'#be8b54');rect(x+11,y+4,4,5,'#d2b17d');rect(x+12,y+5,2,2,'#8b6846');}
   else if(kind==='stone'){poly([[x,y+10],[x+2,y+4],[x+7,y+1],[x+13,y+4],[x+16,y+10],[x+9,y+13],[x+3,y+12]],'#9eaa9f','#4b5b56');rect(x+5,y+3,5,2,'#c8cabb');}
   else if(kind==='flour'){poly([[x+5,y],[x+11,y],[x+10,y+4],[x+14,y+9],[x+13,y+13],[x+3,y+13],[x+2,y+9],[x+6,y+4]],'#d6c7a6','#70644f');rect(x+5,y+4,6,1,'#907b5b');rect(x+4,y+8,3,3,'#f0e5c6');}
@@ -4634,7 +4640,9 @@ function compactCardList(id,rows,view){
     if(!row){
       const el=document.createElement('div'),title=document.createElement('div'),detail=document.createElement('div'),actions=document.createElement('div');
       el.className='compact-card';title.className='compact-card-title';detail.className='compact-card-detail';actions.className='compact-card-actions';
-      el.setAttribute?.('data-card',data.key);el.appendChild(title);el.appendChild(detail);el.appendChild(actions);parent.appendChild(el);
+      el.setAttribute?.('data-card',data.key);
+      if(data.icon&&itemArt?.has(data.icon)){const c=document.createElement('canvas');c.width=c.height=16;c.className='compact-item-icon';c.setAttribute?.('aria-hidden','true');c.setAttribute?.('data-item-icon',data.icon);itemArt.draw(c.getContext('2d'),data.icon,0,0);el.appendChild(c);}
+      el.appendChild(title);el.appendChild(detail);el.appendChild(actions);parent.appendChild(el);
       row={el,title,detail,actions,buttons:new Map()};entries.set(data.key,row);
     }
     compactCardText(row.title,data.title||'');row.title.hidden=!data.title;
@@ -4723,7 +4731,7 @@ function renderCompactManager(){
     }
   }else if(view==='stock'){
     title='在庫内訳';info='予約は総量に含まれる未取得・未消費の確保分です。';
-    for(const s of colony.inventorySummary())rows.push({key:'stock:'+s.kind,title:colony.labels[s.kind]+'　総量 '+s.total,detail:'保管 '+s.stock+' / 地面 '+s.ground+' / 運搬 '+s.cargo+'\n現場 '+(s.plot+s.order)+' / 予約 '+s.reserved});
+    for(const s of colony.inventorySummary())rows.push({key:'stock:'+s.kind,icon:s.kind,title:colony.labels[s.kind]+'　総量 '+s.total,detail:'保管 '+s.stock+' / 地面 '+s.ground+' / 運搬 '+s.cargo+'\n現場 '+(s.plot+s.order)+' / 予約 '+s.reserved});
   }else if(view==='research'){
     const v=colony.developmentState();title='文明発展・研究';info='製粉台 '+v.stations.length+'台 / 技能以外の一律速度上昇なし';
     for(const c of v.categories){

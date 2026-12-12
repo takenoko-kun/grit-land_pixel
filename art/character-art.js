@@ -253,17 +253,142 @@ function diagonalHead(head,back){
 const handTip=mask('.s. sSS .s.');
 const shoeFront=mask('oKo ooo');
 const shoeSide=mask('oKKo oooo');
-const cargoFront=mask('....ooooo.... ..oMMMMMMMo.. .oMNNNNNNMMo. oMMMMMMMMMMMo oMbMbMbMbMbMo oMMMMMMMMMMMo oMbMbMbMbMbMo .oMMMMMMMMMo. ..ooooooooo..');
-const cargoSide=mask('...ooooo..... .oMMMMMMo.... oMNNNNMMMo... oMMMMMMMbo... oMbMbMMMbo... oMMMMMMMbo... oMbMbMMMbo... .oMMMMMbo.... ..oooooo.....');
-const cargoBack=mask('..oooooo.. .oMNNMMMo. oMMMMMMMo oMbMbMbMo oMMMMMMMo .ooooooo.');
-// Harvested wheat is a tied sheaf, not a wooden crate.
-const grainFront=mask('..N..N..N.. .NM.NM.NM.. .MNNMNNMN.. ..M.N.M.N.. ..MMMMMM... ..oBBBBBo.. ...MMMMM... ...mbmbm... ....mmm....');
-const grainSide=mask('...N.N.N... ..NMNMNM... ..MNMNMN... ...MMMN.... ...oBBBo... ...MMMM.... ....mmm....');
-const grainBack=mask('..N.N.N.. .NMNMNM.. .MMMMMM.. ..oBBBo.. ..MMMM... ...mmm...');
-// Tied cloth sack with a folded lip. Distinct silhouette from grain and crates.
-const flourFront=mask('...oNNo... ...oBBo... ..oNNNMo.. .oNNMMMMo. .oNNMMMMo. oNNMMmMMMo oNMMMMMMmo .oMMMMMmo. ..oooooo..');
-const flourSide=mask('..oNNo.. ..oBBo.. .oNNMMo. .oNMMMo. oNNMMmMo oNMMMMmo .oMMMmo. ..oooo..');
-const flourBack=mask('..oNNo.. ..oBBo.. .oNMMMo. oNMMMMMo oMMMMMmo .oMMMmo. ..oooo..');
+// Shared item artwork, independent of quantities, quality and inventory rules.
+// 16x16 transparent native cell. The small carry view samples the same mask.
+const ITEM_SIZE=16;
+function itemSpec(id,name,ink,rows){
+ const palette=Object.freeze(Object.fromEntries(['o','s','m','h','a','b'].map((k,i)=>[k,ink[i]||ink[2]])));
+ const mask=rows.trim().split(/\s+/);
+ if(mask.length>16||mask.some(r=>r.length>16||/[^.osmhab]/.test(r))||ink.some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error('invalid item art '+id);
+ return Object.freeze({id,name,palette,rows:Object.freeze(mask)});
+}
+const ITEM_ART=Object.freeze([
+ itemSpec('wood','木材',['#473529','#80563b','#ae7f4d','#d7b37b','#b99060','#704a31'],`
+ ...............
+ ...............
+ ...hhhhhhho....
+ ..hmmmmmmmha...
+ .osssssssomha..
+ .ommmmmmmomaa..
+ ..ossssssohao..
+ ...oooooooao...
+ .....hhhhhhho..
+ ...hhmmmmmmhma.
+ ..osssssssomaa.
+ ..ommmmmmmomaa.
+ ...ossssssohao.
+ ....oooooooao..
+ ...............
+ `),
+ itemSpec('stone','石材',['#394743','#677774','#96a39a','#c2ccba','#7f9087','#acb9ac'],`
+ ...............
+ ......ooo......
+ ....oohhhoo....
+ ...ohhhhmmao...
+ ..ohhmmmaaaso..
+ .ohhmmmmaaasso.
+ .ommmmaaasssso.
+ ..omaaassssso..
+ ...ooooooosso..
+ .......oooo....
+ .......ohhho...
+ .....ohhmmaao..
+ .....ommaassso.
+ ......ooooooo..
+ ...............
+ `),
+ itemSpec('food','食料',['#543e2d','#92643d','#c6975b','#edc990','#b56a54','#819955'],`
+ ...............
+ ......b.b......
+ ....bhhhha.....
+ ...ohhhhhhao...
+ ..ohmhhmhaaoo..
+ ..ohmmmhmaaao..
+ .ooohhhhooaaoo.
+ .ohhhhhhhhhhao.
+ .ommmmmmmmmmao.
+ .osmsmsmsmsmso.
+ ..ommmmmmmmmo..
+ ..osmsmsmsmso..
+ ...ossssssso...
+ ....ooooooo....
+ ...............
+ `),
+ itemSpec('water','飲水',['#30454a','#477685','#73a9b6','#b7dada','#bc9962','#706044'],`
+ ...............
+ ......oooo.....
+ .....oaaaao....
+ .....oabbbo....
+ .....ohhmmo....
+ ....ohhhmmso...
+ ...ohhhmmmmsso.
+ ..ohhmmmmmmmsso
+ ..ohmmmmmmmmsso
+ ..ohmmmmmmmmsso
+ ..ommmmmmmssso.
+ ...ommmmmssso..
+ ....ossssso....
+ .....ooooo.....
+ ...............
+ `),
+ itemSpec('grain','小麦',['#634a2d','#a77d39','#cfaa52','#eed28a','#765338','#d5bf81'],`
+ ....h...h...h..
+ ...hmh.hmh.hmh.
+ ...mhm.mhm.mhm.
+ ....hm..hm..hm.
+ ...hmh.hmh.hmh.
+ ....m...m...m..
+ ....m...m...m..
+ .....m..m..m...
+ .....m..m..m...
+ .....aaaaaa....
+ .....ohhhho....
+ ......mmm......
+ ......sms......
+ .....s.m.s.....
+ ...............
+ `),
+ itemSpec('flour','小麦粉',['#675c48','#a79a7b','#d5c5a1','#f1e5c8','#926d43','#b8ac8f'],`
+ ...............
+ .....ohhho.....
+ .....ohhmo.....
+ ......oao......
+ ....ooaaaoo....
+ ...ohhhhhmmo...
+ ..ohhhmmmmmsso.
+ .ohhhmmmmmmssso
+ .ohhmmmmmmmssso
+ .ohhmmmmmmmssso
+ .ohmmmmmmmmssso
+ ..ommmmmmmssso.
+ ...osssssssso..
+ ....oooooooo...
+ ...............
+ `)
+]);
+const itemById=new Map(ITEM_ART.map(s=>[s.id,s]));
+function itemPixels(spec,w=ITEM_SIZE,h=ITEM_SIZE){
+ if(!spec||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16||h>16)return null;
+ const full=Array(256).fill(null),mw=Math.max(...spec.rows.map(r=>r.length)),left=Math.floor((16-mw)/2),top=16-spec.rows.length;
+ for(let y=0;y<spec.rows.length;y++){const row=spec.rows[y];for(let x=0;x<row.length;x++)if(row[x]!=='.')full[(top+y)*16+left+x]=spec.palette[row[x]];}
+ if(w===16&&h===16)return full;
+ return Array.from({length:w*h},(_,i)=>full[Math.floor((Math.floor(i/w)+.5)*16/h)*16+Math.floor((i%w+.5)*16/w)]);
+}
+function paintItem(g,spec,x=0,y=0,light='#f4efd7'){
+ const px=itemPixels(spec);if(!px)return false;const tone=toneOf(light),colors=new Map();
+ for(let j=0;j<16;j++)for(let i=0;i<16;){const col=px[j*16+i];if(!col){i++;continue;}let e=i+1;while(e<16&&px[j*16+e]===col)e++;
+  if(!colors.has(col))colors.set(col,tint(col,tone));g.fillStyle=colors.get(col);g.fillRect(Math.round(x)+i,Math.round(y)+j,e-i,1);i=e;
+ }return true;
+}
+function createItemArt(doc){
+ const cache=new Map(),limit=96;
+ return {has:id=>itemById.has(id),limit,get size(){return cache.size;},
+  frame(id,light='#f4efd7'){const spec=itemById.get(id);if(!spec)return null;const key=id+'|'+toneOf(light).join(',');if(cache.has(key))return cache.get(key);
+   const c=doc.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.imageSmoothingEnabled=false;paintItem(g,spec,0,0,light);
+   if(cache.size>=limit)cache.delete(cache.keys().next().value);cache.set(key,c);return c;},
+  draw(g,id,x,y,light='#f4efd7'){const c=this.frame(id,light);if(!c)return false;g.imageSmoothingEnabled=false;g.drawImage(c,Math.round(x),Math.round(y));return true;}
+ };
+}
 function toneOf(light){
  if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
@@ -336,6 +461,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const arms=[{x:-armSpread,y:reachY+(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)},{x:armSpread,y:reachY-(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)}];
  if(side||diagonal){arms[0].x=-4+Math.round(step*4);arms[1].x=5-Math.round(step*4);}
  const loadX=side?7:diagonal?4:0,loadY=bodyY+Math.min(4,body.length-2);
+ function stampCargo(x,y){const w=back?10:side?11:13,h=back?7:9,px=itemPixels(itemById.get(kind),w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const col=px[j*w+i];if(col)dot(x-Math.floor(w/2)+i,y+j,'o',{o:col});}}
  if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
  // Work gestures use independently articulated one-pixel arms.
  // The tool handle starts at the moving hand; the object never becomes inventory.
@@ -428,7 +554,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  };
  // Far arm underneath clothing. Front and back both keep their arm tips visible.
  arm(0,!carrying);
- if(carrying&&back)stamp(kind==='grain'?grainBack:kind==='flour'?flourBack:cargoBack,loadX+4,loadY);
+ if(carrying&&back)stampCargo(loadX+4,loadY);
  // Optional renderer-only decoration is applied at the same depth as the body.
  // The regular game never supplies a layer resolver. The original mask and limbs
  // stay untouched, and the near arm, carried item and tools are still drawn over it.
@@ -446,7 +572,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  if(!carrying)arm(1);
  else{
   arm(1,false);
-  if(!back){stamp(kind==='grain'?(side?grainSide:grainFront):kind==='flour'?(side?flourSide:flourFront):(side?cargoSide:cargoFront),loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
+  if(!back){stampCargo(loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
   else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
  }
  const headX=side?2:diagonal?1:0;
@@ -539,7 +665,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS,resolveLayer=null){
   }
  };
 }
-const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
+const exported={ITEM_SIZE,ITEM_ART,itemSpec,itemPixels,paintItem,createItemArt,createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
 if(global?.document)global.GritCharacterArt=exported;
 else if(typeof module==='object'&&module.exports)module.exports=exported;
 })(typeof window==='undefined'?null:window);
