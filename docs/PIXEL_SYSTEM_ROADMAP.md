@@ -2,8 +2,8 @@
 
 最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象　[a6b1e1f](https://github.com/takenoko-kun/grit-land_pixel/commit/a6b1e1f698eda2488f4af7d603088cf6586f1792)。v0.36 上で Node.js 2,195項目、ブラウザ確認88項目に合格。<br>
-現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。伐採・植苗・採掘・野生の果実を反映。全10章の実践チュートリアルとWikiも更新。**<br>
+確認対象　[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6)。v0.36 上で Node.js 2,197項目、ブラウザ確認88項目に合格。<br>
+現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。全10章の実践チュートリアルとWikiも更新。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) ｜ [M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)
@@ -86,6 +86,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 - [x] **SYS-013** 屋根の表示と独立した屋根判定を廃止。雨よけは室内だけに適用。旧セーブは室温を保って移行。Wiki・環境画面・建物見本を更新。[環境の仕様](PIXEL_SYSTEM_ENV_PROGRESS.md)
 
+- [x] **SYS-014** 野外の木と岩の接地点をマス中央に移動。集落の木材・石材採集地も足元を調整。資源のあるマス全体を選択でき、右クリックの採集先を[金色のひし形](images/system/resource-centers.png)で示す。成木は枝葉の透明部分を選択から除外。
+
 ### M1 — 移動・時間・保存
 
 - [x] **SYS-100** 256×256タイルの地形、アイソメトリック座標変換、A*経路探索、基本障害物回避。
@@ -164,7 +166,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 2026-12-12、全2,195項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
+- [x] **SYS-Q00** 2026-12-12、全2,197項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
 - [x] **SYS-Q01** 今回の変更の正常・異常・競合・取消・保存往復の試験を追加。以後も各変更で追加する。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** Linux Chromium で通常59.70 FPS、負荷時59.80 FPS。20人の模擬戦闘・農場・動物を別途計測。Windows 実機での長時間の描画とメモリは未測定。
@@ -185,14 +187,14 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-12（JST）　[a6b1e1f](https://github.com/takenoko-kun/grit-land_pixel/commit/a6b1e1f698eda2488f4af7d603088cf6586f1792) で検証。
+2026-12-12（JST）　[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
 | colony-smoke --campaign（第8波まで） | 769 |
 | hero-smoke | 31 |
 | bestiary-smoke | 1 |
-| visual-smoke | 44 |
+| visual-smoke | 46 |
 | developer-smoke | 199 |
 | wiki-smoke（記事・検索・状況別の案内・データベース・材料見積もり） | 138 |
 | system-long-run | 15 |
@@ -216,7 +218,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | environment-smoke | 52 |
 | path-smoke（1,200地図を含む） | 5 |
 | population-smoke | 33 |
-| **合計** | **2,195/2,195** |
+| **合計** | **2,197/2,197** |
 
 Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の88項目と [Wiki全84記事と初期199件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
@@ -231,6 +233,8 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 [透過のブラウザ試験](../tests/cutaway-browser.py)で開発版と単一HTML版を検証。200%で壁の上部が人物に重なる範囲の画素が建築前と一致。下部は描画され、扉の開閉で変化する。旧版と描画命令を比較し、両方向の壁と閉扉で不透明度24%の部分だけが除かれたことを確認。通行、100・150・200%でのクリック範囲、移動後の再表示を確認。Windows・スマートフォン実機での確認は未実施。
 
 [無人の部屋のブラウザ試験](../tests/rooms-browser.py)で旧セーブの屋根データを除去し、再保存・再読込後の室温と、カーソルを出し入れしたときの室内表示を開発版・単一HTML版で確認。旧版では屋根が再表示されることも比較。Windows・スマートフォン実機は未確認。
+
+[資源の選択試験](../tests/resources-browser.py)で、100・150・200%の木と岩の中心と四隅、採掘で縮んだ岩の手前側を開発版と単一HTML版で確認。変更前と全65,536マスの通行判定、7,980地点の資源ID・種類・所属マス、収集物24個のデータが一致。Windows・スマートフォン実機は未確認。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -299,6 +303,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-011 | 壁と扉の完全透過・範囲拡大・クリック判定を反映。Node.js 2,191項目、Chromium 88項目と2版の透過試験に合格。[e7335e9](https://github.com/takenoko-kun/grit-land_pixel/commit/e7335e9796d0f37c0f77e9a26710df34abfe8455) |
 | 2026-12-12 | SYS-012 | 上部だけを完全透過。旧版の壁と扉の下部8pxと開閉表示を復元。Node.js 2,191項目、Chromium 88項目と2版の透過試験に合格。[0587ba8](https://github.com/takenoko-kun/grit-land_pixel/commit/0587ba8382d0cc1b89ca4380a350acca85b10e29) |
 | 2026-12-12 | SYS-013 | 屋根を廃止し、部屋の判定を雨よけに使用。旧セーブを移行。Node.js 2,195項目、Chromium 88項目、2版の部屋・透過・建築試験に合格。[a6b1e1f](https://github.com/takenoko-kun/grit-land_pixel/commit/a6b1e1f698eda2488f4af7d603088cf6586f1792) |
+| 2026-12-12 | SYS-014 | 資源の接地点、マス選択と採集先の表示を統一。Node.js 2,197項目、Chromium 88項目、2版の採集と保存試験に合格。[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6) |
 
 次回記録テンプレート:
 
