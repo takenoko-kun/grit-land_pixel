@@ -435,7 +435,10 @@ function createWorkspace(game,doc,win){
       '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
   }
   function infoHTML(){
-    return top('各種情報','シミュレーションの現在値を読み取り専用で確認できます。画面を切り替えてもゲームを再起動しません。')+
+    return top('各種情報','時間帯と天候を切り替えて表示を確認できます。変更は今のゲームと保存データに反映されます。')+
+      '<section class="dev-section"><h2>時間帯・天候のテスト</h2><div class="dev-controls">'+
+      '<label>時間帯 <select data-scene="timeMode"><option value="auto">自動</option><option value="morning">朝</option><option value="day">昼</option><option value="dusk">夕</option><option value="night">夜</option></select></label> '+
+      '<label>天候 <select data-scene="weather"><option>晴れ</option><option>雨</option><option>霧</option></select></label></div></section>'+
       '<section class="dev-section"><div data-info-metrics></div></section><div class="dev-info-cols"><section class="dev-section"><h2>資源・予約</h2><div data-info-stock></div></section><section class="dev-section"><h2>世界・表示</h2><div data-info-world></div></section></div><section class="dev-section"><h2>光源・人物への照明</h2><div data-info-lighting></div></section><section class="dev-section"><h2>資源採集地点</h2><div data-info-sites></div></section><section class="dev-section"><h2>作業予約</h2><div data-info-reservations></div></section><section class="dev-section"><h2>ランドマーク</h2><div data-info-landmarks></div></section><section class="dev-section"><h2>開発版と公開版</h2><p class="dev-muted">このタブは開発専用です。<a class="dev-release-link" href="?release=1">タブなしの表示を開く</a>（表示確認用。実際の配布では専用ビルドを使用）。</p></section>';
   }
   function drawCharacters(){
@@ -514,6 +517,9 @@ function createWorkspace(game,doc,win){
       }
       update('[data-building-live]',table(['区画ID','種類','座標','状態','資材','施工'],d.plots.map(p=>tr([p.id,p.label||p.kind,pos(p),({empty:'未指定',planned:'設計図・施工中',built:'完成'})[p.status]||p.status,p.materials+'/'+p.cost,pct(p.progress/p.seconds*100)]))));
     }else{
+      for(const select of panel.querySelectorAll('[data-scene]')){
+        if(select!==doc.activeElement)select.value=state[select.dataset.scene];
+      }
       const metrics=[['シミュレーションTick',fmt(state.simTick)],['速度',state.simSpeed===0?'停止':state.simSpeed+'倍'],['住民',fmt(c.pawns.length)],['探索',pct(state.exploration)],['発見',state.discovered.length+'/'+state.reachable.length],['直近ゲーム画面FPS',Number.isFinite(state.fps)?Math.round(state.fps):'—']];
       update('[data-info-metrics]','<div class="dev-metrics">'+metrics.map(([k,v])=>'<div class="dev-metric"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('')+'</div>');
       update('[data-info-stock]',table(['資源','在庫','予約'],Object.entries(c.stock).map(([k,v])=>tr([labels[k]||k,fmt(v),k==='wood'?fmt(c.woodReserved):k==='food'?fmt(c.mealsReserved):k==='water'?fmt(c.drinksReserved):'—']))));
@@ -572,6 +578,11 @@ function createWorkspace(game,doc,win){
   });
   root.addEventListener('change',e=>{
     const el=e.target;
+    if(active==='info'&&el.dataset.scene){
+      if(el.dataset.scene==='timeMode')game.setTime(el.value);
+      if(el.dataset.scene==='weather')game.setWeather(el.value);
+      refresh();return;
+    }
     if(el.dataset.setting){
       const k=el.dataset.setting;
       if(k==='orientation')orientation=+el.value;

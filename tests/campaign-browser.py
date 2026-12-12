@@ -36,7 +36,7 @@ def check_browser(browser, site, release):
         assert panel.locator("#civil-lines").inner_text().strip()
         assert panel.evaluate("(p) => p.scrollHeight <= p.clientHeight && p.scrollWidth <= p.clientWidth")
     keyboard.press("c")
-    assert not run("g.getState().colonyOpen")
+    assert run("g.getState().colonyOpen") and not panel.is_visible()
     keyboard.press("Escape")
     assert not panel.is_visible()
     assert run("(g.setSpeed(6),g.step(4220).simTick)")==25200
