@@ -319,7 +319,7 @@ const css=[guideStyle,
  '.dev-brand{align-self:center;display:flex;align-items:center;gap:8px;margin-right:3px;font-weight:700;letter-spacing:.04em;white-space:nowrap}.dev-brand small{font-size:10px;color:var(--accent);border:1px solid #766848;padding:1px 5px;border-radius:3px}',
  '#dev-tabs{display:flex;gap:4px;align-items:end;flex:1;min-width:0}.dev-tab{border:1px solid var(--line);border-bottom:0;background:#25362f;color:#c5d0c3;border-radius:5px 5px 0 0;padding:8px 18px;font:inherit;white-space:nowrap;cursor:pointer}.dev-tab[aria-selected="true"]{background:#394b38;color:#f6e3ae;border-color:#8c996d;box-shadow:inset 0 2px var(--accent);font-weight:700}.dev-tab:hover{background:#405148}.dev-head-note{align-self:center;color:var(--muted);font-size:11px;padding-bottom:3px;white-space:nowrap}',
  '#dev-panel{position:fixed;inset:var(--dev-header,52px) 0 0;background:#12201d;overflow:auto;overscroll-behavior:contain;padding:20px 24px 32px;scrollbar-color:#516758 #172522;}',
- '.dev-content{max-width:1500px;margin:auto}.dev-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}.dev-title h1{font-size:25px;margin:0 0 5px;color:#f3e5bd}.dev-title p{margin:0;color:var(--muted);font-size:13px}.dev-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dev-controls label{display:flex;align-items:center;gap:6px;color:#c6d3c7;white-space:nowrap}',
+ '.dev-content{max-width:1500px;margin:auto}.dev-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}.dev-title h1{font-size:25px;margin:0 0 5px;color:#f3e5bd}.dev-title p{margin:0;color:var(--muted);font-size:13px}.dev-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dev-controls label[hidden]{display:none}.dev-controls label{display:flex;align-items:center;gap:6px;color:#c6d3c7;white-space:nowrap}',
  '#developer-tools button:not(.dev-tab),#developer-tools select{font:inherit;color:var(--text);background:#31463a;border:1px solid #64765f;padding:7px 10px;border-radius:4px;cursor:pointer}#developer-tools button:not(.dev-tab):hover{background:#435740}#developer-tools button:focus-visible,#developer-tools select:focus-visible,#developer-tools input:focus-visible{outline:2px solid #e6cd8d;outline-offset:2px}',
  '.dev-status{color:#cdd8c7;font-size:12px;white-space:nowrap}.dev-section{margin-top:24px}.dev-section h2{font-size:17px;margin:0 0 10px;color:#eadbb1}.dev-muted{font-size:12px;color:var(--muted)}',
  '.dev-card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:13px;min-width:0}.dev-card h2,.dev-card h3{margin:0 0 6px;color:#f2e5c2;font-size:16px}.dev-card p{font-size:13px;color:#b8c9ba;margin:6px 0}.dev-chip{display:inline-block;border:1px solid #71815c;color:#e1cd97;padding:2px 6px;border-radius:3px;font-size:12px;margin-right:6px}',
@@ -422,7 +422,7 @@ function createWorkspace(game,doc,win){
   }
   function paintEnemy(c,i,phase,focus){
     const e=book.entries[i],g=c.getContext('2d'),w=c.width,h=c.height;
-    const a=e?plates.frame(i,orientation,enemyPose,phase,night):catalogue.raiderFrame(i-34,orientation,enemyPose==='idle'?8:phase);
+    const a=e?plates.frame(i,orientation,enemyPose,phase,night,attackSlot):catalogue.raiderFrame(i-34,orientation,enemyPose==='idle'?8:phase);
     const base=e?a.height-12:44,large=e?.group===3,animal=e?.group===2;
     const scale=focus?(large?1:animal?2:2.5):(large?.5:1);
     const x=w/2,y=focus?122:52;
@@ -436,15 +436,17 @@ function createWorkspace(game,doc,win){
     const radius=focus?(animal?27:23):11;
     g.fillStyle='#17202888';g.fillRect(x-radius,y-1,radius*2,3);g.fillRect(x-radius*.7,y-2,radius*1.4,5);
     g.drawImage(a,Math.round(x-a.width*scale/2),Math.round(y-base*scale),Math.round(a.width*scale),Math.round(a.height*scale));
-    if(e&&enemyPose==='attack'&&phase>=3&&phase<=5){
-      const t=orientation*Math.PI/4;
-      for(let j=-3;j<4;j++){
-        const z=t+j*.16,r=(focus?39:16)+(phase-3)*3;
-        g.fillStyle=phase===5?'#ffbd5266':'#ffefb4';g.fillRect(Math.round(x+r*Math.cos(z)),Math.round(y-h*.25+r*.7*Math.sin(z)),focus?3:1,focus?2:1);
-      }
-    }
+  }
+  function updateMoves(){
+    const control=panel.querySelector('[data-setting="attackSlot"]');
+    if(!control)return;
+    const e=book.entries[chosen];
+    control.parentElement.hidden=!e||enemyPose!=='attack';
+    control.innerHTML=e?e.attacks.map((a,i)=>'<option value="'+i+'">'+(i+1)+' · '+a.name+'</option>').join(''):'';
+    control.value=String(attackSlot);
   }
   function updateEnemy(){
+    updateMoves();
     const e=book.entries[chosen],b=panel.querySelector('[data-entry="'+chosen+'"]');
     for(const item of panel.querySelectorAll('[data-entry]'))item.setAttribute('aria-pressed',String(item===b));
     panel.querySelector('[data-index]').textContent=e?'No. '+String(chosen+1).padStart(2,'0'):'旧版';
@@ -453,7 +455,7 @@ function createWorkspace(game,doc,win){
     panel.querySelector('[data-focus]').setAttribute('aria-label',b.textContent+'の拡大表示');
   }
   const catalogue=game.fieldGuide;
-  let sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
+  let attackSlot=0,sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
   const dirs=['right','front-right','front','front-left','left','back-left','back','back-right'];
   const directions=['右','右下','下','左下','左','左上','上','右上'];
   function guideNav(){
@@ -473,6 +475,7 @@ function createWorkspace(game,doc,win){
       choice('orientation','向き',directions.map((v,i)=>[i,v]),orientation)+
       (enemies?choice('enemyPose','動作',section===4?[['idle','待機'],['walk','歩行']]:Object.entries(book.poses),enemyPose):dress?choice('walk','姿勢',[['yes','歩行'],['no','待機']],walk?'yes':'no'):
         choice('pose','動作',[['idle','待機'],['walk','歩行'],['feed','採食'],['work','運搬・歩行']],animalPose))+
+      (enemies?'<label hidden>攻撃パターン <select data-setting="attackSlot"></select></label>':'')+
       choice('night','照明',[['day','昼'],['night','夜']],night?'night':'day')+
       '<label><input data-setting="sequence" type="checkbox" '+(sequence?'checked':'')+'> アニメーション</label>'+
       (dress?'':'<button data-action="next-frame">1コマ進む</button><span data-frame></span>')+
@@ -487,11 +490,12 @@ function createWorkspace(game,doc,win){
       card('data-flying="bluebird"',80,58,'青い小鳥','試作')+card('data-flying="butterfly"',80,58,'蝶','試作')+'</div>';
   }
   function drawGuide(){
-    const phase=animTick%8;
+    const frames=sheet==='enemies'&&enemyPose==='attack'?16:8;
+    const phase=animTick%frames;
     const count=panel.querySelector('[data-frame]');
     const still=sheet==='enemies'&&section===4&&enemyPose==='idle';
     if(count){
-      count.textContent=still?'静止':(phase+1)+' / 8';
+      count.textContent=still?'静止':(phase+1)+' / '+frames;
       panel.querySelector('[data-action="next-frame"]').disabled=still;
     }
     if(sheet==='enemies'){
@@ -521,7 +525,7 @@ function createWorkspace(game,doc,win){
     const people=game.developerInfo().actors;
     const dirs=[['front','下'],['front-right','右下'],['right','右'],['back-right','右上'],['back','上'],['back-left','左上'],['left','左'],['front-left','左下']];
     return top('キャラクター','顔10種類と棒状の手足を正式採用。住民ごとに顔・身長・体型・髪色が異なります。')+guideNav()+
-    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）'],...art.actions.map(a=>[a.id,a.label+'（'+a.tool+'）'])].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
+    '<div class="dev-controls"><label>試着する人物 <select data-actor>'+actorOptions()+'</select></label><label>向き <select data-face>'+dirs.map(([id,n])=>'<option value="'+id+'" '+(face===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>動作 <select data-preview-pose>'+[['idle','待機'],['walk','歩行（8コマ）'],['carry','運搬'],['carry-walk','運搬歩行（8コマ）'],['bow','攻撃・弓'],['club','攻撃・棍棒'],...art.actions.map(a=>[a.id,a.label+'（'+a.tool+'）'])].map(([id,n])=>'<option value="'+id+'" '+(previewPose===id?'selected':'')+'>'+n+'</option>').join('')+'</select></label><button data-action="reset-look">元の顔に戻す</button><button data-action="reset-all">全員を元に戻す</button></div>'+
     '<section class="dev-section"><h2>現在の人物・個体差</h2><p class="dev-muted">同じ縮尺で比較できます。下の向き・動作の設定は全身表示に共通です。</p><div class="dev-individual-grid">'+people.map(a=>{
       const p=a.profile;if(!p)return '';
       const d=art.getDesign(p.faceId);
@@ -553,7 +557,8 @@ function createWorkspace(game,doc,win){
     const phase=animTick%art.walkFrames;
     const animated=art.actions.some(a=>a.id===previewPose);
     const actionPhase=previewPose==='sleep'||previewPose==='rest'?Math.floor(animTick/3)%8:phase;
-    const pose=previewPose==='walk'?'walk-'+phase:previewPose==='carry-walk'?'carry-'+phase:animated?previewPose+'-'+actionPhase:previewPose;
+    const battle=previewPose==='bow'||previewPose==='club';
+    const pose=battle?previewPose+'-'+(animTick%16):previewPose==='walk'?'walk-'+phase:previewPose==='carry-walk'?'carry-'+phase:animated?previewPose+'-'+actionPhase:previewPose;
     const info=game.developerInfo(),people=info.actors;
     const target=people.find(p=>p.id===targetId)||people[0];
     function drawPerson(c,person,direction,p){
@@ -563,7 +568,7 @@ function createWorkspace(game,doc,win){
     }
     for(const c of panel.querySelectorAll('canvas[data-person]'))drawPerson(c,people.find(p=>p.id===c.dataset.person),face,pose);
     for(const c of panel.querySelectorAll('canvas[data-direction]'))drawPerson(c,target,c.dataset.direction,pose);
-    for(const c of panel.querySelectorAll('canvas[data-walk-frame]'))drawPerson(c,target,face,(animated?previewPose:previewPose==='carry-walk'?'carry':'walk')+'-'+c.dataset.walkFrame);
+    for(const c of panel.querySelectorAll('canvas[data-walk-frame]'))drawPerson(c,target,face,battle?previewPose+'-'+(2*c.dataset.walkFrame):(animated?previewPose:previewPose==='carry-walk'?'carry':'walk')+'-'+c.dataset.walkFrame);
     for(const c of panel.querySelectorAll('canvas[data-life-action]')){const a=c.dataset.lifeAction;drawPerson(c,target,face,a+'-'+(['sleep','rest'].includes(a)?Math.floor(animTick/3)%8:phase));}
     for(const c of panel.querySelectorAll('canvas[data-sprite]')){
       const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.imageSmoothingEnabled=false;
@@ -664,7 +669,7 @@ function createWorkspace(game,doc,win){
   root.addEventListener('click',e=>{
     const category=e.target.closest?.('[data-section]'),entry=e.target.closest?.('[data-entry]');
     if(active==='characters'&&sheet==='enemies'&&category){
-      section=+category.dataset.section;
+      section=+category.dataset.section;attackSlot=0;
       chosen=section===4?34:book.entries.find(e=>e.group===section).index;
       if(section===4&&enemyPose!=='idle')enemyPose='walk';
       const scroll=panel.scrollTop;
@@ -709,7 +714,8 @@ function createWorkspace(game,doc,win){
       if(k==='orientation')orientation=+el.value;
       if(k==='sequence')sequence=el.checked;
       if(k==='night')night=el.value==='night';
-      if(k==='enemyPose')enemyPose=el.value;
+      if(k==='enemyPose'){enemyPose=el.value;animTick=0;updateMoves();}
+      if(k==='attackSlot'){attackSlot=+el.value;animTick=0;}
       if(k==='large'){largeAnimals=el.checked;panel.querySelector('.wildlife-set').classList.toggle('enlarged',largeAnimals);}
       if(k==='pose')animalPose=el.value;
       if(k==='walk')walk=el.value==='yes';
@@ -728,7 +734,12 @@ function createWorkspace(game,doc,win){
   win.addEventListener('resize',syncLayout);
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
-  win.setInterval(()=>{if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods'&&!(sheet==='enemies'&&section===4&&enemyPose==='idle'))){animTick++;drawCharacters();}},100);
+  let halfBeat=false;
+  win.setInterval(()=>{
+    halfBeat=!halfBeat;
+    if(halfBeat&&!(sheet==='enemies'&&enemyPose==='attack'||sheet==='people'&&['bow','club'].includes(previewPose)))return;
+    if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods'&&!(sheet==='enemies'&&section===4&&enemyPose==='idle'))){animTick++;drawCharacters();}
+  },50);
   setTab(['#wiki','#wiki-db','#wiki-chart'].includes(win.location.hash)?'wiki':'game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }

@@ -230,7 +230,7 @@ function animationPose(walking,phase,carrying=false){
 function normalizePose(p){
  if(p==='walk-a')return 'walk-0';if(p==='walk-b')return 'walk-4';
  if(p==='carry-a')return 'carry-0';if(p==='carry-b')return 'carry-4';
- return typeof p==='string'&&(p==='idle'||p==='carry'||/^(walk|carry)-[0-7]$/.test(p)||ACTION_IDS.has(p.slice(0,-2))&&/-[0-7]$/.test(p))?p:'idle';
+ return typeof p==='string'&&(p==='idle'||p==='carry'||/^(bow|club)-(\d|1[0-5])$/.test(p)||/^(walk|carry)-[0-7]$/.test(p)||ACTION_IDS.has(p.slice(0,-2))&&/-[0-7]$/.test(p))?p:'idle';
 }
 // Projection and tailoring are invariant over the entire animation cycle.
 // Cache the pixel masks by source object, including custom face galleries.
@@ -464,11 +464,15 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  let leg=height?HEIGHTS[height].pixels-body.length-head.length+3:d.leg;
  if(leg<5&&height){const n=5-leg;body=body.filter((_,i)=>i<body.length-2-n||i>=body.length-2);leg=5;}
  const bend=['forage','draw-water','sow','harvest'].includes(action)?2:action==='sweep'?1:0;
- const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
+ const bow=pose.startsWith('bow-'),combat=bow||pose.startsWith('club-');
+ const beat=combat?Number(pose.split('-')[1]):0;
+ const pull=combat?[0,.2,.4,.6,.8,.9,1,1,.5,0,0,0,0,0,0,0][beat]:0;
+ const follow=combat?[0,0,0,0,0,0,0,0,.5,1,1,.9,.7,.45,.2,0][beat]:0;
+ const bob=combat?Math.round(follow*(bow?-1:2)-pull):moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
  const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
  const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
  const spread=build?Math.max(2,Math.round(width/4)):3;
- const stride=moving?Math.round(step*(side?5:diagonal?4:1)):0;
+ const stride=combat?Math.round(follow*3+pull):moving?Math.round(step*(side?5:diagonal?4:1)):0;
  const feet=side||diagonal?
   [{x:-2-stride,lift:phase<4?lift:0},{x:2+stride,lift:phase>=4?lift:0}]:
   [{x:-spread-Math.round(step),lift:phase<4?lift:0},{x:spread+Math.round(step),lift:phase>=4?lift:0}];
@@ -490,7 +494,17 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  const striking=['chop','mine','hammer','demolish'].includes(action);
  const near=side?5:diagonal?7:Math.round(width/2)+1;
  const swingX=[2,3,5,6,7,6,4,2][phase],swingY=[-6,-9,-11,-5,5,7,3,-2][phase];
- if(striking){
+ if(combat){
+  const depth=side?0:back?-1:1;
+  const x=near+Math.round((side?6:3)*(pull+follow)),y=armY+Math.round(depth*follow*3);
+  if(bow){
+   arms[1]={x,y:y-Math.round(3*pull+2*follow)};
+   arms[0]={x:x-2-Math.round(7*pull+4*follow),y:arms[1].y+1};
+  }else{
+   arms[1]={x,y:y+Math.round(3*follow-9*pull)};
+   arms[0]={x:-near+Math.round(4*pull-2*follow),y:armY+Math.round(4*pull-3*follow)};
+  }
+ }else if(striking){
   arms[1]={x:Math.min(15,near+swingX-2),y:armY+swingY};
   arms[0]={x:Math.max(-8,arms[1].x-4),y:arms[1].y+3};
  }else if(action==='sweep'){
@@ -523,7 +537,24 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  }
  function drawTool(){
   const hand=arms[1],x=hand.x,y=hand.y;
-  if(striking){
+  if(bow){
+   for(const z of [-1,1]){
+    toolLine(x+2,y,x+1,y+z*4,'J');toolLine(x+1,y+z*4,x-2,y+z*8,'E');
+    toolLine(x-2,y+z*8,arms[0].x,y,'U');
+   }
+   if(beat<11){
+    const tail=arms[0].x+Math.max(0,beat-8)*4;
+    toolLine(tail,y,tail+10,y,'W');toolDot(tail+10,y,'U');
+   }
+  }else if(combat){
+   const angle=-1.05-1.1*pull+1.45*follow;
+   for(let j=0;j<10;j++){
+    const u=x+Math.round(j*Math.cos(angle)),v=y+Math.round(j*Math.sin(angle));
+    const w=j<5?0:j<8?1:2;
+    toolLine(u-w,v,u+w,v,'J');toolDot(u-w,v,'E');toolDot(u+w+1,v,'q');
+   }
+   if(beat>=8&&beat<=11)for(let j=0;j<6;j++)toolDot(x+8+Math.round(Math.sin(j*.6)*2),y+j-6,'U');
+  }else if(striking){
    const ax=[-3,-1,3,6,6,5,2,-2][phase],ay=[-7,-9,-8,-4,2,5,5,0][phase];
    const tx=Math.min(19,x+ax),ty=Math.min(-4,y+ay);
    toolLine(x,y,tx,ty,'b');toolLine(x,y-1,tx,ty-1,'B');
@@ -733,7 +764,7 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  if(!outfit&&id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
  if(!outfit&&id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
  if(outfit)headwear();
- if(action&&!isReclining(pose))drawTool();
+ if(combat||action&&!isReclining(pose))drawTool();
  if(isReclining(pose)){
   // Reproject the approved head/body pixels onto an isometric reclining axis.
   // The center, rather than the standing foot, is the resting anchor.

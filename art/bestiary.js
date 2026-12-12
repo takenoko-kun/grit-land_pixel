@@ -41,25 +41,82 @@ const col={
 
 const {sin,cos,round,min,max,abs}=Math;
 const sides=[-1,1],colors=new Map();
+// Each row pairs a silhouette/prop with a timed gesture and a localized accent.
+const repertoire={
+ thief:'短剣 小走り:dash 切り返し:rise くるり斬り:spin',
+ raider:'棍棒 振り下ろし:slam 横払い:sweep 飛び込み:jump',
+ archer:'弓 早射ち:quick 引き絞り:draw 跳ね射ち:volley',
+ scout:'短剣 踏み込み:thrust 跳び越し:jump 返し刃:sweep',
+ guard:'盾 押し出し:block 盾下ろし:slam 盾払い:sweep',
+ knight:'長剣 袈裟斬り:cut 切り上げ:rise 大回転:spin',
+ merc:'長剣 突き:thrust 横薙ぎ:sweep 打ち込み:slam',
+ savage:'斧 かち上げ:rise 跳び割り:jump 大振り:cut',
+ mage:'杖 星灯り:star 氷の花:frost 光の輪:ring',
+ chief:'斧 一文字:sweep 大上段:slam 旋風:spin',
+ goblin:'棍棒 ぽこん:cut ころりん:spin ぴょん:jump',
+ orc:'斧 体当たり:block 振り割り:slam なぎ払い:sweep',
+ kobold:'槍 駆け込み:dash つんつん:thrust すくい上げ:rise',
+ troll:'拳 げんこつ:slam 両手打ち:clap どすん:quake',
+ lizard:'槍 突進:dash 上段突き:thrust 尻尾回し:tail',
+ skeleton:'長剣 空振り斬り:cut 骨返し:rise 一回転:spin',
+ zombie:'拳 腕伸ばし:thrust よろめき:dash 両手つかみ:clap',
+ ghost:'霊気 ふわり:float 灯火:star 波紋:ring',
+ elf:'弓 木の葉射ち:draw 風切り:quick 舞い射ち:volley',
+ bull:'角 角突き:dash かち上げ:rise 地ならし:quake',
+ wolf:'牙 飛びつき:jump かぷり:bite 爪払い:claw',
+ dire:'牙 駆け抜け:dash 深噛み:bite 遠吠え:howl',
+ bear:'前脚 熊手払い:claw のしかかり:slam 咆哮:howl',
+ boar:'牙 突進:dash すくい上げ:rise 足踏み:quake',
+ spider:'糸 糸かけ:web 飛びつき:jump 挟み込み:clap',
+ scorpion:'鋏 鋏打ち:clap 尾の一撃:sting 横薙ぎ:claw',
+ wyvern:'翼 急降下:dive 羽ばたき:gust 吐息:breath',
+ drake:'尻尾 尻尾払い:tail 噛みつき:bite 地響き:quake',
+ king:'王笏 王様ぽこん:slam 王冠跳び:jump 一回転:spin 星降り:star 号令:howl',
+ warlord:'大盾 盾突進:block 盾落とし:slam 大薙ぎ:sweep 雄叫び:howl 地響き:quake',
+ guardian:'石腕 石拳:thrust 両腕打ち:clap 地割れ:quake 石の輪:ring 鉄槌:slam',
+ giant:'大樹 枝払い:sweep 根踏み:quake 葉吹雪:gust 森の光:star 大跳躍:jump',
+ lich:'王杖 鬼火:star 氷晶:frost 魔法陣:ring 浮遊:float 星の嵐:gust',
+ dragon:'竜 炎の息:breath 尻尾薙ぎ:tail 翼風:gust 飛び込み:dive 竜の咆哮:howl'
+};
+for(const e of entries){
+ const [tool,...moves]=repertoire[e.id].split(' ');
+ e.tool=tool;e.attacks=moves.map(m=>{const [name,kind]=m.split(':');return {name,kind};});
+}
+function gesture(kind,f){
+ const is=(...keys)=>keys.includes(kind);
+ const peak=is('dash','quick','bite','claw')?6:is('slam','quake','draw','dive','breath','frost')?10:8;
+ const q=f/peak,after=max(0,(f-peak)/(15-peak));
+ const wind=q<.68?sin(q*2.31):max(0,(1-q)/.32);
+ const push=q<1?max(0,(q-.68)/.32):1-after*after*(3-2*after);
+ const lift=is('jump','dive','volley','float')?sin(Math.PI*min(1,f/(peak+2)))*(kind==='dive'?7:5):0;
+ const twist=is('spin','tail')?sin(f*Math.PI*2/15):0;
+ const high=is('rise','howl','star','gust','sting'),low=is('slam','jump','dive','quake','cut');
+ const casting=is('draw','quick','volley','star','frost','ring','web','breath');
+ return {kind,is,wind,push,peak,after,lift,twist,casting,
+   step:push*(casting?1:is('dash','bite','dive')?7:4)-wind*2,
+   bob:lift+push*(high?3:low?-2:0)+wind*(low?1:-2),
+   hand:round((high?4:low?-9:-3)*wind+(high?-10:low?3:-4)*push),
+   angle:-1.1+wind*(high?1.9:-1.1)+push*(high?-.5:low?1.8:1.1)+twist*2.5};
+}
 function pigment(c){
   let value=colors.get(c);
   if(value===undefined){value=parseInt(c.slice(1),16);colors.set(c,value);}
   return value;
 }
-function create(doc){
+function create(doc,limit=320){
   // The gallery and the simulation own separate bounded caches.
-  const cache=new Map(),limit=320;
-  function frame(i,d,pose,phase,night=false){
-    const spec=entries[i],k=((((i*8+d)*5+poseKeys.indexOf(pose))*8+phase)*2)+Number(night);
+  const cache=new Map();
+  function frame(i,d,pose,phase,night=false,variant=0){
+    const spec=entries[i],k=((((i*8+d)*5+poseKeys.indexOf(pose))*16+phase)*5+variant)*2+Number(night);
     if(cache.has(k))return cache.get(k);
-    const c=render(doc,spec,d,pose,phase,night);
+    const c=render(doc,spec,d,pose,phase,night,variant);
     if(cache.size>=limit)cache.delete(cache.keys().next().value);
     cache.set(k,c);return c;
   }
   return {frame,limit,count:()=>cache.size};
 }
 const poseKeys=Object.keys(poses);
-function render(doc,s,d,pose,f,night){
+function render(doc,s,d,pose,f,night,variant){
  const {id,group,coat,trim}=s,boss=group===3,beast=group===2;
  const width=boss?154:beast?94:64,height=boss?122:beast?78:68;
  const c=doc.createElement('canvas');c.width=width;c.height=height;
@@ -68,18 +125,20 @@ function render(doc,s,d,pose,f,night){
  const axis=[1,.7,0,.7,1,.7,0,.7][d],back=d>4,profile=axis===1,mirror=d>=3&&d<=5;
  const depth=[0,1,1,1,0,-1,-1,-1][d];
  const t=f*Math.PI/4,walk=pose==='walk',stride=walk?sin(t):0,flap=round(cos(t)*2);
- const swing=pose==='attack'?[0,-.35,-.5,.65,1,.7,.3,0][f]:0;
+ const move=pose==='attack'?gesture(s.attacks[variant].kind,f):null;
+ const swing=move?move.push-.5*move.wind:0;
  const ouch=pose==='hit'?[.4,1,.83,.62,.33,.2,.1,0][f]:0;
  const sit=pose==='death'?[0,.08,.29,.48,.73,.84,.95,1][f]:0;
- const hop=round((walk?abs(stride):.55*sin(t))-swing*depth*2-ouch*2);
+ const hop=move?round(move.bob-swing*depth):round((walk?abs(stride):.55*sin(t))-swing*depth*2-ouch*2);
  const unit=boss?({king:1.5,warlord:1.8,lich:1.75,dragon:2.25}[id]||2):1;
- const drift=round((swing*5-ouch*4)*axis);
+ const drift=move?round(move.step*axis+move.twist*3):round((swing*5-ouch*4)*axis);
  let ox=0,oy=0;
  // Round shared edges, rather than individual widths, for fractional boss scales.
  function r(x,y,w,h,color){
    x=round(x)+ox;y=round(y)+oy;
    const left=width/2+round(x*unit),right=width/2+round((x+round(w))*unit);
    const top=height-12+round(y*unit),end=height-12+round((y+round(h))*unit);
+   if(left>=width||right<=0)return;
    const paint=pigment(color);
    for(let v=max(0,top);v<min(height,end);v++)
      pixels.fill(paint,v*width+max(0,left),v*width+min(width,right));
@@ -153,13 +212,28 @@ function render(doc,s,d,pose,f,night){
    }
    if(cape&&!back)mantle();
    function arm(z){
-     const reach=z===1?swing:0;
-     const ex=z*(body+2)+round(z*stride*2+reach*8*axis),ey=-6+round(z*stride*3-reach*(6-depth*3))+(id==='troll'?4:0);
+     const active=move&&(is('guard','warlord')?z===-1:z===1||move.is('clap','quake','draw','volley','quick'));
+     let ex=z*(body+2)+round(z*stride*2),ey=-6+round(z*stride*3)+(id==='troll'?4:0);
+     if(active){
+       ex+=round(move.push*(axis*4-z*(move.is('clap')?6:1))-move.wind*2+move.twist*4);
+       ey+=move.hand+round(depth*move.push*2);
+       if(z<0&&move.is('draw','quick','volley'))ex+=round(9-3*move.wind);
+     }
      line(z*4,j+2,ex,ey,O,2);line(z*4,j+2,ex,ey,col[bones?'snow':coat][2]);
      puff(ex,ey,id==='troll'?3:2,id==='troll'?3:2,helm?'blue':skin);
-     if(id==='archer'&&z===1){
+     if(active&&z===1&&['短剣','長剣','槍','斧','棍棒','王笏'].includes(s.tool)){
+       const blade=s.tool.endsWith('剣'),length=s.tool==='短剣'?6:10;
+       const ux=cos(move.angle),uy=sin(move.angle),tx=ex+round(ux*length),ty=ey+round(uy*length);
+       line(ex,ey,tx,ty,O,3);line(ex+1,ey,tx+1,ty,blade?col.ice[2]:col.oak[2]);
+       if(blade)line(ex+2*ux-2*uy,ey+2*uy+2*ux,ex+2*ux+2*uy,ey+2*uy-2*ux,col.gold[2]);
+       else if(s.tool==='斧')line(tx-uy*3,ty+ux*3,tx+uy*3,ty-ux*3,col.ice[2],3);
+       else if(s.tool==='王笏')star(tx,ty);
+       else puff(tx,ty,2,2,s.tool==='槍'?'ice':'oak');
+     }
+     if((id==='archer'||move&&id==='elf')&&z===1){
        for(const k of sides){line(ex+3,ey,ex,ey+k*7,O,2);line(ex+3,ey,ex,ey+k*7,col.gold[2]);}
-       line(ex,ey-6,ex,ey+6,W);
+       if(move)for(const k of sides)line(ex,ey+k*6,ex-round(move.wind*6),ey,W);
+       else line(ex,ey-6,ex,ey+6,W);
      }
      if(is('guard','warlord')&&z===-1){
        puff(ex,ey-2,5,6,'blue');r(ex-3,ey-2,7,1,W);r(ex,ey-5,1,7,W);puff(ex,ey-2,2,2,'gold');
@@ -169,7 +243,7 @@ function render(doc,s,d,pose,f,night){
        puff(ex+4,ey-13,3,3,'gold');star(ex+4,ey-13);star(ex+8,ey-16+flap);
      }
    }
-   arm(-1);if(!profile)arm(1);
+   if(!move||back){arm(-1);if(!profile)arm(1);}
    if(bones&&!hover){
      r(-1,j,3,-j-6,O);r(0,j,1,-j-6,W);
      for(let k=0;k<3;k++){r(-4,j+3+k*3,9,3,O);r(-3,j+4+k*3,7,1,W);}
@@ -188,7 +262,7 @@ function render(doc,s,d,pose,f,night){
      if(helm){r(-3,j+4,7,1,'#a1b9bf');r(-1,j+3,3,3,'#ffdc80');}
    }
    if(cape&&back)mantle();
-   if(profile)arm(1);
+   if(profile&&(!move||back))arm(1);
    if(id==='archer')for(let k=0;k<3;k++)line(-4,j+3,-10-k*2,j-6+k*2,col.oak[0],2);
    if(is('goblin','king','orc','warlord','elf','troll'))for(const z of sides)ear(z*(a-1),-y,z,skin);
    oy-=y;
@@ -272,6 +346,7 @@ function render(doc,s,d,pose,f,night){
      if(id==='ghost'){puff(0,-7,4,2,'snow');star(-10+flap,-5);star(11,flap+1);}
    }
    if(!beard)scarf(h+1,trim);
+   if(move&&!back){oy=-4-hop-hover;ox=drift;arm(-1);arm(1);}
    if(is('king','chief','lich','warlord'))crown(-8);
  }
  function dragon(){
@@ -279,14 +354,14 @@ function render(doc,s,d,pose,f,night){
    ox=drift;oy=1-hop-lift;
    function tail(){
      for(const layer of [0,1])for(let j=0;j<13;j++){
-       const x=-6-j,v=-7+round(2*sin(j*.35)-j*.33+j*flap*.12);
+       const x=-6-j+round(move?.is('tail')?j*move.push*2:0),v=-7+round(2*sin(j*.35)-j*.33+j*flap*.12);
        if(!layer)oval(x,v,max(2,6-(j>>1)),max(2,5-(j>>2)),O);
        else{oval(x,v,2,max(1,4-(j>>2)),q[1]);if(j%4===0)r(x,v-4,2,2,col.gold[2]);}
      }
    }
    if(!back)tail();
    if(id!=='drake')for(const z of sides){
-     const v=-16+flap,x=z*11;
+     const v=-16+flap+(move?.is('gust','dive')?round(swing*7):0),x=z*11;
      for(let j=0;j<10;j++){const k=8-round(j*.62);r(x+z*j,v-j+Math.floor(j*.5),2,k+2,O);r(x+z*j,v-j+Math.floor(j*.5)+1,1,k,col.gold[2]);}
      line(x,v+5,x+z*9,v-5,O);line(x,v+4,x+z*8,v-5,q[2]);line(x,v+5,x+z*8,v-1,q[0]);
    }
@@ -325,7 +400,7 @@ function render(doc,s,d,pose,f,night){
    if(!back)tail();
    for(const z of sides)for(const k of sides){
      const base=z*round(5-axis*2)+k*round(axis*7),step=z*k*stride;
-     const u=base+round(step*3),v=-2-round(max(0,step)*4)+depth*k;
+     const u=base+round(step*3),v=-2-round(max(0,step)*4)+depth*k-(move&&k>0?round(move.lift+(move.is('claw','rise')?move.push*7:0)):0);
      line(base,-12-hop,u,v,O,2);puff(u,v,3,2,big?coat:trim);
    }
    function head(){
@@ -366,12 +441,12 @@ function render(doc,s,d,pose,f,night){
    ox=drift;
    if(sc){
      for(let j=0;j<=9;j++){
-       const u=j*.36;
+       const u=j*(move?.is('sting')?.36+swing*.19:.36);
        puff(-6-9*sin(u)+flap*j*.22,v-11+11*cos(u),3,3,j===9?'gold':coat);
      }
    }
    for(const z of sides)for(let j=0;j<4;j++){
-     const beat=walk?sin(t+j*3+z):0,foot=z*(13+j*3)+round(beat*2);
+     const beat=walk?sin(t+j*3+z):move?swing*(j%2?1:-1):0,foot=z*(13+j*3)+round(beat*2);
      const knee=v+7-j*4+round(beat*2);
      line(z*4,v+2,foot-z*3,knee,O,2);
      line(foot-z*3,knee,foot,-3-j-round(max(0,beat)*4),O,2);
@@ -397,8 +472,8 @@ function render(doc,s,d,pose,f,night){
    for(const z of sides){
      const x=z*6+round(stride*z*2),v=-3-round(max(0,stride*z)*4);
      line(z*6,-16,x,v,O,3);puff(x,v,4,3,tone);
-     line(z*9,-24,z*14,-12+round(z*stride*3-swing*5),O,3);
-     puff(z*14,-12+round(z*stride*3-swing*5),4,5,tone);
+     line(z*9,-24,z*(14-(move?.is('clap')?round(swing*10):0)),-12+(move?move.hand:round(z*stride*3-swing*5)),O,3);
+     puff(z*(14-(move?.is('clap')?round(swing*10):0)),-12+(move?move.hand:round(z*stride*3-swing*5)),4,5,tone);
      puff(z*11,-22,5,5,rock?'stone':'green');
    }
    puff(0,-18,11,10,tone);
@@ -430,6 +505,48 @@ function render(doc,s,d,pose,f,night){
  else if(id==='guardian'||id==='giant')keeper();
  else person();
 
+ function accent(){
+   const {is,wind,push,peak,after,kind}=move;
+   const hue=col[is('frost','web')?'ice':is('breath')?'red':trim];
+   const a=axis||.28,b=depth*.6;
+   const x=round(drift+a*(beast||id==='dragon'?20:15)),y=round(-15+b*10-hop);
+   if(wind>.3&&is('star','frost','ring','float','breath','web'))star(x,y-round(wind*7));
+   if(f<peak-2||f>=15)return;
+   const u=(f-peak+2)/(17-peak),shade=after>.55?hue[2]:W;
+   if(is('quake','slam','jump','dive','block')){
+     if(f<peak)return;
+     if(kind==='quake')for(let j=0;j<24;j++)r(cos(j*.262)*(9+after*14),-3+sin(j*.262)*4,2,1,hue[2]);
+     for(const z of sides)for(let j=0;j<5;j++){
+       const h=round((1-after)*(j%3+1)*3);
+       r(drift+z*(5+j*2+after*8),-h+(j%2),3,1,j%2?hue[2]:shade);
+     }
+   }else if(is('star','ring','frost','float','howl','gust','web','breath')){
+     for(let j=0;j<8;j++){
+       const t=j*Math.PI/4+u*(kind==='gust'?3:1),rad=3+u*7;
+       const dx=round(x+cos(t)*rad),dy=round(y+sin(t)*rad*(kind==='ring'?.5:1));
+       if(kind==='web'){line(x,y,dx,dy,hue[2]);line(dx,dy,x+cos(t+.785)*rad,y+sin(t+.785)*rad,W);}
+       else if(kind==='breath')puff(x+round(a*j),y+round(b*j+sin(j+u*5)*j*.6),2,2,j%2?'gold':'red');
+       else if(kind==='frost')line(x,y,dx,dy,j%2?W:hue[2]);
+       else if(is('howl','gust','ring'))line(dx,dy,dx-sin(t)*3,dy+cos(t)*2,j%2?hue[2]:shade,1);
+       else if(j%2)star(dx,dy);else dot(dx,dy,hue[2]);
+     }
+   }else if(is('draw','quick','volley','thrust','dash','sting')){
+     for(let j=-1;j<=1;j++){
+       const l=round(7*u),k=j*(kind==='volley'?5:3);
+       line(x+a*(l-6)-k*b,y+b*(l-6)+k*a,x+a*l-k*b,y+b*l+k*a,j?hue[2]:W);
+     }
+   }else{
+     const bands=is('claw')?3:is('bite','clap')?2:1;
+     for(let k=0;k<bands;k++)for(let j=0;j<12;j++){
+       const t=(j/11-.5)*1.8+(u-.5)*(is('rise')?-2:2);
+       const wide=is('sweep','spin','tail'),rad=wide?19:8;
+       const dx=wide?drift+rad*sin(t):x+cos(t)*7-k*2;
+       const dy=wide?-12+cos(t)*6:y+sin(t)*rad+(k-.5)*(is('bite','clap')?7*(1-push):3);
+       r(dx,dy,j<6?1:2,1,j<4?hue[2]:shade);
+     }
+   }
+ }
+ if(move){ox=oy=0;accent();}
  // A soft landing with a little puff of dust. Keep the feet planted while settling.
  const squash=1-.48*sit;
  const alpha=sit>.8?round(255-(sit-.8)*830):255;

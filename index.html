@@ -8626,7 +8626,10 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
   const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id);
   if(art&&profile){
     const look=variant&&art.has(variant)?variant:profile.faceId;
-    const {pose,face,z,bed}=visual,rest=window.GritCharacterArt.isReclining(pose);
+    const {z,bed}=visual,rest=window.GritCharacterArt.isReclining(visual.pose);
+    const event=actor.combat?.lastAttack,motion=!rest&&attackView(actor,event,event?.weapon==='bow'?108:84);
+    const pose=motion?event.weapon+'-'+motion.phase:visual.pose;
+    const face=motion?combatFaces[combatDirection(event)]:visual.face;
     if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
     const minor=actor!==player&&colony.child(actor),medical=actor.job?.type;
     const tending=medical==='medicalTreat'||medical==='rescuePickup';
@@ -8667,7 +8670,6 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
         ctx.globalAlpha=a;
       }
     }
-    clash(sx,sy-z,actor.combat?.lastAttack);
     if(actor.job?.service==='fire'&&actor.job.type==='envUse'&&actor.job.phase==='working'){
       const dest=screenPos(actor.job.envX,actor.job.envY);
       for(let i=0;i<7;i++){
@@ -9878,43 +9880,57 @@ function raiderFrame(variant,dir,phase){
   for(let i=0;i<=variant*2;i++)r(-4-i,-36-i,2,5,'#f2ad53');
   g.restore();raiderFrames.set(key,c);return c;
 }
-function clash(x,y,event){
-  if(!event)return;
-  const t=(colony.visualTick()-event.tick)/19;if(t<0||t>=1)return;
-  const h=event.dx-event.dy,k=(event.dx+event.dy)*.5;
-  for(let i=0;i<6;i++){
-    const d=7+8*t+i;
-    rect(x+h*d-k*(i-3),y-19+k*d+h*(i-3),i<3?3:2,2,i<3?'#ffb352':'#fff3b1');
+// One presentation tick per fixed frame, independent of simulation acceleration.
+let motionClock=0;
+const attacksSeen=new WeakMap();
+const combatFaces=['right','front-right','front','front-left','left','back-left','back','back-right'];
+function attackView(actor,event,wait){
+  if(!event)return null;
+  let a=attacksSeen.get(actor);
+  if(!a||a.tick!==event.tick){
+    const age=colony.visualTick()-event.tick;
+    if(age<0||age>24)return null;
+    a={tick:event.tick,start:motionClock,duration:Math.min(30,Math.floor(wait/Math.max(1,simSpeed))),
+       variant:((a?.variant??-1)+1)%3,phase:0};
+    attacksSeen.set(actor,a);
   }
+  const age=motionClock-a.start;
+  if(age>=a.duration)return null;
+  a.phase=Math.floor(age*16/a.duration);
+  return a;
 }
-const raidArt=window.GritBestiary?.create(document),raidViews=new WeakMap(),fallen=[];
+function combatDirection(aim){
+  return (Math.round(Math.atan2((aim.dx+aim.dy)*.5,aim.dx-aim.dy)*4/Math.PI)+8)%8;
+}
+// Eight human raiders × two headings × three 16-frame moves, plus walking frames.
+const raidArt=window.GritBestiary?.create(document,896),raidViews=new WeakMap(),fallen=[];
 const raidHeadroom=[40,40,44,43,47,46,40,43,46,46];
 const raidLook=e=>(Number(e.id.slice(6))-1)%10;
-function paintRaid(high,i,d,pose,phase){
+function paintRaid(high,i,d,pose,phase,variant=0){
   const p=screenPos(high.x,high.y,high.z||0);
-  const c=raidArt.frame(i,d,pose,phase,lightingState().night&&!activeLight);
+  const c=raidArt.frame(i,d,pose,phase,lightingState().night&&!activeLight,variant);
   if(pose!=='death'||phase<6)drawShadow(p.x,p.y,10);
   ctx.drawImage(c,p.x-c.width/2,p.y-c.height+12);
 }
 function drawRaider(e,high){
   const p=screenPos(high.x,high.y,high.z||0),next=e.path[0],v=Number(e.id.split('-')[1])||0;
   const aim=next?{dx:next.x-e.x,dy:next.y-e.y}:e.lastAttack||{dx:colony.camp.x-e.x,dy:colony.camp.y-e.y};
-  const d=(Math.round(Math.atan2((aim.dx+aim.dy)*.5,aim.dx-aim.dy)*4/Math.PI)+8)%8;
+  const motion=attackView(e,e.lastAttack,120);
+  const d=combatDirection(motion?e.lastAttack:aim);
   if(raidArt){
     const tick=colony.visualTick();
     let view=raidViews.get(e);
     if(!view){view={hp:e.hp,hit:-100,d};raidViews.set(e,view);}
     if(e.hp<view.hp)view.hit=tick;
     view.hp=e.hp;view.d=d;
-    const hurt=tick-view.hit,attack=e.lastAttack?tick-e.lastAttack.tick:100;
-    const pose=hurt<16?'hit':attack<24?'attack':next?'walk':'idle';
-    const phase=pose==='hit'?hurt>>1:pose==='attack'?Math.floor(attack/3):(Math.floor(tick/(next?6:12))+v)%8;
-    paintRaid(high,raidLook(e),d,pose,phase);
+    const hurt=tick-view.hit;
+    const pose=motion?'attack':hurt<16?'hit':next?'walk':'idle';
+    const phase=pose==='hit'?hurt>>1:motion?motion.phase:(Math.floor(tick/(next?6:12))+v)%8;
+    paintRaid(high,raidLook(e),d,pose,phase,motion?.variant);
   }else{
     drawShadow(p.x,p.y,10);
     ctx.drawImage(raiderFrame(v%3,d,next?(Math.floor(elapsed*10)+v)%8:8),p.x-19,p.y-44);
   }
-  clash(p.x,p.y,e.lastAttack);
 }
 function enemyAt(p){
   return colony.enemies.find(e=>{
@@ -10252,6 +10268,7 @@ function tick(dt){simTick++;elapsed+=dt;frame++;dayClock=(dayClock+dt*.2)%240;
   updatePlayer(dt);colony.update(dt,weather==='雨');updateFootprints();updateParticles(dt);weatherTimer+=dt;if(weatherTimer>115){weatherTimer=0;if(weatherRandom()<.32)weather=weather==='晴れ'?'霧':weather==='霧'?'雨':'晴れ';}
 }
 function frameTick(dt){
+  if(simSpeed)motionClock++;
   moveNotices.prune(colony.pawns.map(p=>p.job?.orderId).filter(Number.isSafeInteger));
   if(simSpeed)ageHarvest(dt);
   for(let i=0;i<simSpeed;i++){
