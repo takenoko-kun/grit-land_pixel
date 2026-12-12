@@ -2,7 +2,7 @@
 
 最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象　[b82c4d8](https://github.com/takenoko-kun/grit-land_pixel/commit/b82c4d803fcd8530f60333955144ca9cd7156dc1)。v0.16 上で Node.js 2,149項目、ブラウザ確認49項目に合格。<br>
+確認対象　[ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f)。v0.17 上で Node.js 2,149項目、ブラウザ確認61項目に合格。<br>
 現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。開発タブに検索付きWikiを追加。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
@@ -163,7 +163,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-12（JST）　[b82c4d8](https://github.com/takenoko-kun/grit-land_pixel/commit/b82c4d803fcd8530f60333955144ca9cd7156dc1) で検証。
+2026-12-12（JST）　[ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
@@ -194,7 +194,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | population-smoke | 33 |
 | **合計** | **2,149/2,149** |
 
-Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の49項目と [Wiki全84記事の操作試験](PIXEL_WIKI.md)、campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の61項目と [Wiki全84記事の操作試験](PIXEL_WIKI.md)、campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -253,7 +253,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-502（基礎完了） | 徴兵・配置・目標指定、自衛3種、通常矢の味方保護、医療中断、試験襲撃、保存v18／集落v20。全1,552項目とChromium操作を確認。[M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md) | [02370d9](https://github.com/takenoko-kun/grit-land_pixel/commit/02370d9cd3177f4d8b0b46fd87309f27ced635b8) |
 
 | 2026-12-12 | SYS-003・111・503〜504・600〜604・700〜703・800〜803・ENV | v0.16 に難易度、襲撃、遠征・交易・農場、家族・家畜、季節・防火、攻城戦、クリア後の継続と全滅後の再出発を接続。v19／集落v21。2,014項目に合格。Windows実機は未検証。 | [f894da5](https://github.com/takenoko-kun/grit-land_pixel/commit/f894da57992ec53c5bd6f622180492de2468868a) |
-| 2026-12-12 | SYS-004 | 開発タブに[検索付きWiki](PIXEL_WIKI.md)を追加。10分類・84記事、セーブと独立したしおり、集落の状況と地図に合わせた案内。全2,149項目、Chromium 49項目、Wiki全記事とゲーム復帰を確認。 | [b82c4d8](https://github.com/takenoko-kun/grit-land_pixel/commit/b82c4d803fcd8530f60333955144ca9cd7156dc1) |
+| 2026-12-12 | SYS-004 | 開発タブに[検索付きWiki](PIXEL_WIKI.md)を追加。10分類・84記事、セーブと独立したしおり、集落の状況と地図に合わせた案内。全2,149項目、Chromium 61項目、Wiki全記事とゲーム復帰を確認。 | [ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f) |
 
 次回記録テンプレート:
 
