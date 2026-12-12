@@ -1,5 +1,6 @@
 """Practice progression with the live simulation and real tree controls."""
 from pathlib import Path
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 import argparse
 
@@ -55,9 +56,9 @@ def check(page, url):
         page.locator('#game').screenshot(path=check.capture)
     click(438,422)
     click(438,422)
-    assert run('g.developmentState().spent.medical===18 && g.save()')
+    assert run('g.developmentState().spent.medical===18 && !!g.getState().saveStatus.updated')
     page.reload(timeout=60000)
-    page.click('#start')
+    resume(page)
     assert run("g.developmentState().unlocked.join(',')==='herbal,extract'&&g.farmingState().tiles.every(t=>t.crop==='herb')")
     assert not errors,errors
     print('PASS: herbs, earned points, prerequisite, manual spending, no double charge, reload')

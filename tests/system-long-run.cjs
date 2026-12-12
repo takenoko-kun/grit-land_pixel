@@ -90,7 +90,9 @@ function runLongRun(html,artSource,log=console.log){
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
     win.document=doc;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',source)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
+    const fixture=fs.readFileSync(path.join(__dirname,'save-fixture.js'),'utf8');
+    const harness=(source).replace('updatePalette();reveal();lesson=createTutorial();',fixture+'window.__game.load();updatePalette();reveal();lesson=createTutorial();');
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',harness)(doc,win,960,540,(k,f)=>events[k]=f,()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
 

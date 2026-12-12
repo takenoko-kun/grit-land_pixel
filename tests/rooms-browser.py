@@ -1,13 +1,14 @@
 """An unoccupied room stays open to view, including after migrating a saved roof."""
 import argparse
 from pathlib import Path
+from save_helpers import open_fixture
 from playwright.sync_api import sync_playwright
 
 
 def check(page, url):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, timeout=60000)
+    open_fixture(page, url)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
     page.mouse.move(5, 5)

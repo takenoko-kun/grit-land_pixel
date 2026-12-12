@@ -1,13 +1,14 @@
 """Compare a paused scene with and without completed foreground walls."""
 import argparse
 from pathlib import Path
+from save_helpers import open_fixture
 from playwright.sync_api import sync_playwright
 
 
 def check(page, url):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, timeout=60000)
+    open_fixture(page, url)
     page.evaluate('__game.setSpeed(0)')
     page.click('#start')
     # Prepare an isolated save at the starting clearing. Keep the wood ledger balanced.

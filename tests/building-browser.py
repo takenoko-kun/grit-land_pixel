@@ -1,6 +1,7 @@
 """Exercise construction from the real command bar, including pointer capture."""
 import argparse
 from pathlib import Path
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -81,9 +82,9 @@ def check(page, url):
     page.mouse.click(*cell(132, 135))
     assert [p['kind'] for p in plots()] == ['wall']*4+['mill']
     page.mouse.click(*cell(132, 135), button='right')
-    assert not state()['buildMode'] and page.evaluate('__game.save()')
+    assert not state()['buildMode'] and page.evaluate('!!__game.getState().saveStatus.updated')
     page.reload(timeout=60000)
-    page.click('#start')
+    resume(page)
     assert len(plots()) == 5
     print('PASS: reversible connected wall, Escape, release over menu, single wall, mill, save/reload')
     page.evaluate('''()=>{const g=__game;g.setSpeed(1);

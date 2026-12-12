@@ -1081,7 +1081,9 @@ function runTests(html,log,artSource=''){
     const doc={getElementById(k){return nodes[k]??=canvas();},createElement(){return canvas();}},win={};
     win.document=doc;
     if(artSource&&html.includes('src="art/character-art.js"'))new Function('window','module',artSource)(win,undefined);
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0])(doc,win,960,540,(k,f)=>{const previous=events[k];events[k]=previous?e=>{previous(e);f(e);}:f;},()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
+    const fixture=fs.readFileSync(path.join(__dirname,'save-fixture.js'),'utf8');
+    const harness=(acquiredKnowledge?source:originalHtml.split('<script>')[1].split('</script>')[0]).replace('updatePalette();reveal();lesson=createTutorial();',fixture+'window.__game.load();updatePalette();reveal();lesson=createTutorial();');
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',harness)(doc,win,960,540,(k,f)=>{const previous=events[k];events[k]=previous?e=>{previous(e);f(e);}:f;},()=>{},{getItem:k=>{if(failRead)throw Error('mock read failed');return store.get(k)??null;},setItem:(k,v)=>{if(k===failWriteKey)throw Error('mock quota/write failed');store.set(k,v);}},{now:()=>0},btoa,atob);
     return {game:win.__game,doc,events};
   }
   const a=boot(),g=a.game;check(g.getState().colony.pawns.length===3,'full game starts with three residents');
@@ -1266,10 +1268,9 @@ function runTests(html,log,artSource=''){
   store.set(saveKey,'{"broken":');check(!safe.load()&&logicalState(safe)===stable&&store.get(saveKey)==='{"broken":','malformed JSON is rejected with current session intact');
   safe.step(60*19);
   check(store.get(saveKey)==='{"broken":'&&safe.getState().saveStatus.autoSaveSuspended,'autosave does not overwrite rejected slot during pause');
-  failWriteKey=saveKey+'-rejected';
-  check(!safe.save()&&store.get(saveKey)==='{"broken":','if rejected-save backup cannot be written, manual save preserves primary');
-  failWriteKey=null;
-  check(safe.save()&&store.get(saveKey+'-rejected')==='{"broken":'&&!safe.getState().saveStatus.autoSaveSuspended,'deliberate manual save archives rejected text and resumes autosave');
+  check(!safe.save()&&store.get(saveKey)==='{"broken":','rejected fixture cannot be replaced by a write');
+  store.set(saveKey,currentRaw);
+  check(safe.load()&&!safe.getState().saveStatus.autoSaveSuspended,'repairing a fixture permits storage checks to resume');
   currentRaw=store.get(saveKey);failWriteKey=saveKey;
   check(!safe.save()&&store.get(saveKey)===currentRaw&&safe.getState().saveStatus.lastError==='WRITE_FAILED','storage quota/write error preserves last complete primary save');
   failWriteKey=null;failRead=true;

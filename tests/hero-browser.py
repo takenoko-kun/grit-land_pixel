@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -58,11 +59,11 @@ def check(page, url):
         if s["hero"]["cargo"]:
             break
     assert s["hero"]["cargo"]["amount"] == 8
-    assert page.evaluate("__game.save()")
+    assert page.evaluate("!!__game.getState().saveStatus.updated")
     assert step()["hero"]["cargo"]["amount"] == 8
     print("PASS: right-click while selected, WASD, X, run, centered zoom, real eight-unit load")
     page.reload(timeout=60000)
-    page.click("#start")
+    resume(page)
     s = step()
     inv = s["colony"]["inventory"]
     cargo = next(t for t in inv["ground"] if t["kind"] == "wood")

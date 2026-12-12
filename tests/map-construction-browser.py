@@ -1,5 +1,6 @@
 """Direct building controls using the actual map, menu, save and input handlers."""
 from pathlib import Path
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 import argparse
 
@@ -69,7 +70,7 @@ def check(page, url, capture=None):
     print('PASS: job diagnostics, stacked floor selection, blueprint cancellation and nine-button bar')
     assert run('''(()=>{g.setSpeed(1);
        for(let i=0;i<36&&g.colonyState().plots.some(p=>p.status==='planned');i++)g.step(300);
-       g.setSpeed(0);return g.save()})()''')
+       g.setSpeed(0);return !g.getState().saveStatus.lastError})()''')
     assert plot(door)['status']=='built' and not plot(door)['closed'], plot(door)
     assert select(131,132)==[door]
     assert plot(door)['closed'] and not run('g.isWalkable(131.5,132.5)')
@@ -80,9 +81,9 @@ def check(page, url, capture=None):
     assert plot(door)['closed']
     assert select(131,132)==[door] and not plot(door)['closed']
     click(1010,605)
-    assert plot(door)['demolish'] and run('g.save()')
-    click(1010,605)
-    assert not plot(door)['demolish'] and run('g.load()')
+    assert plot(door)['demolish']
+    page.reload()
+    resume(page)
     assert plot(door)['demolish'] and select(131,132)==[door]
     click(1010,605)
     assert not plot(door)['demolish']

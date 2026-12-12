@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -141,7 +142,9 @@ def check_wiki(browser, url):
     assert "寝床" in page.locator("article h2").inner_text()
     page.locator(".wk-return").click()
     assert evaluate("__game.getState().simSpeed") == 2
-    assert evaluate("__game.save() && __game.load()")
+    page.goto(url)
+    resume(page)
+    assert evaluate("__game.getState().simSpeed===2")
     print("PASS: alerts refresh, building state, pausing, live setting, return, save and restore")
     page.goto(url + "?release=1#wiki")
     page.wait_for_function("!!window.__game")

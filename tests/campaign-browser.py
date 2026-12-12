@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -40,12 +41,12 @@ def check_browser(browser, site, release):
     keyboard.press("Escape")
     assert not panel.is_visible()
     assert run("(g.setSpeed(6),g.step(4220).simTick)")==25200
-    assert run("g.getState().simSpeed===0 && g.campaignState().waves===1 && g.save()")
+    assert run("g.getState().simSpeed===0 && g.campaignState().waves===1 && !g.getState().saveStatus.lastError")
     page.reload()
     page.wait_for_function("!!window.__game")
-    assert page.locator("#civil-difficulty").is_disabled()
-    assert page.locator("#civil-difficulty").input_value()=="hard"
-    page.click("#start")
+    assert page.locator("#civil-difficulty").is_enabled()
+    resume(page)
+    assert run("g.campaignState().difficulty==='hard'")
     assert run("g.campaignState().tick===25200 && g.campaignState().enemyCount===3")
     keyboard.press("Space")
     page.wait_for_function("window.__game.getState().simTick>25200")
@@ -57,10 +58,13 @@ def check_browser(browser, site, release):
     else:
         assert run("g.colonyState().pawns.every(p=>g.demoInjury(p.id,'torso',100))")
         page.wait_for_selector("#civil-panel")
-        assert run("g.getState().simSpeed===0 && g.campaignState().phase==='defeat' && g.save()")
+        assert run("g.getState().simSpeed===0 && g.campaignState().phase==='defeat' && !g.getState().saveStatus.lastError")
+        page.reload()
+        resume(page)
+        assert run("g.campaignState().phase==='defeat' && g.campaignState().living===0")
         panel.get_by_role("button",name="入居者を待つ").click()
         assert run("(g.step(1800),g.campaignState().living===1 && g.campaignState().phase==='peace')")
-        assert run("g.setDraft('settler-4',true)&&g.save()&&g.load()&&g.campaignState().scores.length===1")
+        assert run("g.setDraft('settler-4',true)&&g.campaignState().scores.length===1")
         print("PASS: defeat dialog, same-world restart and immediate resident command")
     assert not errors, errors
     assert not external, external
