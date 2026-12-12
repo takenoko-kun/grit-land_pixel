@@ -1091,8 +1091,8 @@ function runTests(html,log,artSource=''){
   key('m');check(g.getState().mapOpen&&!g.getState().colonyOpen,'map and settlement overlays are exclusive');
   check(g.save(),'save succeeds');const savedState=g.colonyState();
   const b=boot().game;check(JSON.stringify(b.colonyState().stock)===JSON.stringify(savedState.stock),'reload preserves stock');check(b.workState().residents[0].priorities.stone===1,'reload preserves priorities');
-  const legacy=JSON.parse(store.get('grit-land-pixel-save-v18'));legacy.version=17;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v17',legacyText);store.delete('grit-land-pixel-save-v18');
-  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v17')===legacyText,'old save is retained in separate slot and new game saves independently');
+  const legacy=JSON.parse(store.get('grit-land-pixel-save-v19'));legacy.version=18;const legacyText=JSON.stringify(legacy);store.set('grit-land-pixel-save-v18',legacyText);store.delete('grit-land-pixel-save-v19');
+  const newGame=boot().game;check(newGame.colonyState().stock.food===8&&newGame.save()&&store.get('grit-land-pixel-save-v18')===legacyText,'old save is retained in separate slot and new game saves independently');
   check(a.doc.getElementById('stage').style.transform.includes('scale(0.75)'),'stage fits a 960x540 viewport');
   store.clear();const live=boot(),m=live.game;
   const initial=m.getState();check(m.setSpeed(0),'pause command accepted');
@@ -1218,10 +1218,10 @@ function runTests(html,log,artSource=''){
   rg.step(1);check(rg.getState().moveNotices.length===0&&rg.getState().simTick===noticeBefore.simTick,'notices expire after five real seconds even while game is paused');
 
   // Real generated map, storage transaction, and save/reload continuation.
-  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v18';
-  check(safe.getState().saveStatus.version===18&&safe.getState().saveStatus.colonyVersion===20&&safe.save(),'new root v18 and colony v20 save writes successfully');
+  store.clear();const saveUI=boot(),safe=saveUI.game,saveKey='grit-land-pixel-save-v19';
+  check(safe.getState().saveStatus.version===19&&safe.getState().saveStatus.colonyVersion===21&&safe.save(),'new root v19 and colony v21 save writes successfully');
   let savedRaw=store.get(saveKey),good=JSON.parse(savedRaw);
-  check(good.version===18&&good.colony.version===20&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
+  check(good.version===19&&good.colony.version===21&&typeof good.explored==='string','save has versioned root, colony and exploration bytes');
   function assertSameSave(label,game,raw){check(game.save()&&store.get(saveKey)===raw,label);}
   const initialSaveCopy=boot().game;assertSameSave('fresh load/save round trip has identical serialized logical state',initialSaveCopy,savedRaw);
   // A later live state must stay unchanged when any part of a candidate fails.
@@ -1737,6 +1737,39 @@ function runTests(html,log,artSource=''){
     const old=JSON.stringify(view()),bad=JSON.parse(store.get(saveKey));
     bad.colony.pawns[0].combat.target='enemy-404';store.set(saveKey,JSON.stringify(bad));
     check(!d.load()&&JSON.stringify(view())===old&&d.getState().saveStatus.autoSaveSuspended,'invalid combat reference preserves live session and blocks auto-save');
+  }
+  // Exercise the production frame scheduler on the generated map, without fixture unlocks.
+  {
+    store.clear();const game=boot(false).game;
+    check(game.startCampaign('normal',4721)&&!game.startCampaign('easy')&&game.setSpeed(6),'production campaign locks difficulty');
+    check(game.step(5999).simTick===35994&&game.campaignState().waves===0,'no early raid before 600 seconds');
+    const paused=game.step(120);
+    check(paused.simTick===36000&&paused.simSpeed===0&&game.campaignState().enemyCount===2,'scheduled raid stops exactly on tick even at sixfold speed');
+    check(game.save(),'save paused scheduled raid');
+    const restored=boot(false).game;
+    check(restored.getState().simSpeed===0&&restored.campaignState().waves===1&&!restored.startCampaign('hard')&&restored.step(30).simTick===36000,'resume at pause without reroll or double raid');
+    const ids=restored.colonyState().pawns.map(p=>p.id);
+    check(restored.setDraft(ids,true)&&restored.setSpeed(6),'assign defenders during automatic pause');
+    restored.step(24);
+    check(restored.save()&&restored.load()&&restored.getState().simTick===36144,'reload active scheduled fight');
+    for(let i=0;i<181&&restored.campaignState().phase==='attack';i++)restored.step(10);
+    check(restored.campaignState().phase==='peace'&&restored.campaignState().tick<36000+10800&&restored.save(),'scheduled attack repelled before timeout on generated terrain');
+    check(restored.manage('campaign','dismiss')&&restored.defenseState().drafted===0,'release defenders back to jobs');
+    if(process.argv.includes('--campaign')){
+      for(let n=2;n<=8;n++){
+        const next=restored.campaignState().next;
+        restored.setSpeed(6);const boundary=restored.step(Math.ceil((next-restored.getState().simTick)/6)+12);
+        check(boundary.simTick===next&&boundary.simSpeed===0&&restored.campaignState().waves===n&&restored.save()&&restored.load(),'scheduled pause and reload on wave '+n);
+        const group=restored.colonyState().pawns.filter(p=>p.body.deathTick===null).map(p=>p.id);
+        for(const id of group)restored.setDraft([id],true);
+        restored.setSpeed(6);
+        for(let i=0;i<181&&restored.campaignState().phase==='attack';i++)restored.step(10);
+        const c=restored.campaignState();
+        log('WAVE '+JSON.stringify({n,tick:c.tick,victories:c.majorWins,phase:c.phase,living:c.living,food:restored.colonyState().stock.food,water:restored.colonyState().stock.water}));
+        check(c.phase==='peace'&&c.majorWins===Math.floor(n/4)&&restored.save()&&restored.load(),'return to civil life after wave '+n);
+        restored.manage('campaign','dismiss');
+      }
+    }
   }
   log(count+' checks passed (Canvas/DOM mocked; no visual or audio validation).');
   return count;
