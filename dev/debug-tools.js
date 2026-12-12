@@ -9,7 +9,7 @@ function createCharacterArt(doc,runtime){
  if(!runtime?.createCharacterArt)throw Error('runtime character renderer unavailable');
  return runtime.createCharacterArt(doc);
 }
-const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報']];
+const TABS=[['game','ゲーム'],['characters','キャラクター'],['buildings','建物'],['info','各種情報'],['wiki','Wiki']];
 const BUILDINGS=[
  ['camp','野営地','集落'],['wall','木壁','建築'],['wall-v','木壁・別方向','建築'],['wall-cutaway','木壁・透過表示','建築'],['wall-v-cutaway','木壁・別方向の透過表示','建築'],['door-cutaway','閉扉・透過表示','建築'],['door-v','閉扉・別方向','建築'],['wall-corner','連結木壁・角','建築'],['floor','木床','建築'],['door','木扉・開','建築'],['door-closed','木扉・閉','建築'],['bed','木製寝床','家具'],
  ['wall-plan','木壁・設計図','施工'],['wall-materials','木壁・資材搬入','施工'],['wall-progress','木壁・施工中','施工'],['wall-demolish','木壁・解体中','施工'],['bed-plan','寝床・設計図','施工'],['floor-plan','木床・設計図','施工'],['door-plan','木扉・設計図','施工'],
@@ -212,6 +212,7 @@ function createWorkspace(game,doc,win){
   root.innerHTML='<header id="dev-header"><div class="dev-brand">GRIT-LAND <small>DEV</small></div><nav id="dev-tabs" role="tablist" aria-label="開発専用タブ">'+TABS.map(([id,label])=>'<button id="dev-tab-'+id+'" class="dev-tab" type="button" data-tab="'+id+'" role="tab" aria-controls="dev-panel" aria-selected="'+(id==='game')+'" tabindex="'+(id==='game'?'0':'-1')+'">'+label+'</button>').join('')+'</nav><span class="dev-head-note">開発専用 · 製品版では非表示</span></header><section id="dev-panel" role="tabpanel" aria-label="開発情報" hidden></section>';
   doc.body.appendChild(root);
   const header=root.querySelector('#dev-header'),panel=root.querySelector('#dev-panel');
+  let wiki=null;
   function syncLayout(){
     headerHeight=Math.ceil(header.getBoundingClientRect().height)||52;
     root.style.setProperty('--dev-header',headerHeight+'px');
@@ -301,7 +302,7 @@ function createWorkspace(game,doc,win){
   }
   function update(selector,html){const el=panel.querySelector(selector);if(el)el.innerHTML=html;}
   function refresh(){
-    if(active==='game')return;
+    if(active==='game'||active==='wiki')return;
     const state=game.getState(),d=game.developerInfo(),c=state.colony;
     const status=panel.querySelector('[data-run-status]');
     if(status)status.textContent=!d.started?'ゲーム開始前':live?(state.simSpeed===0?'ゲーム本体が停止中':'ゲーム進行中'):'確認中は一時停止';
@@ -347,9 +348,20 @@ function createWorkspace(game,doc,win){
   }
   function setTab(id){
     if(!TABS.some(t=>t[0]===id))return false;
+    if(active==='wiki')wiki?.suspend();
     active=id;syncLayout();
     for(const b of root.querySelectorAll('[data-tab]')){const on=b.dataset.tab===id;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;}
     panel.hidden=id==='game';panel.setAttribute('aria-labelledby','dev-tab-'+id);
+    panel.dataset.view=id;
+    if(id==='wiki'){
+      if(!win.GritWiki||!win.GritWikiArticles){
+        panel.textContent='Wikiを読み込めませんでした。再読み込みする前に、ゲームを保存してください。';
+        return true;
+      }
+      wiki??=win.GritWiki.create(game,doc,win.GritWikiArticles,()=>{setTab('game');root.querySelector('#dev-tab-game')?.blur?.();});
+      wiki.open(panel);
+      return true;
+    }
     panel.innerHTML=id==='game'?'':'<div class="dev-content">'+(id==='characters'?characterHTML():id==='buildings'?buildingHTML():infoHTML())+'</div>';
     panel.scrollTop=0;refresh();drawCharacters();drawBuildings();return true;
   }
@@ -380,7 +392,7 @@ function createWorkspace(game,doc,win){
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
   win.setInterval(()=>{if(active==='characters'){animTick++;drawCharacters();}},100);
-  setTab('game');
+  setTab(win.location.hash==='#wiki'?'wiki':'game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
 const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy};
