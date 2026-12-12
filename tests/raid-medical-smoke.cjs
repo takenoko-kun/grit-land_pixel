@@ -5,8 +5,9 @@ const script=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8').spli
 const core=script.slice(script.indexOf('function createColony('),script.indexOf('// Settlement placement'));
 const segment=script.slice(script.indexOf('function segmentClear('),script.indexOf('function pathLength('));
 const {createColony,segmentClear}=new Function(segment+core+'\nreturn {createColony,segmentClear};')();
-const layout={camp:{x:8.5,y:10.5},starts:[{x:10.5,y:10.5},{x:5.5,y:10.5},{x:6.5,y:11.5}],
-  sites:[{id:'wood-1',kind:'wood',x:12.5,y:10.5}],plots:[{id:'ward',kind:'bed',x:5.5,y:9.5}]};
+// With the slower walk, place the doctor and ward near the gathering site.
+const layout={camp:{x:8.5,y:10.5},starts:[{x:10.5,y:10.5},{x:13.5,y:9.5},{x:6.5,y:11.5}],
+  sites:[{id:'wood-1',kind:'wood',x:12.5,y:10.5}],plots:[{id:'ward',kind:'bed',x:13.5,y:8.5}]};
 const valid=(x,y)=>x>=0&&y>=0&&x<30&&y<30;
 const clear=(x,y,u,v)=>segmentClear(x,y,u,v,valid);
 const route=(x,y,u,v)=>clear(x,y,u,v)?[{x:Math.floor(u),y:Math.floor(v)}]:[];
@@ -54,7 +55,7 @@ check(g.campaignState().tick===due&&pauses===1&&g.enemies.length===3&&
   g.campaignState().phase==='attack','6x frame stops on exact scheduled raid tick');
 check(!g.raidDue()&&pauses===1&&g.enemies.length===3,'opening the encounter twice cannot duplicate a wave');
 replay('paused raid',60);
-advance(21*60);
+advance(27*60);
 check(patient.job?.type==='gather'&&patient.body.parts.head.wound>0&&
   g.enemies.some(e=>e.lastAttack),'real attackers injure worker on a gathering job');
 check(g.setDraft(guard.id,true),'guard deployed during the attack');

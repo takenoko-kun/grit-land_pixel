@@ -126,11 +126,11 @@ reject(ps=>ps[0].path[0].x+=.01);
 reject(ps=>ps[0].path.shift());
 reject(ps=>{ps[0].path.at(-1).x+=5/16;ps[0].path.at(-1).y+=5/16;});
 reject(ps=>{const p=ps[1];p.x=4.99;p.y=5.5;p.occupiedStop={x:4.5,y:5.5};});
-for(let i=0;i<350;i++){
+for(let i=0;i<700;i++){
   const p=g.pawns[0],{x,y}=p;
   g.update(1/60);twin.update(1/60);
   assert(clear(p.x,p.y,p.x,p.y));assert(Math.hypot(p.x-x,p.y-y)<.06);
-  assert(Math.abs(nav.pathLength(p.x,p.y,p.path)-Math.max(0,analytic-(11+i)*2.5/60))<1e-8);
+  assert(Math.abs(nav.pathLength(p.x,p.y,p.path)-Math.max(0,analytic-(11+i)*1.25/60))<1e-8);
 }
 assert.deepEqual(g.pawns[0].occupiedStop,{x:12.5,y:5.5});
 assert.deepEqual(twin.snapshot(),g.snapshot());
@@ -140,6 +140,7 @@ const playerCode=source.slice(source.indexOf('function updatePlayer('),source.in
 for(const running of [false,true]){
   const player={x:1.5,y:5.5,path:route(),step:0,footstepTimer:0,running};
   const update=new Function('player','astar','walkable','bodyClear',`
+    const steerHero=()=>false,colony={tickHero:()=>false};
     const runToggle=false,cam={},playFootstep=()=>{},updateCloth=()=>{},reveal=()=>{},elapsed=0,weather='晴れ';
     ${playerCode}
     return updatePlayer;
@@ -147,7 +148,7 @@ for(const running of [false,true]){
   for(let tick=1;tick<=260;tick++){
     update(1/60);
     const distance=nav.pathLength(player.x,player.y,player.path);
-    assert(Math.abs(distance-Math.max(0,analytic-tick*(running?4.6:2.8)/60))<1e-8);
+    assert(Math.abs(distance-Math.max(0,analytic-tick*(running?9.2:5.6)/60))<1e-8);
     assert(clear(player.x,player.y,player.x,player.y));
     assert.equal(player.walking,!!player.path.length);
   }
