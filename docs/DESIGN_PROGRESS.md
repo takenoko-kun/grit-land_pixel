@@ -333,3 +333,5 @@ python tests/browser-review.py --url https://takenoko-kun.github.io/grit-land_pi
 ### システム側からの表示連携（2026-12-12）
 
 SYS-502で住民選択時の左端防衛操作、徴兵人数、試験用の敵マーカーを追加。[02370d9](https://github.com/takenoko-kun/grit-land_pixel/commit/02370d9cd3177f4d8b0b46fd87309f27ced635b8) でLinux Chromiumの操作を確認。敵の専用アートと攻撃モーションは未実装。表示用データと試験手順は[M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)を参照。
+
+SYS-503〜803・ENV・SYS-111（2026-12-12）で開始時の難易度、右側の「文明」ボタンと J キー、住民・通知のページ切替、火災・攻城戦の状態表示を追加。v0.16 のタイトル・肖像・操作を維持し、Chromium の既存確認47項目に合格。専用の演出・外観は表示担当。[f894da5](https://github.com/takenoko-kun/grit-land_pixel/commit/f894da57992ec53c5bd6f622180492de2468868a) ／ [操作と確認結果](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
