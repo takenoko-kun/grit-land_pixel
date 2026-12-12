@@ -78,6 +78,12 @@ def review(browser, url, out):
         box = page.locator("#game").bounding_box()
         return box["x"] + x * box["width"] / 1280, box["y"] + y * box["height"] / 720
 
+    def wait_for_paint(page):
+        # Canvas hit targets are rebuilt during rendering, after the input
+        # handler updates the model. Let a frame paint before the next click.
+        page.evaluate("""() => new Promise(done =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())))""")
+
     context, page = start(1280, 720)
     try:
         check(page.locator("#interface").get_attribute("width") == "2560", "2x HUD canvas exists")
@@ -228,8 +234,16 @@ def review(browser, url, out):
         screenshot(page, "20-controls")
         page.keyboard.press("Escape")
         check(page.locator("#start").is_visible(), "Escape returns to title")
+        # Start from the same unobstructed resident positions on every runner.
+        page.evaluate("window.__game.setSpeed(0)")
         page.locator("#start").click()
-        page.wait_for_timeout(200)
+        page.evaluate("""() => {
+            const g = window.__game;
+            g.setSpeed(1);
+            g.step(204);
+            g.setSpeed(0);
+        }""")
+        wait_for_paint(page)
         screenshot(page, "16-release-preview")
         page.mouse.click(*game_point(page, 1050, 672))
         page.wait_for_function("window.__game.getState().buildMode === 'wall'")
@@ -246,19 +260,22 @@ def review(browser, url, out):
         screenshot(page, "23-collection")
         page.keyboard.press("Escape")
         page.wait_for_function("!window.__game.getState().inventoryOpen")
+        wait_for_paint(page)
         point = page.evaluate("""() => {
             const g = window.__game;
-            g.setSpeed(0);
             const p = g.colonyState().pawns[0];
-            return g.worldToScreen(p.x, p.y);
+            return {...g.worldToScreen(p.x, p.y), id: p.id};
         }""")
         page.mouse.click(*game_point(page, point["x"], point["y"] - 14))
-        page.wait_for_function("window.__game.getState().selected.length === 1")
+        check(page.evaluate("window.__game.getState().selected") == [point["id"]],
+              "resident hit test selects the intended resident")
         page.keyboard.press("c")
         page.wait_for_function("window.__game.getState().colonyOpen")
+        wait_for_paint(page)
         page.mouse.click(*game_point(page, 72, 310))
         page.wait_for_function("window.__game.defenseState().drafted === 1", timeout=3000)
         check(page.evaluate("window.__game.getState().colonyOpen"), "selected resident actions stay accessible beside management")
+        wait_for_paint(page)
         screenshot(page, "24-resident-controls")
         page.mouse.click(*game_point(page, 178, 310))
         page.wait_for_function("window.__game.defenseState().drafted === 0", timeout=3000)
