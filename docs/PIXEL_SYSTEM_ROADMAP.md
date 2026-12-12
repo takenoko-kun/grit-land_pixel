@@ -2,8 +2,8 @@
 
 最終更新: **2026-12-13（JST）**<br>
 担当: **システム実装**  
-確認対象　[2aa8dbd](https://github.com/takenoko-kun/grit-land_pixel/commit/2aa8dbd48133fd3370c82e9f25c8521b2c3caa96)。v0.36 上で Node.js 2,279項目、ブラウザ確認88項目に合格。<br>
-現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。建築の進捗と解体はマップに統合。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。実作業で5分野のポイントを獲得し、技術ツリーから手動習得。村の中心、倉庫3種、共有荷車、採集指定、物流ガイドを追加。タイトルから集落を選択し、最新状態のみを自動保存。薬草畑、全10章の案内とWikiも更新。**<br>
+確認対象　[f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f)。v0.46 上で Node.js 2,285項目、ブラウザ確認92項目に合格。<br>
+現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。建築の進捗と解体はマップに統合。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。実作業で5分野のポイントを獲得し、技術ツリーから手動習得。村の中心は4×4マスを通行不可とし、周囲で荷物を受け渡し。倉庫3種、共有荷車、採集指定、物流ガイドを追加。タイトルから集落を選択し、最新状態のみを自動保存。薬草畑、全10章の案内とWikiも更新。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4技術ツリー](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) ｜ [M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)
@@ -95,6 +95,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 - [x] **SYS-018** [タイトル](images/system/title-autosave.png)の「はじめから」「続きから」、[集落ごとの最新状態だけを残す自動保存](PIXEL_AUTOSAVE.md)を実装。任意の集落名、最終更新順、v19の引き継ぎ、別タブ競合対策、非表示時と住民を失った時の保存、設定からのタイトル復帰に対応。
 
+- [x] **SYS-019** [村の中心](PIXEL_SYSTEM_LOGISTICS.md)の4×4マスを通行不可に変更。主人公・住民・荷車は建物の外で受け渡し。以前の床にいた人物・荷車・資源を移し、移動経路と作業予約を調整。
+
 ### M1 — 移動・時間・保存
 
 - [x] **SYS-100** 256×256タイルの地形、アイソメトリック座標変換、A*経路探索、基本障害物回避。
@@ -173,7 +175,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 2026-12-13、全2,279項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
+- [x] **SYS-Q00** 2026-12-13、全2,285項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
 - [x] **SYS-Q01** 今回の変更の正常・異常・競合・取消・保存往復の試験を追加。以後も各変更で追加する。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** Linux Chromium で通常59.70 FPS、負荷時59.80 FPS。20人の模擬戦闘・農場・動物を別途計測。Windows 実機での長時間の描画とメモリは未測定。
@@ -194,7 +196,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-13（JST）　[2aa8dbd](https://github.com/takenoko-kun/grit-land_pixel/commit/2aa8dbd48133fd3370c82e9f25c8521b2c3caa96) で検証。
+2026-12-13（JST）　[f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
@@ -204,7 +206,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | visual-smoke | 46 |
 | developer-smoke | 199 |
 | wiki-smoke（記事・検索・状況別の案内・データベース・材料見積もり） | 140 |
-| logistics-smoke（保管・補充・荷車・保存） | 26 |
+| logistics-smoke（四辺の受け渡し・保管・補充・荷車・保存） | 30 |
+| life-art-smoke（生活動作と夜の表示） | 2 |
 | system-long-run | 15 |
 | farming-smoke | 26 |
 | production-smoke | 66 |
@@ -226,9 +229,9 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | environment-smoke | 52 |
 | path-smoke（1,200地図を含む） | 5 |
 | population-smoke | 33 |
-| **合計** | **2,279/2,279** |
+| **合計** | **2,285/2,285** |
 
-Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の88項目と [Wiki全86記事と初期230件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の92項目と [Wiki全86記事と初期230件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
 [管理メニューのブラウザ試験](../tests/management-browser.py) で開発版と単一HTML版のボタン、キー、文明画面からの切替、通知、タイトル復帰と集落の再開、音量復元、開発用操作の分離を確認。48人のページ送り試験で見つかった左下の住民一覧のクリック漏れと、横画面の家畜一覧の高さ超過を修正して再試験。実機でのタップのしやすさと備蓄警告のタイミングは引き続き確認する。
 
@@ -249,6 +252,10 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 [物流の試験](../tests/logistics-smoke.cjs)で旧保存の在庫・建築の保持、経路による調達、2台の荷車、別人による積み込み、担当の交代と保存後の数量を確認。[ブラウザ操作試験](../tests/logistics-browser.py)では倉庫上に人がいる場合に別の床マスも選べるよう試験手順を修正し、開発版と単一HTML版で建設中の保存、品目別補充、主人公の連結・荷下ろし、遠距離採集・運搬・駐車の完了を確認。Windowsとスマートフォン実機は未確認。
 
 [集落別の保存試験](../tests/autosave-browser.py)を開発版と単一HTML版で実施。同名集落、別タブ、保存容量不足と再試行、書込中断の復旧、以前のv19の移行、破損記録の隔離、縦画面タッチを確認。開発版では住民の死亡直後と全滅後の状態を検証。前の公開版 c816b1b からの引き継ぎ1件と新規50件を同一ブラウザ内に保存し、一覧から第21村の時刻を復元。試験用の任意保存・読込をゲーム本体から削除。古い部屋の描画試験で開始処理待ちが不足していたため、タイトルが消えてから試験を開始するように更新して2版を再確認。Linux Chromium 158、1280×720、準備1秒・計測5秒では通常 58.2 FPS、雨天・6倍速・縮小移動時 50.23 FPS。Windowsとスマートフォンの実機、強制終了時の最終操作までは未検証。
+
+[村の中心の通行試験](../tests/hub-browser.py)で、16マスの通行判定、キー入力、迂回、加入、新規開始、旧セーブの移行と再開を開発版と単一HTML版で確認。四方からの資材の受け取りと、荷車の返却・再開も検証。6d3b60a で時点を変えて保存した65件を読み込み、資源総数を保ったまま再保存・再開できた。別途、旧版のオートセーブを同一配信元の新版で「続きから」2回で確認。旧1マスの野営地は従来どおり維持する。
+
+初期位置の変更に合わせ、北側の部屋と壁の試験では建築前に現地へ移動し、資源の選択試験では拡大時に操作パネルと重ならない場所から確認。チュートリアルのタッチ試験は、文明画面を閉じる前に章を読み取るよう修正した。Linux Chromium で住民20人の通常・雨天6倍速も短時間確認。Windows・スマートフォン実機と長時間負荷は引き続き SYS-Q02・Q03 の対象。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -324,6 +331,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-016 | 施工画面を廃止。建築操作をマップに移し、寝床の案内とWikiを更新。Node.js 2,251項目、Chromium 88項目と2版のマップ建築・チュートリアルを確認。[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4) |
 | 2026-12-13 | SYS-017 | [村の中心、倉庫と共有荷車](PIXEL_SYSTEM_LOGISTICS.md)、採集指定、物流ガイドとWikiを追加。Node.js 2,279項目、Chromium 88項目、2版で手動・自動運搬と保存を確認。[ba786b7](https://github.com/takenoko-kun/grit-land_pixel/commit/ba786b7e24901308889cba7ee9f822b5e1eb0308) |
 | 2026-12-13 | SYS-018 | [新規・続きから・集落別自動保存](PIXEL_AUTOSAVE.md)。手動保存を廃止し、設定とチュートリアル・Wikiを変更。Node.js 2,279項目、Chromium 88項目、2版の保存試験と51集落の選択を確認。[2aa8dbd](https://github.com/takenoko-kun/grit-land_pixel/commit/2aa8dbd48133fd3370c82e9f25c8521b2c3caa96) |
+| 2026-12-13 | SYS-019 | [村の中心の通行判定と外周での受け渡し](PIXEL_SYSTEM_LOGISTICS.md)。建物の奥の人物・資源の描画順を修正。Node.js 2,285項目、Chromium の描画確認92項目、旧版65件の移行を検証。 | [f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f) |
 
 次回記録テンプレート:
 

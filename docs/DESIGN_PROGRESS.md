@@ -400,3 +400,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-017](PIXEL_SYSTEM_LOGISTICS.md)（2026-12-13）で[村の中心と在庫表示](images/system/village-logistics.png)を追加。建物（B）に倉庫3種と共有荷車を追加し、マップで受入設定、在庫目標、積み荷、採集範囲を確認できる。村の中心の旗と木の床、荷車は既存の描画部品で表現。デザイン担当の素材は変更なし。Linux Chromiumで開発版と単一HTML版の操作を検証。倉庫上の住民に重なった場合は別の床マスを選択。Windowsとスマートフォン実機での入力と表示は次回確認。[ba786b7](https://github.com/takenoko-kun/grit-land_pixel/commit/ba786b7e24901308889cba7ee9f822b5e1eb0308)
 
 [SYS-018](PIXEL_AUTOSAVE.md)（2026-12-13）で[タイトル](images/system/title-autosave.png)に集落名と「はじめから」「続きから」を追加。[集落一覧](images/system/village-picker.png)は最終更新順で、経過日数・難易度・住民数・襲撃や全滅の状態を表示。設定の手動保存を「タイトルへ戻る」に変更し、チュートリアル最終章を更新。背景と既存のアート素材は変更なし。Linux Chromiumでマウス操作、縦画面のタッチ操作、長い一覧からの選択を確認。Windowsとスマートフォン実機での表示・入力は未確認。[2aa8dbd](https://github.com/takenoko-kun/grit-land_pixel/commit/2aa8dbd48133fd3370c82e9f25c8521b2c3caa96)
+
+[SYS-019](PIXEL_SYSTEM_LOGISTICS.md)（2026-12-13、[f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f)）で村の中心4×4を通行不可に変更。キャラクターと資源が奥から屋根の上に重なっていたため、村の中心を奥行き順で描画。初期位置を建物の外に移し、旗や柵と重ならないことを Chromium で目視確認。絵素材は共通の v0.46 を維持。実機確認は SYS-Q02 へ。
