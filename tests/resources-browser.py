@@ -57,6 +57,9 @@ def check(page, url):
     run('g.setWorkEnabled(false)')
     tree,rock,fruit = 'obj4809','obj4909','berry-34171'
     assert not run('g.isWalkable(133,135)') and not node(fruit)['visible']
+    # Step north from the exterior start to keep both nodes clear of the HUD at 200%.
+    assert run('g.goTo(129,140).accepted')
+    step(30)
     for zoom in (1, 1.5, 2):
         run(f'g.setZoom({zoom})')
         for key in (tree,rock):

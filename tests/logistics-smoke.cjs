@@ -7,12 +7,21 @@ let checks=0;
 function check(ok,label){if(!ok)throw Error(label);checks++;console.log('PASS: '+label);}
 const cell=(x,y)=>({x:x+.5,y:y+.5});
 const valid=(x,y)=>x>=0&&y>=0&&x<42&&y<28;
-const route=(x,y,u,v)=>[{x:Math.floor(u),y:Math.floor(v)}];
+const navigation=src.slice(src.indexOf('function nearestWalkable('),src.indexOf('function createMoveNotices('));
+const makeNav=new Function('MW','MH','walkable',`
+  const N=MW*MH,idx=(x,y)=>x+y*MW,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+  ${navigation}
+  return {astar,bodyClear,routeCache};`);
 const layout={camp:cell(7,7),hub:true,starts:[cell(4,5),cell(5,5),cell(6,5)],plots:[],
   sites:['wood','stone','water','food'].map((kind,i)=>({kind,id:kind+'-1',...cell(24,i+5)}))};
-function make(){
-  const avatar={...cell(8,7),dir:0,step:0,path:[]};
-  const g=create(layout,route,valid,()=>{},{avatar,inBounds:valid,canPlace:valid,canFarm:valid});
+function make(start=cell(8,7)){
+  const avatar={...start,dir:0,step:0,path:[]};
+  const blocked=new Set(),key=(x,y)=>Math.floor(y)*42+Math.floor(x);
+  const walk=(x,y)=>valid(x,y)&&!blocked.has(key(x,y));
+  const nav=makeNav(42,28,walk);
+  const g=create(layout,nav.astar,walk,()=>{},{avatar,inBounds:valid,canPlace:valid,canFarm:valid,baseValid:valid,
+    setWall(t,on){blocked[on?'add':'delete'](key(t.x,t.y));nav.routeCache.clear();},
+    segmentCheck:nav.bodyClear,bodyClear:(...args)=>nav.bodyClear(...args,walk)});
   const s=g.snapshot();
   for(const k of ['wood','stone']){
     s.inventory.stacks.push({id:'stack-'+s.inventory.nextStackId++,kind:k,amount:200,owner:'camp',place:'stock',x:null,y:null});
@@ -31,6 +40,14 @@ function wait(g,fn,seconds=180){
 function checkpoint(g){
   const s=JSON.parse(JSON.stringify(g.heroCheckpoint(g.snapshot())));
   if(!g.restore(s))throw Error('invalid save '+JSON.stringify(s.pawns.map(p=>p.job)));
+}
+// Each approach can fetch from the nearest outside edge, even on the side
+// farthest from the internal inventory anchor (7,7).
+for(const [x,y,tx,ty] of [[2,7,3,7],[9,7,8,7],[7,4,7,5],[6,11,6,10]]){
+  const edge=make(cell(x,y)),project=edge.planLogistics('shed',14,7);
+  check(project.accepted&&edge.doHero({type:'project',id:project.id})&&
+    edge.hero.job.type==='freightPick'&&edge.hero.job.target.x===tx+.5&&edge.hero.job.target.y===ty+.5,
+    'materials available from exterior '+[tx,ty]);
 }
 const g=make();
 const q=id=>g.logisticsById(id);

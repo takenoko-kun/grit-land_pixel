@@ -35,7 +35,7 @@ def populated_html(root):
         html = html.replace(marker, marker + extra)
 
     # point() uses the settlement's own occupancy, reachability and terrain checks.
-    insert("starts:[point(132,137),point(134,138),point(133,139)",
+    insert("starts:[point(132,136),point(134,138),point(134,139)",
            ",...Array.from({length:17}, (_,i)=>point(126+2*(i%5),134+2*Math.floor(i/5)))")
     insert("const development=emptyDevelopment();",
            "development.workEarned.farm=technologies.wheat_cultivation.cost;")

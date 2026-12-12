@@ -161,8 +161,8 @@ if(process.argv.includes('--bench')){
   const mock=readFileSync(require('node:path').join(__dirname,'system-long-run.cjs'),'utf8');
   const boot=mock.slice(mock.indexOf('  const store=new Map();'),mock.indexOf('  const DAY_TICKS=72000'));
   const game=new Function('source','artSource',boot+'\nreturn boot().game;')(source.split('<script>')[1].split('</script>')[0],null);
-  const samples=[[130,137,132,147],[130,137,187,179],[130,137,56,61],[130,137,205,64],
-    [5,5,250,250],[130,137,126,72],[120,45,138,130],[9,250,250,5],[11,11,245,100]];
+  const samples=[[129,141,132,147],[129,141,187,179],[129,141,56,61],[129,141,205,64],
+    [5,5,250,250],[129,141,126,72],[120,45,138,130],[9,250,250,5],[11,11,245,100]];
   for(const tiles of samples){
     const args=tiles.map(n=>n+.5);
     const begin=performance.now(),result=game.tracePath(...args),end=performance.now();

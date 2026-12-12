@@ -1208,7 +1208,7 @@ function runTests(html,log,artSource=''){
   // and observe notification timing independently of the simulation speed.
   store.clear();const routeUI=boot(),rg=routeUI.game;
   const rstart=rg.getState().player;
-  const clearEnd=[[rstart.x+4,rstart.y+2],[rstart.x-4,rstart.y+2],[rstart.x+2,rstart.y-4],[rstart.x+3,rstart.y+1],[rstart.x-3,rstart.y-1]].find(([x,y])=>rg.segmentClear(rstart.x,rstart.y,x,y));
+  const clearEnd=[[rstart.x-3,rstart.y-1],[rstart.x+4,rstart.y+2],[rstart.x-4,rstart.y+2],[rstart.x+2,rstart.y-4],[rstart.x+3,rstart.y+1]].find(([x,y])=>rg.segmentClear(rstart.x,rstart.y,x,y));
   check(!!clearEnd,'generated map offers a clear non-diagonal line');
   const pathInfo=rg.tracePath(rstart.x,rstart.y,...clearEnd);
   check(pathInfo.path.length===1&&Math.abs(pathInfo.length-Math.hypot(clearEnd[0]-rstart.x,clearEnd[1]-rstart.y))<1e-8,'generated map route uses direct geometric segment');
@@ -1280,7 +1280,7 @@ function runTests(html,log,artSource=''){
   store.clear();const runningUI=boot(),running=runningUI.game;
   running.setSpeed(6);running.step(900);
   const liveStart=running.getState().player;
-  const moveTarget=[[liveStart.x+4,liveStart.y+2],[liveStart.x-4,liveStart.y+2],[liveStart.x+3,liveStart.y+1]].find(([x,y])=>running.segmentClear(liveStart.x,liveStart.y,x,y));
+  const moveTarget=[[liveStart.x-3,liveStart.y-1],[liveStart.x+3,liveStart.y+1],[liveStart.x+4,liveStart.y+2],[liveStart.x-4,liveStart.y+2]].find(([x,y])=>running.segmentClear(liveStart.x,liveStart.y,x,y));
   check(!!moveTarget&&running.goTo(...moveTarget).accepted,'live replay has a traveller movement order');
   running.step(1);running.setSpeed(0);
   check(running.save(),'live movement and job save passes full validation');

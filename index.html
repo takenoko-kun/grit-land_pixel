@@ -1935,7 +1935,7 @@ function carvedColumn(P,x,y,o){
 }
 function drawObject(o,now){switch(o.kind){case'tree':drawTree(o,now);break;case'rock':drawRock(o);break;case'fern':drawFern(o,now);break;case'reed':drawReed(o,now);break;case'temple':drawTemple(o,now);break;case'ruins':drawRuins(o,now);break;case'crystalGarden':drawCrystalGarden(o,now);break;case'plaza':drawPlaza(o,now);break;case'statue':drawStatue(o,now);break;case'shrine':drawShrine(o,now);break;case'waterfall':drawWaterfall(o,now);break;case'bridge':drawBridge(o,now);break;case'lantern':drawLantern(o,now);break;case'brokenColumn':case'stone':drawStoneColumn(o);break;}}
 
-const player={x:130.5,y:137.5,path:[],dir:2,walking:false,running:false,step:0,footstepTimer:0,clothL:{x:-8,y:-27,px:-8,py:-27},clothR:{x:8,y:-27,px:8,py:-27}};
+const player={x:129.5,y:141.5,path:[],dir:2,walking:false,running:false,step:0,footstepTimer:0,clothL:{x:-8,y:-27,px:-8,py:-27},clothR:{x:8,y:-27,px:8,py:-27}};
 const cam={x:player.x,y:player.y,follow:true,zoom:1};
 const zoomLevels=[.75,1,1.25,1.5,2],touchPoints=new Map();let touchMoveMode=false,touchGesture=null,mouseSelect=null;
 let timeMode='auto',dayClock=96,weather='晴れ',weatherTimer=0,elapsed=0,runToggle=false;
@@ -3078,7 +3078,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const cleanKey=(x,y)=>Math.floor(x)+','+Math.floor(y);
   const cleanOrder=(a,b)=>a.x-b.x||a.y-b.y;
   function cleanLand(x,y){
-    return pointOK({x,y})&&hooks.inBounds?.(x,y)!==false&&(hooks.baseValid?.(x,y)??(valid(x,y)||blocksPlot(plotAt(x,y,'structure')||{})));
+    return pointOK({x,y})&&hooks.inBounds?.(x,y)!==false&&!onDeck({x,y})&&(hooks.baseValid?.(x,y)??(valid(x,y)||blocksPlot(plotAt(x,y,'structure')||{})));
   }
   function areaAt(x,y){return memberships.get(cleanKey(x,y))||null;}
   function areaTileReason(x,y){
@@ -3382,9 +3382,17 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     for(let i=0;i<size;i++)for(let k=0;k<size;k++)cells.push({x:startX+i+.5,y:startY+k+.5});
     return cells;
   }
+  // The village hall alone is solid. The old one-tile campsite and warehouse
+  // floors keep their original rules. Use the same cells as building selection.
+  const deck=layout.hub?footprint(hub,4):[];
+  const perimeter=deck.flatMap(t=>[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:t.x+dx,y:t.y+dy})))
+    .filter(t=>!deck.some(v=>same(t,v)));
+  const solidHall=()=>deck.length>0&&!legacyYard;
+  const onDeck=t=>solidHall()&&deck.some(v=>same(t,v));
+  const entrance=()=>solidHall()?perimeter.find(t=>valid(t.x,t.y)):valid(camp.x,camp.y)?camp:null;
+  function setHallBlocked(on){for(const t of deck)hooks.setWall?.(t,on);}
   function depotAt(x,y){
-    const dx=Math.floor(camp.x)-Math.floor(x),dy=Math.floor(y)-Math.floor(camp.y);
-    if(dx===0&&dy===0||extent(hub)===4&&dx>=0&&dx<4&&dy>=-1&&dy<=2)return hub;
+    if(same({x,y},camp)||onDeck({x,y}))return hub;
     return depots.find(q=>x>=Math.floor(q.x)&&x<Math.floor(q.x)+extent(q)&&y>=Math.floor(q.y)&&y<Math.floor(q.y)+extent(q));
   }
   const logisticsAt=(x,y)=>carts.find(q=>same(q,{x,y}))||depotAt(x,y);
@@ -3554,6 +3562,10 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // Prefer an accessible spot off the deck so parked carts can be selected independently.
   function parkingStop(p,store,q){
     const a=cell(store),spots=[];
+    if(solidHall()&&same(a,camp)){
+      const empty=perimeter.filter(t=>!carts.some(v=>v!==q&&same(v,t)));
+      return nearestStop(p,empty)||nearestStop(p,perimeter);
+    }
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
       const t={x:a.x+dx,y:a.y+dy};
       if(carts.some(v=>v!==q&&same(v,t))||!workPosition('freight',null,t,valid,a))continue;
@@ -3707,7 +3719,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     // A legal operation may be on the cell or an adjacent cell. Use that
     // lower bound to avoid unnecessary route checks after a nearer match.
-    const distance=s=>Math.hypot(p.x-s.x,p.y-s.y);
+    const distance=s=>s===hub&&solidHall()?Math.min(...perimeter.map(t=>logGap(p,t))):logGap(p,s);
     cells.sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id,'en',{numeric:true}));
     let best=null;
     for(const s of cells){
@@ -3867,8 +3879,12 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const options=[];
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
       const t={x:anchor.x+dx,y:anchor.y+dy};
-      if(cleaningPosition(t,anchor,valid,furniture)&&freeStop(p,t))options.push({t,lower:same(p,t)?0:Math.hypot(t.x-p.x,t.y-p.y)});
+      if(cleaningPosition(t,anchor,valid,furniture))options.push(t);
     }
+    return nearestStop(p,options,search);
+  }
+  function nearestStop(p,tiles,search={}){
+    const options=tiles.filter(t=>freeStop(p,t)).map(t=>({t,lower:same(p,t)?0:logGap(p,t)}));
     options.sort((a,b)=>a.lower-b.lower||cleanOrder(a.t,b.t));
     let best=null;
     for(const {t,lower} of options){
@@ -3924,10 +3940,12 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     else if(!j)p.retry=0;
     return true;
   }
-  function workPosition(type,site,t,canWalk=valid,anchorOverride=null,lookupFurniture=furnitureAt){
+  const hallJob=type=>quantityJob(type)||['deliver','freight','rest','envSupply','envUse'].includes(type);
+  function workPosition(type,site,t,canWalk=valid,anchorOverride=null,lookupFurniture=furnitureAt,solid=solidHall()){
     if(!pointOK(t)||!canWalk(t.x,t.y))return false;
     const anchor=anchorOverride||workAnchor(type,site,t);
     if(!anchor)return false;
+    if(solid&&hallJob(type)&&same(anchor,camp))return perimeter.some(q=>same(q,t));
     const dx=Math.abs(t.x-anchor.x),dy=Math.abs(t.y-anchor.y);
     if(type==='clean'||type==='construct'&&site?.kind==='bed')return cleaningPosition(t,anchor,canWalk,type==='construct'||lookupFurniture(anchor.x,anchor.y));
     if(adjacentJob(type)||type==='medicalTreat'||type==='rescuePickup'||type==='rest'&&site)return dx+dy===1;
@@ -3941,6 +3959,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(preferred&&workPosition(type,site,cell(preferred),valid,anchor)){const c=candidate(p,preferred);if(c)return c;}
     const a=quantityJob(type)?cell(anchor):workAnchor(type,site,anchor);if(!a)return null;
     if(type==='clean'||type==='construct'&&site?.kind==='bed')return cleanStop(p,a,type==='construct'||furnitureAt(a.x,a.y));
+    if(solidHall()&&hallJob(type)&&same(a,camp))return nearestStop(p,perimeter);
     // Use the actual site/camp tile when possible. Other eligible work positions
     // are selected by real path length and a stable coordinate tie-break.
     if(workPosition(type,site,a,valid,a)){const c=candidate(p,a);if(c)return c;}
@@ -4060,7 +4079,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // Legacy snapshots can contain several idle residents on the same tile.
   // Resolve these only during load/initial placement, never teleport a live mover.
   function placeAtLoad(p){
-    if(!valid(p.x,p.y)){p.x=camp.x;p.y=camp.y;}
+    if(!valid(p.x,p.y))Object.assign(p,cell(entrance()||camp));
     const a=freeStop(p,p)?{target:cell(p)}:normalStop(p,p);
     if(a){
       if(!same(p,a.target)){p.x=a.target.x;p.y=a.target.y;}
@@ -4075,10 +4094,10 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function joinCivilian(source,person=null){
     if(pawns.length>=CAMPAIGN_LIMIT||campaignEnded()&&source!=='resettled')return null;
     const immediate=['birth','resettled'].includes(source);
-    if(!valid(camp.x,camp.y)||!Number.isSafeInteger(colonyTick+YEAR_TICKS))return null;
+    const origin=entrance();if(!origin||!Number.isSafeInteger(colonyTick+YEAR_TICKS))return null;
     // Choose a genuinely reachable and unclaimed stop before generating
     // identity or modifying anything. No free food, wood or extra jobs.
-    const origin={x:camp.x,y:camp.y},options=[];
+    const options=[];
     for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
       const t={x:camp.x+dx,y:camp.y+dy};
       if(hooks.canPlace?.(t.x,t.y)===false||hooks.joinBlocked?.(t.x,t.y)||plots.some(q=>q.status!=='empty'&&same(q,t))||sites.some(q=>same(q,t)))continue;
@@ -4299,7 +4318,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(!valid(q.x,q.y)||hooks.bodyClear&&!hooks.bodyClear(q.x,q.y,q.x,q.y))return false;
         if(q.job){
           const site=sites.find(s=>s.id===q.job.siteId)||getPlot(q.job.siteId)||farmById(q.job.siteId)||null;
-          if(q.job.type==='rest'&&!site&&!valid(q.job.anchor.x,q.job.anchor.y))return false;
+          if(q.job.type==='rest'&&!site&&!valid(q.job.anchor.x,q.job.anchor.y)&&!(solidHall()&&same(q.job.anchor,camp)))return false;
           if(!workPosition(q.job.type,site,q.job.target,valid,q.job.anchor))return false;
         }
         if(!q.path?.length)continue;
@@ -4591,6 +4610,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(kind==='bed'&&!hasTechnology('furniture')&&![...fixedPlots.values()].some(p=>p.kind==='bed'&&same(p,{x,y})))return 'TECH_REQUIRED';
     const t={x,y};
     if(!pointOK(t)||hooks.inBounds?.(x,y)===false)return 'OUT_OF_BOUNDS';
+    if(onDeck(t))return 'OCCUPIED';
     const layer=kind==='floor'?'floor':'structure',upper=plotAt(x,y,'structure');
     if(!valid(x,y)&&!(layer==='floor'&&upper&&blocksPlot(upper)&&(hooks.baseValid?.(x,y)??true)))return 'BLOCKED';
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
@@ -4962,6 +4982,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(t.to==='market'||t.to==='farm'&&!data.farm.built)return false;
       const places=[];
       if(t.to==='home'){
+        const origin=entrance();if(!origin)return false;
         // Reserve a complete set first. When the entrance is full no one
         // disappears or displaces a worker: retry with the same party.
         for(const id of t.ids){
@@ -4969,7 +4990,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           for(let r=0;r<=8&&!slot;r++)for(let x=-r;x<=r&&!slot;x++)for(let y=-r;y<=r&&!slot;y++){
             if(Math.max(Math.abs(x),Math.abs(y))!==r)continue;
             const a={x:camp.x+x,y:camp.y+y};
-            if(!places.some(q=>same(a,q))&&!hooks.joinBlocked?.(a.x,a.y)&&candidate(camp,a))slot=a;
+            if(!places.some(q=>same(a,q))&&!hooks.joinBlocked?.(a.x,a.y)&&candidate(origin,a))slot=a;
           }
           if(!slot)return false;
           places.push(slot);
@@ -5449,7 +5470,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         // The dog fetches one unclaimed item on a traversable short route.
         // The same stack ID and risk survive a full pickup. Partial transfers
         // are split by the shared inventory, preserving existing job claims.
-        const item=inventory.stacks.find(s=>s.place==='ground'&&available(s)>0&&visibleWithin(camp,s,6));
+        const item=inventory.stacks.find(s=>s.place==='ground'&&available(s)>0&&
+          (solidHall()?perimeter.some(t=>visibleWithin(t,s,6)):visibleWithin(camp,s,6)));
         if(item&&transfer(item,1,'stock','camp'))data.carried++;
       }
       for(const k of species){
@@ -6516,7 +6538,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function systemView(section,ids=[]){return Object.hasOwn(systems,section)?systems[section].view(ids):campaignView();}
 
-  function snapshot(){return {version:21,logistics:{nextLog,legacyYard,orders:[...harvestOrders],depots:depots.map(q=>({...q,targets:{...q.targets}})),carts:carts.map(q=>({...q}))},campaign:campaignSnapshot(),world:world.snapshot(),life:life.snapshot(),environment:environment.snapshot(),siege:siege.snapshot(),defense:defenseSnapshot(),medical:{...medicalTotals},development:developmentSnapshot(),accession:accessionSnapshot(),social:socialSnapshot(),production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
+  function snapshot(){return {version:21,logistics:{nextLog,legacyYard,...(solidHall()?{solid:true}:{}),orders:[...harvestOrders],depots:depots.map(q=>({...q,targets:{...q.targets}})),carts:carts.map(q=>({...q}))},campaign:campaignSnapshot(),world:world.snapshot(),life:life.snapshot(),environment:environment.snapshot(),siege:siege.snapshot(),defense:defenseSnapshot(),medical:{...medicalTotals},development:developmentSnapshot(),accession:accessionSnapshot(),social:socialSnapshot(),production:productionSnapshot(),farming:{temperature:farmTemperature,tiles:farmTiles()},cleaning:cleaningSnapshot(),nextPlotId,nextZoneId,zones:zones.map(z=>({...z})),workEnabled,inventory:inventorySnapshot(),stock:{...stock},sites:sites.map(s=>({id:s.id,amount:s.amount,regen:s.regen})),plots:plots.map(plotSnapshot),pawns:ordered().map(p=>({id:p.id,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,cleanEnabled:p.cleanEnabled,priorities:{...p.priorities},cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,path:p.path.map(t=>({...t})),retry:p.retry,dir:p.dir,step:p.step,walking:p.walking,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop}))};}
   // Validate an isolated candidate; do not modify live walls, jobs or inventory.
   // The returned closure commits only already-validated, copied values.
   function prepareRestore(s){
@@ -6695,16 +6717,20 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       // Legacy yards may contain a player's walls, fields or zones. Keep
       // their original single dispatch tile rather than bulldozing them.
       const lg=s.logistics===undefined?{nextLog:1,depots:[],carts:[],legacyYard:false,orders:[]}:s.logistics;
-      if(!fields(lg,['nextLog','depots','carts','legacyYard','orders'])||!Array.isArray(lg.orders)||lg.orders.length>128||
+      if(!fields(lg,['nextLog','depots','carts','legacyYard','orders',...(lg?.solid===true?['solid']:[])])||!Array.isArray(lg.orders)||lg.orders.length>128||
          new Set(lg.orders).size!==lg.orders.length||lg.orders.some(id=>!hooks.node?.(id))||!integer(lg.nextLog,1,Number.MAX_SAFE_INTEGER)||
          !Array.isArray(lg.depots)||!Array.isArray(lg.carts)||lg.depots.length+lg.carts.length>64||typeof lg.legacyYard!=='boolean')reject();
       const usedTile=t=>!canWalk(t.x,t.y)||zoneCells.has(key(t))||plotCells.has(key(t)+':floor')||
         plotCells.has(key(t)+':structure')||nextFields.has(key(t))||siteAt(t,siteRows);
       const compactYard=lg.legacyYard||!!(!s.logistics&&layout.hub&&footprint(hub,4).some(usedTile));
       const occupiedLog=new Set(),logRows=new Map(),driverIds=new Set();
-      if(layout.hub&&!compactYard)for(const t of footprint(hub,4)){
+      const solid=!!layout.hub&&!compactYard&&lg.solid===true;
+      if(layout.hub&&!compactYard)for(const t of deck){
         if(usedTile(t))reject();occupiedLog.add(key(t));
       }
+      // Older snapshots must first validate against the floor they were saved on.
+      // Only then can the occupants and any crossing routes be moved outside.
+      if(solid)for(const t of deck)newWallKeys.add(key(t));
       function checkLog(q,mobile){
         if(!fields(q,['id','kind','built','progress','x','y',...(mobile?['mode','since']:['targets'])])||
            !/^log-[1-9]\d*$/.test(q.id)||!integer(Number(q.id.slice(4)),1,lg.nextLog-1)||logRows.has(q.id)||
@@ -6885,7 +6911,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         }
         const cargoRow=cargoMap.get(p.id);
         if(!!cargoRow!==!!c||c&&(c.stackId!==cargoRow.id||c.kind!==cargoRow.kind||c.amount!==cargoRow.amount))reject();
-        if(!Array.isArray(v.path)||!deceased&&!pathOK(v,[],v))reject();
+        if(!Array.isArray(v.path)||!deceased&&!detached.has(v.id)&&!pathOK(v,[],v))reject();
         let job=null;
         if(j===null){
           if(c||rs!==null||v.path.length||v.walking||(!deceased&&(!oc&&!v.waitingStop||oc&&v.waitingStop))||(deceased&&(oc||v.waitingStop)))reject();
@@ -6906,7 +6932,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           }
           const claimKey=cleanClaim(j);
           if(claimKey){if(cleanClaims.has(claimKey))reject();cleanClaims.add(claimKey);}
-          if(!workPosition(j.type,site,j.target,canWalk,j.anchor,savedFurniture))reject();
+          if(!workPosition(j.type,site,j.target,canWalk,j.anchor,savedFurniture,solid))reject();
           const anchor=workAnchor(j.type,site,j.anchor);
           if(!anchor||!same(anchor,j.anchor))reject();
           if(quantityJob(j.type)){
@@ -6977,7 +7003,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           }else if(Object.hasOwn(j,'storeId'))reject();
           if(j.type==='eat'&&(site||c))reject();
           if(j.type==='drink'&&(site||c))reject();
-          if(j.type==='rest'&&(c||!site&&!canWalk(j.anchor.x,j.anchor.y)||site&&(!newPlots.includes(site)||site.kind!=='bed'||site.status!=='built')))reject();
+          if(j.type==='rest'&&(c||!site&&!canWalk(j.anchor.x,j.anchor.y)&&!(solid&&same(j.anchor,camp))||site&&(!newPlots.includes(site)||site.kind!=='bed'||site.status!=='built')))reject();
           if(['buildFetch','buildDeliver','construct'].includes(j.type)){
             if(!site||!newPlots.includes(site)||site.status!=='planned')reject();
             const deficit=defs[site.kind].wood-site.materials;
@@ -7022,13 +7048,15 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       for(const [id,amount] of quantityClaims)if(amount>stackMap.get(id).amount)reject();
       for(const id of new Set([...storedByOwner.keys(),...deliveryClaims.keys()]))if(id!=='camp'&&(storedByOwner.get(id)||0)+(deliveryClaims.get(id)||0)>(logisticsDefs[logRows.get(id)?.kind]?.capacity??ZONE_TILE_CAPACITY))reject();
       let applied=false;
-      return {canWalk,pathOK,apply(){
+      return {canWalk,pathOK,apply(avatar=null){
         if(applied)return false;
         applied=true;
+        if(solidHall()&&compactYard)setHallBlocked(false);
         for(const p of plots)if(blocksPlot(p))hooks.setWall?.(p,false);
         plots.splice(0,plots.length,...newPlots.map(v=>{const {materials,...data}=v;return attachPlot(data);}));nextPlotId=s.nextPlotId;zones.splice(0,zones.length,...newZones);nextZoneId=s.nextZoneId;
         for(const p of plots)if(blocksPlot(p))hooks.setWall?.(p,true);
         handcart=null;harvestOrders.clear();for(const id of lg.orders)harvestOrders.add(id);legacyYard=compactYard;nextLog=lg.nextLog;
+        if(solidHall())setHallBlocked(true);
         depots.splice(0,depots.length,...nextDepots);carts.splice(0,carts.length,...nextCarts);
         Object.assign(inventory,newInventory);Object.assign(medicalTotals,med);Object.assign(development,nextDevelopment);workEnabled=s.workEnabled;colonyTick=accession.tick;personSeed=accession.personRandomState;
         socialTimer=social.timer;moodRandomState=social.randomState;damagedWood=social.damagedWood;relations.splice(0,relations.length,...nextRelations);
@@ -7046,11 +7074,68 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         for(const id of Object.keys(foodborne))if(!roster.some(p=>p.id===id))delete foodborne[id];
         reservations.clear();for(const [id,pawnId] of newReservations)reservations.set(id,pawnId);
         if(legacy)for(const p of pawns)if(p.job?.type==='research'){release(p);p.retry=0;}
+        if(solidHall()&&!solid)clearOldHall(avatar);
         return true;
       }};
     }catch(e){return null;}
   }
+  // One-time upgrade of walkable halls. Reuse the existing stacks and carts,
+  // including cargo in transit. Detached residents use camp as a world-map
+  // sentinel and only need a free exterior stop when their party returns.
+  function clearOldHall(avatar){
+    // A saved body can also straddle the new boundary while its center is outside.
+    const offDeck=(x,y)=>!onDeck({x,y});
+    const obstructed=t=>hooks.segmentCheck?!hooks.segmentCheck(t.x,t.y,t.x,t.y,offDeck):onDeck(t);
+    function outside(p,free=()=>true){
+      for(let r=0;r<=STOP_RADIUS+CAMPAIGN_LIMIT;r++){
+        const candidates=[];
+        for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++){
+          if(Math.max(Math.abs(x),Math.abs(y))!==r)continue;
+          const t=cell({x:p.x+x,y:p.y+y});
+          if(!onDeck(t)&&valid(t.x,t.y)&&free(t))candidates.push(t);
+        }
+        if(candidates.length)return candidates.sort((a,b)=>logGap(a,p)-logGap(b,p)||cleanOrder(a,b))[0];
+      }
+      return null;
+    }
+    for(const t of deck){const k=cleanKey(t.x,t.y);memberships.delete(k);dirt.delete(k);}
+    const shiftedStacks=new Set();
+    for(const s of inventory.stacks)if(s.place==='ground'&&onDeck(s)){
+      shiftedStacks.add(s.id);Object.assign(s,outside(s));
+    }
+    for(const q of carts)if(obstructed(q))Object.assign(q,outside(q,t=>!carts.some(v=>v!==q&&same(v,t)))||outside(q));
+    const moved=new Set();
+    for(const p of [...enemies,...pawns]){
+      if(p.body&&!atHome(p)||!obstructed(p))continue;
+      moved.add(p.id);
+      const t=outside(p,v=>freeStop(p,v))||outside(p);
+      Object.assign(p,t);
+      if(p.occupiedStop)p.occupiedStop=cell(p);
+    }
+    for(const e of enemies)if(moved.has(e.id)||!legalPath(e,e.path)){
+      e.path=[];e.reservedStop=null;
+      e.occupiedStop=outside(e,t=>freeStop(e,t));Object.assign(e,e.occupiedStop);
+    }
+    for(const p of pawns){
+      const j=p.job;if(!j||!atHome(p))continue;
+      const cartMoved=j.vehicle&&(isTow(j)?moved.has(p.id):!same(logisticsById(j.vehicle),j.anchor));
+      const service=same(j.anchor,camp)&&hallJob(j.type);
+      if(moved.has(j.patientId)||shiftedStacks.has(j.stackId)||cartMoved||onDeck(j.anchor)&&!service){
+        release(p);p.retry=0;continue;
+      }
+      if(moved.has(p.id)||!legalPath(p,p.path)||onDeck(j.target)||service&&!perimeter.some(t=>same(t,j.target))){
+        p.occupiedStop=null;
+        replan(p);
+      }
+    }
+    if(avatar){
+      const move=obstructed(avatar);
+      if(move)Object.assign(avatar,outside(avatar,t=>freeStop(null,t))||outside(avatar));
+      if(move||!legalPath(avatar,avatar.path)){avatar.path=[];avatar.walking=false;}
+    }
+  }
   function restore(s){const candidate=prepareRestore(s);return !!candidate&&candidate.apply();}
+  if(solidHall())setHallBlocked(true);
   for(const p of ordered())placeAtLoad(p);
   function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
   return {harvestOrders,markPatch,hub,depots,carts,logisticsAt,depotAt,logisticsDefs,logisticsState,logisticsById,planLogistics,configureStore,cancelLogistics,logReason,footprint,cartSpeed,parkHero,followCart,heldCart:()=>handcart,hero,doHero,stopHero,heroInfo,tickHero,heroCheckpoint,nodeState,restoreNodes,nodeInfo,plantTree,visualTick:()=>colonyTick,workRunning:()=>workEnabled,campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
@@ -7071,7 +7156,9 @@ function makeSettlementLayout(){
     throw Error('集落の配置場所がありません');
   }
   const camp=point(133,138);
-  return {hub:true,camp,starts:[point(132,137),point(134,138),point(133,139)],sites:[
+  // Keep the original anchor and fixed sites for existing villages.
+  used.add(Math.floor(player.x)+','+Math.floor(player.y));
+  return {hub:true,camp,starts:[point(132,136),point(134,138),point(134,139)],sites:[
     {id:'wood-1',kind:'wood',...point(125,137)},
     {id:'stone-1',kind:'stone',...point(131,144)},
     {id:'food-1',kind:'food',...point(138,137)},
@@ -9909,11 +9996,14 @@ function drawWorld(now){
   drawGround(now);meadowBreeze(now);soilMarks();lightGround(now);
   // Floor is a distinct visual and logical layer below all structures and actors.
   for(const p of colony.plots)if(p.kind==='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),30))withWorldLight(p,()=>drawBuildPlot(p));
-  const logistics=colony.logisticsState();
+  const logistics=colony.logisticsState(),drawables=[];
   for(const q of logistics){
     if(q.kind==='cart'&&q.built||q.kind==='hub'&&q.size===1)continue;
     const center=q.kind==='hub'?{x:q.x-1.5,y:q.y+.5}:{x:q.x+(q.size-1)/2,y:q.y+(q.size-1)/2};
-    if(isExploredPoint(q)&&onScreen(screenPos(center.x,center.y),150))withWorldLight(q,()=>drawStoreDeck({...q,...center}));
+    if(!isExploredPoint(q)||!onScreen(screenPos(center.x,center.y),150))continue;
+    // Actors and resources behind the solid hall belong behind its roof too.
+    if(q.kind==='hub')drawables.push({depth:center.x+center.y-.01,kind:'hub',s:{...q,...center}});
+    else withWorldLight(q,()=>drawStoreDeck({...q,...center}));
   }
   const storeCells=colony.storageCells();
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),30)){const q=screenPos(s.x,s.y);diamond(q.x,q.y,'#4387a13d','#83b3c5');rect(q.x-9,q.y+7,18,2,'#243e4a');if(s.used+s.incoming>0)rect(q.x-9,q.y+7,Math.max(1,Math.round(18*(s.used+s.incoming)/s.capacity)),2,'#91d0cf');}
@@ -9964,7 +10054,6 @@ function drawWorld(now){
       }else if(!colony.defs[buildMode]&&buildMode!=='catalog'){const p=tilePoint(x,y);diamond(p.x,p.y,'#9ebc6944','#c8df9d');}
     }
   }
-  const drawables=[];
   gatherFauna(drawables,now,fields);
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(let band=Math.max(0,(minY-3)>>4);band<=Math.min(15,(maxY+3)>>4);band++)for(const o of featureBands[band]){
@@ -10029,7 +10118,8 @@ function drawWorld(now){
     }
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
-    if(d.kind==='siegeArt')drawSiegeArt(d.p);
+    if(d.kind==='hub')drawStoreDeck(d.s);
+    else if(d.kind==='siegeArt')drawSiegeArt(d.p);
     else if(d.kind==='fallen'){
       paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
       if(d.phase>=3)landDust(screenPos(d.p.x,d.p.y,d.p.z),(motionClock-d.a.start-15)/25,12);
@@ -10776,7 +10866,7 @@ function validateGameSave(d,exploredBytes,nodes){
   const count=bytes.reduce((n,v)=>n+v,0);
   const playerCopy={...a,path:a.path.map(t=>({...t}))},found=d.discovered.slice();
   return {apply(){
-    colony.stopHero();colonyCandidate.apply();colony.restoreNodes(nodes);
+    colony.stopHero();colony.restoreNodes(nodes);colonyCandidate.apply(playerCopy);
     lessonProgress=typeof d.lesson==='string'&&/^[a-z]{1,16}$/.test(d.lesson)?d.lesson:'';
     Object.assign(player,playerCopy);
     // Presentation effects are transient; the gameplay path and clocks are exact.

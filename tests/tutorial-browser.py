@@ -32,6 +32,12 @@ def play(browser, url, touch, realtime):
         if page.is_visible("#civil-panel"):
             page.wait_for_selector("#civil-close.lesson-target")
             assert "徴兵" in page.inner_text("#lesson-strip")
+            # Touch can open the journal during the two animation frames above.
+            # Read its real stage before closing the panel advances the lesson.
+            assert card.get_attribute("data-stage") == "journal"
+            if "journal" not in visited:
+                visited.add("journal")
+                milestones.append("journal")
             page.click("#civil-close")
             page.wait_for_selector('#lesson-card[data-stage="save"]')
         stage, target = card.evaluate("c=>[c.dataset.stage,c.dataset.target]")

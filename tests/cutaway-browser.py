@@ -38,10 +38,9 @@ def check(page, url):
         return ids;
       }
       // Stay outside the camp light so physical light blocking cannot change the comparison.
-      g.setWorkEnabled(false);g.save();
-      const initial=JSON.parse(localStorage[key]);
-      Object.assign(initial.player,{x:128.5,y:132.5});
-      localStorage[key]=JSON.stringify(initial);
+      g.setWorkEnabled(false);
+      if(!g.goTo(128,132).accepted)throw Error('cannot reach the clearing');
+      g.setSpeed(1);g.step(240);g.setSpeed(0);g.save();
       load();
       // At 200% the nearest base is at y=384. Its highest corner stays below y=345.
       const upper=()=>pixels(255,90),lower=()=>pixels(345,125);
