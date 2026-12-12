@@ -532,6 +532,38 @@ function generateWorld(){
 }
 
 generateWorld();
+// Keep the original object IDs stable across saves. New fruit patches are
+// passable and yield to farms, stockpiles and buildings on the same tile.
+const naturalNodes=new Map(),nodeCells=new Map();
+const nodeIndex=o=>idx(Math.floor(o.x),Math.floor(o.y));
+const originalBlocks=blocked.slice();
+let candidateBlocks=null;
+for(let y=8;y<248;y++)for(let x=8;x<248;x++){
+  const i=idx(x,y),r=hash(x,y,716);
+  if(blocked[i]||![TERR.grass,TERR.moss].includes(terrain[i])||nearLandmark(x,y,6)||
+    r>(dist(x,y,130,137)<12?.035:.008))continue;
+  addObject({kind:'berry',id:'berry-'+i,x:x+.5,y:y+.5,block:false,firstCrop:r<.003?0:60*(20+Math.floor(190*hash(x,y,717)))});
+}
+for(const o of objects)if(['tree','rock','berry'].includes(o.kind)){
+  naturalNodes.set(o.id,o);nodeCells.set(nodeIndex(o),o);
+}
+function terrainForNodes(rows){
+  const next=originalBlocks.slice();
+  for(const [id,left,ready] of rows){
+    const o=naturalNodes.get(id);
+    if(o.kind!=='berry'&&!left&&!ready)next[nodeIndex(o)]=0;
+  }
+  return next;
+}
+function berrySpace(o){
+  return !colony.plotAt(o.x,o.y)&&!colony.farmAt(o.x,o.y)&&!colony.zoneAt(o.x,o.y)&&
+    !colony.sites.some(s=>nodeIndex(s)===nodeIndex(o))&&nodeIndex(o)!==nodeIndex(colony.camp);
+}
+function visibleNode(o){
+  if(!naturalNodes.has(o.id))return true;
+  const info=colony.nodeInfo(o);
+  return o.kind==='berry'?info.growth>0&&berrySpace(o):info.amount>0||info.wait>0;
+}
 
 // Pixel primitives. Every sprite is authored on the native pixel grid; no sprite rotation/scaling.
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));}
@@ -1716,7 +1748,7 @@ let audioCtx=null,audioMaster=null,audioEnabled=true,nextNoteAt=0,nextBirdAt=0,n
 const keys=Object.create(null),hitTargets=[],pointer={x:-999,y:-999},hudRegions=[];
 const builtWalls=new Set();
 let simSpeed=1,lastSpeed=1,simTick=0,buildTab=false,stockTab=false,workTab=false,personTab=false,moodTab=false,developmentTab=false,medicalTab=false,medicalSelected='settler-1',buildMode=null,buildPage=0,zoneAnchor=null,dirtHighlight=false;
-function baseWalkable(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!blocked[i];}
+function baseWalkable(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=MW||y>=MH)return false;const i=idx(x,y);return terrain[i]!==TERR.water&&!(candidateBlocks||blocked)[i];}
 function walkable(x,y){return baseWalkable(x,y)&&!builtWalls.has(idx(Math.floor(x),Math.floor(y)));}
 function nearestWalkable(x,y){let bx=clamp(Math.floor(x),0,MW-1),by=clamp(Math.floor(y),0,MH-1);if(walkable(bx,by))return {x:bx,y:by};for(let r=1;r<8;r++)for(let yy=by-r;yy<=by+r;yy++)for(let xx=bx-r;xx<=bx+r;xx++){if(Math.abs(xx-bx)!==r&&Math.abs(yy-by)!==r)continue;if(walkable(xx,yy))return {x:xx,y:yy};}return null;}
 // Traverse every cell touched by the center line. A corner crossing must have
@@ -2743,7 +2775,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!pointOK({x,y})||hooks.inBounds?.(x,y)===false)return 'OUT_OF_BOUNDS';
     if(!valid(x,y)||hooks.canFarm?.(x,y)===false)return 'BLOCKED';
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
-    if(same(camp,{x,y})||sites.some(s=>same(s,{x,y}))||plotAt(x,y)||zoneAt(x,y))return 'OCCUPIED';
+    if(same(camp,{x,y})||siteAt({x,y})||plotAt(x,y)||zoneAt(x,y))return 'OCCUPIED';
     return null;
   }
   function editFarm(add,x1,y1,x2=x1,y2=y1){
@@ -2928,6 +2960,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const pawns=layout.starts.map((s,i)=>({...pawnShell(s,i),person:initialPerson(i),mood:initialMood(),membership:founderMembership(),priorities:initialProfile(i),cleanEnabled:true}));
   function relationPairs(rows){const pairs=[];for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++)pairs.push({a:rows[i].id,b:rows[j].id,value:0});return pairs;}
   const same=(p,t)=>Math.floor(p.x)===Math.floor(t.x)&&Math.floor(p.y)===Math.floor(t.y);
+  function siteAt(t,rows=null){return sites.some(s=>same(s,t)&&(s.kind!=='stone'||(rows?rows.get(s.id):s).amount>0));}
   const getPlot=id=>plots.find(s=>s.id===id);
   // Inventory is the only owner of physical items. UI stock, cargo and delivered
   // building materials are read-only projections, never second inventory ledgers.
@@ -2996,8 +3029,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }else if(type==='forage'){
       const node=hooks.node(id);
       if(!node)return false;
-      if(harvested.get(id)>colonyTick)reason='採集済みです。1日で回復します';
-      else ok=begin(hero,'forage',cell(node),null,{node:id,resource:node.kind==='tree'?'wood':'stone',remaining:times.gather});
+      const info=nodeInfo({...node,id});
+      if(!info.amount)reason=info.wait?'生育中です。あと'+info.wait+'秒':'採集済みです';
+      else ok=begin(hero,'forage',cell(node),null,{node:id,resource:node.kind==='tree'?'wood':node.kind==='berry'?'food':'stone',remaining:times.gather});
     }else if(type==='haul'){
       ok=haulHero(stackById(id));if(!ok)reason='荷物は運搬予約済みか、手が届かない場所にあります';
     }else if(type==='build'&&plan){
@@ -3047,9 +3081,54 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     return s;
   }
-  function nodeState(){return [...harvested].filter(([,until])=>until>colonyTick);}
+  // Only modified nodes are persisted. A felled tree stays clear until a
+  // sapling is planted. Fruit has a staggered first crop and repeat harvests.
+  const TREE_TIME=120*60,FRUIT_GROW=12*60;
+  function nodeInfo(o){
+    const row=harvested.get(o.id);
+    if(o.kind==='rock')return {amount:row?.left??24,max:24,growth:(row?.left??24)/24,wait:0};
+    const fruit=o.kind==='berry',max=fruit?6:8;
+    if(row&&!row.ready)return {amount:0,max,growth:0,wait:0};
+    const wait=Math.max(0,(row?.ready??o.firstCrop??0)-colonyTick);
+    return {amount:wait?0:max,max,growth:Math.max(0,1-wait/(fruit?FRUIT_GROW:TREE_TIME)),wait:Math.ceil(wait/60)};
+  }
+  function nodeState(){
+    const rows=[];
+    for(const [id,{left,ready}] of harvested)if(!ready||ready>colonyTick)rows.push([id,left,ready]);
+    return rows;
+  }
   function restoreNodes(rows){
-    harvested.clear();for(const [id,until] of rows)harvested.set(id,until);
+    harvested.clear();
+    for(const [id,left,ready] of rows)harvested.set(id,{left,ready});
+    hooks.restoreTerrain?.(rows);
+  }
+  function plantTree(id){
+    const o=hooks.node?.(id),row=harvested.get(id);
+    if(!o||o.kind!=='tree'||!row||row.ready)return '伐採跡の緑の印を選んでください';
+    const {x,y}=cell(o);
+    if(!campaignFree('water'))return '苗木には未予約の飲水が1個必要です';
+    if(placementReason('wall',x,y)||plotAt(x,y)||areaAt(x,y)||dirt.has(cleanKey(x,y))||
+       !completeWall({x,y}))return '伐採跡に物や人があるか、通り道を塞いでしまいます';
+    // completeWall tests and safely reroutes moving actors. Transfer that
+    // obstruction to the growing tree instead of registering a structure.
+    hooks.setWall?.({x,y},false);
+    hooks.nodeBlock?.(o,true);
+    campaignSpend({water:1});
+    harvested.set(id,{left:0,ready:colonyTick+TREE_TIME});
+    return '';
+  }
+  function finishForage(p,j){
+    const o=hooks.node(j.node);
+    if(!o){release(p);return;}
+    const info=nodeInfo({...o,id:j.node});
+    if(!info.amount||o.kind==='berry'&&hooks.berrySpace&&!hooks.berrySpace(o)){release(p);return;}
+    const n=Math.min(info.amount,capacity(p,j.resource)),left=info.amount-n;
+    const ready=o.kind==='berry'?colonyTick+60*(100+(colonyTick+Math.floor(o.x)*71+Math.floor(o.y)*37)%141):0;
+    harvested.set(j.node,{left,ready});
+    if(!left&&o.kind!=='berry')hooks.nodeBlock?.(o,false);
+    hooks.harvest?.(o,info.amount,left,info.max);
+    const pile=mint(j.resource,n,'ground',null,cell(p));
+    release(p);haulHero(pile);
   }
 
   // A rectangular stockpile owns each cell independently. A cell ID is a
@@ -3087,7 +3166,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!pointOK({x,y})||hooks.inBounds?.(x,y)===false)return 'OUT_OF_BOUNDS';
     if(!valid(x,y))return 'BLOCKED';
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
-    if(same(camp,{x,y})||sites.some(s=>same(s,{x,y}))||plotAt(x,y,'structure')||zoneAt(x,y)||farmAt(x,y))return 'OCCUPIED';
+    if(same(camp,{x,y})||siteAt({x,y})||plotAt(x,y,'structure')||zoneAt(x,y)||farmAt(x,y))return 'OCCUPIED';
     return null;
   }
   function createStockpile(x1,y1,x2,y2){
@@ -3821,8 +3900,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }else{j.remaining-=dt;if(p===hero&&j.remaining<1e-9)j.remaining=0;}
     if(j.remaining>0)return;
     if(p===hero&&j.type==='forage'){
-      const pile=mint(j.resource,capacity(p,j.resource),'ground',null,cell(p));
-      harvested.set(j.node,colonyTick+DAY_TICKS);release(p);haulHero(pile);return;
+      finishForage(p,j);return;
     }
     if(j.type==='productionFetch'){
       const b=batchById(j.batchId),plot=getPlot(j.siteId),s=claimSource(p,j);
@@ -3843,6 +3921,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const s=sites.find(s=>s.id===j.siteId);
       if(s&&s.amount>0&&reservations.get(s.id)===p.id&&!p.cargo){
         const amount=Math.min(s.amount,capacity(p,s.kind));s.amount-=amount;
+        if(s.kind!=='water')hooks.harvest?.(s,s.amount+amount,s.amount,s.max);
         const pile=mint(s.kind,amount,'ground',null,cell(s),campaign.active&&s.kind==='water'?environment.sourceRisk():0);
         if(p===hero){release(p);haulHero(pile);return;}
       }
@@ -3879,7 +3958,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const previousTick=colonyTick;colonyTick+=Math.round(dt*60);
     for(const p of ordered())if(!dead(p)&&!down(p)&&autonomousAt(p.membership,previousTick)&&!autonomous(p))finishAutonomy(p);
     washDirt(dt,raining);invalidateCleanTargets();updateFarm(dt);
-    for(const s of sites)if(s.kind==='food'){if(s.amount>=s.max)s.regen=0;else{s.regen+=dt;while(s.regen>=18&&s.amount<s.max){s.amount++;s.regen-=18;}}}
+    for(const s of sites)if(s.kind==='food'){if(s.amount>=s.max)s.regen=0;else{s.regen+=dt;while(s.regen>=18&&s.amount<s.max){s.amount++;s.regen-=18;hooks.harvest?.(s,s.amount-1,s.amount,s.max);}}}
     for(const p of ordered()){
       if(dead(p)||!atHome(p))continue;
       p.food=cap(p.food-dt*.55,0,100);p.thirst=cap(p.thirst-dt*.65,0,100);
@@ -3954,7 +4033,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const layer=kind==='floor'?'floor':'structure',upper=plotAt(x,y,'structure');
     if(!valid(x,y)&&!(layer==='floor'&&upper&&blocksPlot(upper)&&(hooks.baseValid?.(x,y)??true)))return 'BLOCKED';
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
-    if(same(t,camp)||sites.some(s=>same(s,t))||plotAt(x,y,layer)||farmAt(x,y)||layer==='structure'&&zoneAt(x,y))return 'OCCUPIED';
+    if(same(t,camp)||siteAt(t)||plotAt(x,y,layer)||farmAt(x,y)||layer==='structure'&&zoneAt(x,y))return 'OCCUPIED';
     if(inventory.stacks.some(s=>s.place==='ground'&&same(s,t)))return 'ITEMS';
     if([...pawns,...enemies,...(hooks.otherMovers?.()||[])].some(p=>threatensCell(p,t)))return 'RESERVED';
     return null;
@@ -5230,7 +5309,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(sec%interval===0)site.amount++;
       }
       if(site.kind==='wood'&&env.planted&&sec>=env.planted&&site.amount<site.max){
+        const before=site.amount;
         site.amount=Math.min(site.max,site.amount+12);env.planted=0;
+        hooks.harvest?.(site,before,site.amount,site.max);
       }
     }
   }
@@ -5507,7 +5588,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function forgetResidents(ids){
     for(const id of ids){delete env.fireDuty[id];delete env.stress[id];}
   }
-  return {roofTiles:()=>env.roof,season:()=>environmentDate(colonyTick,env.climate,env.rain).season,outdoorTemperature:()=>outside,forgetResidents,update,command,view,snapshot,restore,markers,heroService,fireAt,assign,allowed,role,work,roofed,thermal,
+  return {plantDue:()=>env.planted,roofTiles:()=>env.roof,season:()=>environmentDate(colonyTick,env.climate,env.rain).season,outdoorTemperature:()=>outside,forgetResidents,update,command,view,snapshot,restore,markers,heroService,fireAt,assign,allowed,role,work,roofed,thermal,
     temperatureAt,roomCleanliness,sourceRisk,syncRooms,calendar:environmentDate};
   })();
 
@@ -5958,7 +6039,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(v.closed&&(v.kind!=='door'||v.status!=='built')||v.demolish&&v.status!=='built'||!v.demolish&&v.demolishProgress!==0)reject();
         if(v.status!=='empty'){
           const layerKey=key(v)+':'+plotLayer(v);
-          if(plotCells.has(layerKey)||same(v,camp)||sites.some(p=>same(v,p)))reject();
+          if(plotCells.has(layerKey)||same(v,camp)||siteAt(v,siteRows))reject();
           plotCells.add(layerKey);
         }
         return {...v};
@@ -5997,7 +6078,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         lastZone=Number(z.id.slice(5));
         for(let y=z.y1;y<=z.y2;y++)for(let x=z.x1;x<=z.x2;x++){
           const t={x:x+.5,y:y+.5},k=key(t);
-          if(zoneCells.has(k)||!canWalk(t.x,t.y)||plotCells.has(k+':structure')||same(t,camp)||sites.some(v=>same(t,v)))reject();
+          if(zoneCells.has(k)||!canWalk(t.x,t.y)||plotCells.has(k+':structure')||same(t,camp)||siteAt(t,siteRows))reject();
           zoneCells.add(k);if(zoneCells.size>ZONE_TOTAL_LIMIT)reject();
         }
         return {...z};
@@ -6008,7 +6089,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       for(const f of fs.tiles){
         if(!fields(f,['id','x','y','stage','growth','exposure'])||!stop({x:f.x,y:f.y})||f.id!==farmId(f.x,f.y)||!canWalk(f.x,f.y)||hooks.canFarm?.(f.x,f.y)===false||!['empty','growing','mature','dead'].includes(f.stage)||!finite(f.growth,0,wheat.grow)||!finite(f.exposure,0,wheat.lethal)||f.exposure>=wheat.lethal)reject();
         const k=farmKey(f.x,f.y);
-        if(nextFields.has(k)||lastFarm&&cropOrder(lastFarm,f)>=0||zoneCells.has(k)||plotCells.has(k+':structure')||plotCells.has(k+':floor')||same(f,camp)||sites.some(v=>same(v,f)))reject();
+        if(nextFields.has(k)||lastFarm&&cropOrder(lastFarm,f)>=0||zoneCells.has(k)||plotCells.has(k+':structure')||plotCells.has(k+':floor')||same(f,camp)||siteAt(f,siteRows))reject();
         if((f.stage==='empty'||f.stage==='dead')&&(f.growth!==0||f.exposure!==0)||f.stage==='growing'&&f.growth>=wheat.grow||f.stage==='mature'&&f.growth!==wheat.grow)reject();
         const row={...f};nextFields.set(k,row);allSites.set(row.id,row);lastFarm=row;
       }
@@ -6303,7 +6384,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function restore(s){const candidate=prepareRestore(s);return !!candidate&&candidate.apply();}
   for(const p of ordered())placeAtLoad(p);
   function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
-  return {hero,doHero,stopHero,heroInfo,tickHero,heroCheckpoint,nodeState,restoreNodes,visualTick:()=>colonyTick,workRunning:()=>workEnabled,campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
+  return {hero,doHero,stopHero,heroInfo,tickHero,heroCheckpoint,nodeState,restoreNodes,nodeInfo,plantTree,visualTick:()=>colonyTick,workRunning:()=>workEnabled,campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
     camp,sites,plots,pawns,stock,labels,defs,enemies,spawnEnemy,setDraft,setReaction,setWeapon,orderAttack,defenseState,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,wallPlanAt,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,setResearch,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
 }
 
@@ -6334,7 +6415,10 @@ const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
     if(fallen.length>=8)fallen.shift();
     fallen.push({p:{x:p.x,y:p.y,z:p.z||0},tick,i:raidLook(e),d:raidViews.get(e)?.d??2});
   },
-  avatar:player,node:id=>objects.find(o=>o.id===id&&(o.kind==='tree'||o.kind==='rock')),
+  avatar:player,berrySpace,node:id=>naturalNodes.get(id),
+  nodeBlock(o,on){blocked[nodeIndex(o)]=on?1:0;routeCache.clear();meadowSignature='';},
+  restoreTerrain(rows){blocked.set(terrainForNodes(rows));routeCache.clear();resourceEffects.clear();},
+  harvest(o,before,after,max){startHarvest(o,before,after,max);},
   personSeed:seed,allowDemoUnlock:DEVELOPER_TOOLS,
   pauseWorld(text){simSpeed=0;lastSpeed=1;acc=0;notify(text,7);},
   joinBlocked(x,y){return Math.floor(player.x)===Math.floor(x)&&Math.floor(player.y)===Math.floor(y);},
@@ -6367,8 +6451,140 @@ const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
 });
 
 
+// The simulation owns amounts and deadlines. Only impact particles and
+// falling trunks use presentation time, so they remain readable at 6x.
+const resourceEffects=new Map();
+function startHarvest(o,before,after,max){
+  if(!o.id||!isExploredPoint(o))return;
+  resourceEffects.set(o.id,{before,after,max,age:0});
+  if(!after)selected=selected.filter(id=>id!==o.id);
+}
+function ageHarvest(dt){
+  for(const [id,fx] of resourceEffects){
+    fx.age+=dt;if(fx.age>=1.45)resourceEffects.delete(id);
+  }
+}
+function scatterChips(x,y,age,wood){
+  if(age<0||age>.68)return;
+  const t=age/.68;
+  for(let i=0;i<13;i++){
+    const a=2.4*i,r=(8+i*1.5)*t;
+    const h=(12+i%4*9)*t*(1-t)*3;
+    const ink=wood?[C.wood3,C.leaf3,C.gold1,C.grass2]:[C.stone1,C.stone2,C.stone3,C.white];
+    if(t<.78+(i%5)*.055)rect(x+r*Math.cos(a),y+r*.4*Math.sin(a)-h,2+i%3,2,color(ink[i%4]));
+  }
+}
+function drawFelling(o,x,y,age,size=1){
+  const t=clamp(age/.83,0,1),side=(Math.floor(o.x)+Math.floor(o.y))%2?1:-1;
+  const tilt=t*t*1.49-Math.sin(t*Math.PI)*.1;
+  const a=ctx.globalAlpha??1;
+  ctx.save();ctx.translate(x,y);ctx.rotate(side*tilt);
+  ctx.globalAlpha=a*clamp((1.31-age)*3.4,0,1);
+  const k=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));
+  ctx.drawImage(treeSprite(o.variant%5,k),0,treeH,treeW,treeH,-treeRootX*size,-treeRootY*size,treeW*size,treeH*size);
+  ctx.restore();
+  scatterChips(x,y,age,true);
+  if(age>.76)scatterChips(x+side*size*59,y,age-.76,true);
+}
+function drawSapling(x,y,f){
+  const h=4+Math.round(19*f);
+  const dx=Math.round(Math.sin(elapsed*2+x)*2);
+  line(x,y,x+dx,y-h,color(C.wood1),2);
+  for(let i=0;i<2+Math.floor(f*5);i++){
+    const d=i%2?1:-1,sy=y-h+Math.floor(i*h/9),sx=x+dx;
+    const span=4+Math.round(4*f);
+    poly([[sx,sy],[sx+d*span,sy-5],[sx+d*(span+2),sy-4],[sx+d*span,sy],[sx,sy+1]],color(i%3?C.leaf2:C.grass3),color(C.leaf0));
+    line(sx,sy,sx+d*span,sy-3,color(C.leaf3));
+  }
+}
+function drawBerryBush(x,y,f,amount=6){
+  if(f<=0)return;
+  drawShadow(x,y+1,Math.max(3,Math.round(f*14)));
+  const clusters=[];
+  for(let i=0;i<7;i++){
+    const t=clamp(f*1.65-i*.06,0,1);
+    if(!t)continue;
+    const dx=[-10,9,1,-6,6,-2,2][i],dy=[8,8,15,12,11,6,8][i];
+    const u=x+Math.round(dx*t+Math.sin(elapsed*1.8+i)*.7),v=y-Math.round(dy*t);
+    line(x,y,u,v,color(C.wood1),2);
+    const w=Math.round(6*t);
+    rect(u-w,v-w+2,2*w,2*w,color(C.leaf0));rect(u-w+1,v-w,2*w-2,2*w-1,color(C.leaf1));
+    rect(u-w+2,v-w,Math.max(2,w),3,color(C.leaf3));
+    if(f>.63&&i<amount)clusters.push([u,v]);
+  }
+  for(const [i,[u,v]] of clusters.entries()){
+    const ripe=f>.83+.023*i;
+    rect(u-2,v-1,6,5,ripe?'#692032':color(C.gold1));
+    rect(u-2,v-2,5,4,ripe?'#f14338':'#fff1b8');rect(u-1,v-2,2,1,'#fff1bf');
+    rect(u,v-4,3,2,color(C.grass3));
+  }
+}
+function drawQuarry(x,y,v,f,fx,scale=1){
+  if(fx&&fx.after<fx.before){
+    f+=(fx.before-fx.after)/fx.max*(1-clamp(fx.age*2.4,0,1))**2;
+    scatterChips(x,y,fx.age,false);
+  }
+  if(f<=0)return;
+  const ratio=scale*Math.sqrt(f),w=Math.round(48*ratio),h=Math.round(40*ratio);
+  drawShadow(x,y,Math.ceil(15*ratio));
+  ctx.drawImage(understorySprite('rock',v,0,stoneGroup),x-Math.round(w/2),y-Math.round(31*ratio),Math.max(w,1),Math.max(h,1));
+}
+function drawNaturalNode(o,now){
+  const {x,y}=screenPos(o.x,o.y),data=colony.nodeInfo(o),fx=resourceEffects.get(o.id);
+  if(o.kind==='tree'){
+    if(fx&&fx.before>fx.after)drawFelling(o,x,y,fx.age);
+    if(data.amount)drawTree(o,now);
+    else if(data.wait){
+      if(data.growth<.2)drawSapling(x,y,data.growth*5);
+      else{
+        const f=.19+.81*(data.growth-.2)/.8;
+        const k=Math.min(2,Math.floor(artHash(Math.floor(o.x),Math.floor(o.y),50)*3));
+        drawShadow(x,y,Math.round(26*f));
+        ctx.drawImage(treeSprite(o.variant%5,k),0,treeH,treeW,treeH,x-Math.round(treeRootX*f),y-Math.round(treeRootY*f),Math.round(treeW*f),Math.round(treeH*f));
+      }
+    }
+  }else if(o.kind==='rock'){
+    if(data.amount===data.max)drawRock(o);else drawQuarry(x,y,o.variant%4,data.amount/data.max,fx);
+  }else if(o.kind==='berry'){
+    drawBerryBush(x,y,data.growth);
+    if(fx)scatterChips(x,y,fx.age,true);
+  }
+}
+function drawResourceSite(s,x,y,fraction){
+  const fx=resourceEffects.get(s.id),grow=fx?.after>fx?.before;
+  if(s.kind==='stone')drawQuarry(x,y,1,fraction,fx,1.45);
+  if(s.kind==='wood'){
+    const due=colony.environment.plantDue(),stage=due?clamp(1-(due-simTick/60)/600,0,1):0;
+    const count=Math.ceil(s.amount/4);
+    // One trunk per four units. A hero may fell two in a single trip.
+    for(let i=0;i<10;i++){
+      const u=x+[-15,1,16,-8,10,-20,21,0,-12,13][i],v=y-8+Math.floor(i/3)*5;
+      const tree={x:s.x+i,y:s.y,variant:i%3};
+      if(i<count){
+        const f=grow&&i>=Math.ceil(fx.before/4)?clamp(fx.age*1.6,0,1):1;
+        const size=(.34+(i%3)*.028)*(.76+.24*f);
+        const sprite=treeSprite(tree.variant,Math.min(2,Math.floor(artHash(Math.floor(tree.x),Math.floor(tree.y),50)*3)));
+        ctx.drawImage(sprite,0,treeH,treeW,treeH,u-Math.round(treeRootX*size),v-Math.round(treeRootY*size),Math.round(treeW*size),Math.round(treeH*size));
+      }else if(fx&&!grow&&i<Math.ceil(fx.before/4))drawFelling(tree,u,v,fx.age,.31);
+      else if(due&&i<count+3)drawSapling(u,v,stage);
+    }
+  }
+  if(s.kind==='food'){
+    const f=s.amount?1:clamp((s.regen-9)/9,0,1);
+    if(f)drawBerryBush(x,y,f,Math.ceil(fraction*6));
+    if(fx&&grow&&fx.age<.85){
+      const t=fx.age/.85;rect(x-2,y-17-6*t,4,4,t<.5?'#ffeda5':'#f55744');
+      for(let j=0;j<4;j++)rect(x+Math.cos(j*1.57)*t*11,y-20+Math.sin(j*1.57)*t*10,2,2,'#ffe59b');
+    }
+  }
+  if(fraction>0){
+    rect(x-10,y+8,20,3,color(C.deep));rect(x-9,y+9,Math.max(1,Math.round(18*fraction)),1,color(C.gold1));
+  }
+}
+
 function drawColonySite(site,now){
   const {x,y}=screenPos(site.x,site.y),P=isoLocal(x,y),fraction=clamp((site.amount||0)/(site.max||1),0,1);
+  if(site.id&&['wood','stone','food'].includes(site.kind)){drawResourceSite(site,x,y,fraction);return;}
   drawShadow(x,y+2,14);
   if(site.kind==='camp'){
     diamond(x,y,color(C.soil0));
@@ -7151,7 +7367,7 @@ function drawBuildOverlay(){
 function setBuildMode(mode){
   const tech=mode==='bed'&&!colony.plots.some(p=>p.kind==='bed'&&p.status==='empty')?'furniture':mode==='farm-add'?'wheat_cultivation':mode==='prod-bake'?'baking':null;
   if(tech&&!colony.hasTechnology(tech)){setPage('building');notify('研究（T）で「'+({furniture:'家具作り',wheat_cultivation:'小麦栽培',baking:'製パン'})[tech]+'」を習得してください');return false;}
-  if(mode!==null&&!['catalog','wall','bed','floor','door','remove','door-toggle','stockpile','remove-stockpile','remove-floor','clean-a','clean-b','clean-remove','clean-inspect','clean-manual','farm-add','farm-remove','mill','oven','prod-menu','prod-mill','prod-bake','prod-cancel'].includes(mode))return false;
+  if(mode!==null&&!['catalog','sapling','wall','bed','floor','door','remove','door-toggle','stockpile','remove-stockpile','remove-floor','clean-a','clean-b','clean-remove','clean-inspect','clean-manual','farm-add','farm-remove','mill','oven','prod-menu','prod-mill','prod-bake','prod-cancel'].includes(mode))return false;
   cancelMouseSelection();buildMode=mode;zoneAnchor=null;
   if(mode){setPage('building');buildMode=mode;}
   return true;
@@ -7160,6 +7376,18 @@ const placeMessages={TECH_REQUIRED:'必要な技術を習得してください',
 function buildAtScreen(p){
   if(buildMode==='catalog'){notify('下の一覧から建物を選んでください');return false;}
   const t=screenToWorld(p.x,p.y),x=Math.floor(t.x),y=Math.floor(t.y);
+  if(buildMode==='sapling'){
+    if(x<0||y<0||x>=MW||y>=MH)return false;
+    const grove=colony.sites.find(site=>site.kind==='wood'&&nodeIndex(site)===idx(x,y));
+    if(grove&&isExploredPoint(grove)){
+      const result=colony.manage('environment','plant');
+      notify(result===true?'集落の森に植林しました　600秒後に木材が最大12回復':result?.reason||'植林できません');
+      return result===true;
+    }
+    const o=nodeCells.get(idx(x,y));
+    const why=o&&isExploredPoint(o)?colony.plantTree(o.id):'伐採跡の緑の印を選んでください';
+    notify(why||'苗木を植えました　120秒後に伐採できます');return !why;
+  }
   if(['prod-mill','prod-bake','prod-cancel'].includes(buildMode)){
     const p=colony.plotAt(x,y,'structure');if(!p||!isExploredPoint(p)||p.status!=='built'||!['mill','oven'].includes(p.kind)){notify('完成した製粉台・かまどを選択');return false;}
     if(buildMode==='prod-cancel'){const b=colony.productionState().batches.find(b=>b.plotId===p.id);if(!b){notify('加工指示がありません');return false;}return colony.cancelProduction(b.id);}
@@ -7309,6 +7537,23 @@ function drawStructure(kind,x,y,links={}){
 }
 function drawBuildPreview(){
   const kind=buildMode;
+  if(kind==='sapling'){
+    for(const site of colony.sites){
+      if(site.kind!=='wood'||site.amount===site.max||!isExploredPoint(site)||colony.environment.plantDue())continue;
+      const q=screenPos(site.x,site.y);
+      diamond(q.x,q.y,'#e8b94988','#ffe98b');drawSapling(q.x,q.y,0);
+    }
+    for(const [id,left,ready] of colony.nodeState()){
+      const o=naturalNodes.get(id);
+      if(o.kind!=='tree'||ready||left)continue;
+      const x=Math.floor(o.x),y=Math.floor(o.y),q=tilePoint(x,y);
+      if(!onScreen(q,20))continue;
+      const blocked=colony.placementReason('wall',x,y)||colony.plotAt(x,y)||colony.areaAt(x,y);
+      diamond(q.x,q.y,blocked?'#9b3c3466':'#5fc67388',blocked?'#ff9486':'#c5ff86');
+      drawSapling(q.x,q.y,0);
+    }
+    return;
+  }
   if(!colony.defs[kind])return;
   if(kind==='bed'&&!colony.hasTechnology('furniture')){
     const bed=colony.plots.find(p=>p.kind==='bed'&&p.status==='empty');
@@ -7357,7 +7602,9 @@ function drawBuildingPalette(){
     if(!colony.workRunning())help='通常仕事が停止中です。「仕事」（Z）で再開すると住民が施工します。';
     else if(!colony.pawns.some(p=>!colony.dead(p)&&colony.atHome(p)&&p.priorities.build))help='「仕事」（Z）で建築の優先度を1〜4に設定してください。';
   }
-  pixelText(help,359,491,15,ivory,'left',590);
+  if(kind==='sapling')help='緑の印は野外の木（120秒）、金の印は集落の森（600秒）。';
+  pixelText(help,359,491,15,ivory,'left',494);
+  actionButton(863,486,111,27,'苗木  水1','build-mode:sapling',kind==='sapling');
   pixelText('木材  '+stock,1084,489,17,brass,'right',128);
   const list=['wall','door','floor','bed','mill','oven'];
   list.forEach((mode,i)=>{
@@ -8310,6 +8557,7 @@ function placeFauna(scene,farms){
   block(colony.camp);
   const occupied=new Set();
   for(let i=7;i<=9;i++)for(const base of featureBands[i]){
+    if(!visibleNode(base))continue;
     if(base.kind==='rock')block(base);
     if(base.kind!=='tree')continue;
     const x=Math.floor(base.x),y=Math.floor(base.y);
@@ -8533,7 +8781,7 @@ function selectionObject(id){
   if(id==='player')return player;
   if(typeof id==='string'&&id.startsWith('tile:')){const [x,y]=id.slice(5).split(',').map(Number);return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<MW&&y<MH&&explored[idx(x,y)]?{...colony.tileCleanliness(x,y),kind:'clean-tile'}:null;}
   if(typeof id==='string'&&id.startsWith('farm-')){const f=colony.farmState().tiles.find(t=>t.id===id);return f&&isExploredPoint(f)?{...f,kind:'farm-tile'}:null;}
-  return colony.pawns.find(p=>p.id===id&&colony.atHome(p))||objects.find(o=>o.id===id)||colony.sites.find(s=>s.id===id)||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||colony.storageCells().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
+  return colony.pawns.find(p=>p.id===id&&colony.atHome(p))||objects.find(o=>o.id===id&&visibleNode(o))||colony.sites.find(s=>s.id===id&&(s.amount||s.kind==='water'))||colony.plots.find(p=>p.id===id&&p.status!=='empty')||colony.groundStacks().find(s=>s.id===id)||colony.storageCells().find(s=>s.id===id)||(id==='camp'?colony.camp:null);
 }
 function drawSelectionRing(o,selectedRing=true){
   const p=screenPos(o.x,o.y),w=o.kind==='tree'?19:12,c=selectedRing?'#f0d98f':'#dbe6aa';
@@ -8685,6 +8933,7 @@ function drawWorld(now){
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(let band=Math.max(0,(minY-3)>>4);band<=Math.min(15,(maxY+3)>>4);band++)for(const o of featureBands[band]){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3)continue;
+    if(!visibleNode(o)&&!resourceEffects.has(o.id))continue;
     const point=screenPos(o.x,o.y);
     if(o.kind==='tree'){
       const q=viewPoint(point),z=cam.zoom;
@@ -8742,7 +8991,9 @@ function drawWorld(now){
       const o=d.o,p=screenPos(o.x,o.y);
       // Fade foreground trees only if they cover a visible character.
       const covers=o.kind==='tree'&&heads.some(q=>Math.abs(p.x-q.x)<34&&p.y-q.y>0&&p.y-q.y<95);
-      ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);drawObject(o,now);ctx.globalAlpha=1;
+      ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);
+      if(naturalNodes.has(o.id))drawNaturalNode(o,now);else drawObject(o,now);
+      ctx.globalAlpha=1;
     }};
     if(d.known===false)paint();else withWorldLight(lightPoint,paint);
   }
@@ -8936,13 +9187,24 @@ const objectNames={tree:'樹木',rock:'岩',temple:'古代神殿',ruins:'崩壊�
 function selectedDetails(id){
   const o=selectionObject(id);if(!o)return null;
   if(id==='player')return ['主人公 · '+heroStatus(),'作業速度 ×2　運搬上限 8（食料 6）','右クリックで作業・移動 ／ X で中止'];
+  if(naturalNodes.has(id)){
+    const info=colony.nodeInfo(o);
+    const label=o.kind==='tree'?'樹木':o.kind==='rock'?'岩':'野生の果実';
+    return [label,info.wait?'生育中　あと '+info.wait+' 秒':'残量 '+info.amount+' / '+info.max+'　右クリックで採集',
+      o.kind==='tree'?'伐採後は建物（B）で苗木を植える':o.kind==='rock'?'採り尽くすと復活しません':'自然に芽吹き、熟すと赤くなります'];
+  }
   if(o.kind==='farm-tile'){const stage={empty:'未播種',growing:'生育中',mature:'収穫可能',dead:'枯死'}[o.stage],worker=colony.pawns.find(p=>p.id===o.reservedBy);return ['小麦畑 '+Math.floor(o.x)+','+Math.floor(o.y),stage+' · 生育 '+o.percent+'% · '+colony.farmState().temperature+'℃','担当 '+(worker?.name||'なし')+' · 極端温度 '+Math.floor(o.exposure)+'秒'];}
   if(o.kind==='clean-tile'){const amounts=['dust','mud','vomit'].map((k,i)=>['塵','泥','嘔吐物'][i]+Math.round((o.types.find(v=>v.kind===k)?.amount||0)*100)+'%').join(' ');return ['タイル '+Math.floor(o.x)+','+Math.floor(o.y)+' '+o.floorLabel,amounts+' / 清潔度 '+o.cleanliness.toFixed(2),(o.areaId==='home-a'?'ホームA':o.areaId==='home-b'?'ホームB':'区域外')+(o.priority?' 優先'+o.priority:'')+' · 必要作業量 '+o.requiredWork.toFixed(2)];}
   if(o.name){const hp=colony.healthOf(o),progress=colony.cleaningProgress(o),p=colony.personView(o);return [o.name,colonyStatus(o)+' · 心情 '+Math.round(o.mood.score)+'% / 健康 '+Math.round(hp.score)+'%',hp.body.parts.some(q=>q.severity>0)?hp.body.parts.filter(q=>q.severity>0).map(q=>q.label+(q.missing?'欠損':q.wound>0?'傷'+Math.ceil(q.wound):'後遺症'+Math.ceil(q.scar))).join(' / '):progress?'清掃進捗 '+Math.floor(progress.percent)+'% ('+progress.done.toFixed(1)+' / '+progress.required.toFixed(1)+')':p.membership.autonomous?'自律期間 残り '+p.membership.remainingDays+'日':p.backgroundLabel+' · '+p.traitLabel];}
   if(id==='camp')return ['野営地','食事・休息・資源の搬入先'];
   if(o.zoneId)return ['備蓄区域 '+o.zoneId,'保管 '+o.used+'/'+o.capacity+' · 搬入予約 '+o.incoming+' · '+o.items.map(v=>colony.labels[v.kind]+v.amount).join(' ')];
   if(o.place==='ground')return [colony.labels[o.kind]+' · 地面','数量 '+o.amount+' / 予約 '+o.reserved+' · '+o.id,...(o.risk?['食品リスク '+Math.round(o.risk*100)+'%']:[])];
-  if(colony.sites.includes(o))return [colony.labels[o.kind]+'の採集地','残量 '+o.amount+' / '+o.max];
+  if(colony.sites.includes(o)){
+    const detail=[colony.labels[o.kind]+'の採集地','残量 '+o.amount+' / '+o.max];
+    if(o.kind==='wood'&&o.amount<o.max)detail.push(colony.environment.plantDue()?'植林中　あと '+Math.max(0,colony.environment.plantDue()-Math.floor(simTick/60))+' 秒':'建物（B）→ 苗木で植林');
+    if(o.kind==='stone')detail.push('採り尽くすと復活しません');
+    return detail;
+  }
   if(colony.plots.includes(o)){const d=colony.defs[o.kind],v=colony.productionState().batches.filter(b=>b.plotId===o.id),b=v[0];return [d.label,plotStatusText(o),...(b?['指示 '+v.length+'件 · '+Math.floor(100*b.progress/b.seconds)+'% · '+Object.entries(b.delivered).map(([k,n])=>colony.labels[k]+n+'/'+b.required[k]).join(' ')]:[])];}
   return [objectNames[o.kind]||'地物','座標 '+Math.floor(o.x)+', '+Math.floor(o.y)];
 }
@@ -9314,6 +9576,30 @@ function makeSaveData(){
     dayClock,timeMode,weather,weatherTimer,weatherRandomState,simSpeed,lastSpeed,simTick,moveOrderSequence,colony:colony.heroCheckpoint(colony.snapshot())};
 }
 function prepareGameSave(d,exploredBytes=null){
+  // Validate the candidate terrain before checking paths. No changes to
+  // live map occupancy, routes or inventory on a rejected load.
+  const input=d?.nodes===undefined?[]:d.nodes;
+  if(!Array.isArray(input)||input.length>naturalNodes.size)return null;
+  const nodes=[],seen=new Set();
+  for(const row of input){
+    if(!Array.isArray(row)||![2,3].includes(row.length))return null;
+    const [id,n,ready]=row,o=naturalNodes.get(id);
+    if(!o||seen.has(id)||!Number.isSafeInteger(n))return null;
+    seen.add(id);
+    // v19 originally stored [objectID, nextDay] for a depleted wild node.
+    if(row.length===2){
+      if(o.kind==='berry'||n<=d.simTick||n>d.simTick+72000)return null;
+      nodes.push([id,0,0]);continue;
+    }
+    if(!Number.isSafeInteger(ready)||n<0||ready<0)return null;
+    if(o.kind==='rock'){if(![0,8,16].includes(n)||ready)return null;}
+    else if(n||(!ready&&o.kind==='berry')||ready&&(ready<=d.simTick||ready>d.simTick+(o.kind==='tree'?120:240)*60))return null;
+    nodes.push([id,n,ready]);
+  }
+  candidateBlocks=terrainForNodes(nodes);
+  try{return validateGameSave(d,exploredBytes,nodes);}finally{candidateBlocks=null;}
+}
+function validateGameSave(d,exploredBytes,nodes){
   const record=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
   const finite=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
   const integer=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
@@ -9361,10 +9647,7 @@ function prepareGameSave(d,exploredBytes=null){
         if(bytes[idx(x,y)]&&Math.hypot(x+.5-l.x,y+.5-l.y)<=l.radius+1.5){seen=true;break;}
     if(!seen)return null;
   }
-  const nodes=d.nodes===undefined?[]:d.nodes;
-  if(!Array.isArray(nodes)||nodes.length>objects.length)return null;
-  const knownNodes=new Set(objects.filter(o=>['tree','rock'].includes(o.kind)&&bytes[idx(Math.floor(o.x),Math.floor(o.y))]).map(o=>o.id));
-  for(const pair of nodes)if(!Array.isArray(pair)||pair.length!==2||!knownNodes.delete(pair[0])||!integer(pair[1],d.simTick+1,d.simTick+72000))return null;
+  if(nodes.some(([id])=>!bytes[nodeIndex(naturalNodes.get(id))]))return null;
   const count=bytes.reduce((n,v)=>n+v,0);
   const playerCopy={...a,path:a.path.map(t=>({...t}))},found=d.discovered.slice();
   return {apply(){
@@ -9487,7 +9770,7 @@ function pickScene(x,y){
     if(x>=q.x-left&&x<=q.x+right&&y>=q.y-visual.z-top&&y<=q.y-visual.z+(bounds?.bottom??5))hits.push({id,depth:visual.x+visual.y,actor:true});
   }
   for(const s of [{...colony.camp,id:'camp'},...colony.sites]){
-    if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);
+    if(!isExploredPoint(s)||s.amount===0&&s.kind!=='water')continue;const q=screenPos(s.x,s.y);
     if(Math.abs(x-q.x)<24&&y>=q.y-28&&y<=q.y+12)hits.push({id:s.id,depth:s.x+s.y,actor:false});
   }
   for(const s of colony.groundStacks()){if(!isExploredPoint(s))continue;const q=groundStackPos(s);if(Math.abs(x-q.x)<=10&&y>=q.y-15&&y<=q.y+6)hits.push({id:s.id,depth:s.x+s.y+.0005,actor:false});}
@@ -9495,9 +9778,16 @@ function pickScene(x,y){
   for(const s of colony.storageCells()){if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.2)hits.push({id:s.id,depth:s.x+s.y+.0003,actor:false});}
   for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-buildingArtHeight(p)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
   for(const o of objects){
-    if(!isExploredPoint(o))continue;const q=screenPos(o.x,o.y);
-    const width=o.kind==='tree'?55:o.kind==='temple'?75:['ruins','waterfall','plaza','crystalGarden'].includes(o.kind)?60:o.kind==='shrine'?35:20;
-    const height=o.kind==='tree'?118:o.kind==='temple'?125:['ruins','waterfall','crystalGarden','shrine','statue'].includes(o.kind)?80:32;
+    if(!isExploredPoint(o)||!visibleNode(o))continue;const q=screenPos(o.x,o.y);
+    if(naturalNodes.has(o.id)){
+      const info=colony.nodeInfo(o);
+      const size=o.kind==='tree'?Math.max(.18,info.growth):o.kind==='rock'?Math.sqrt(info.amount/info.max):1;
+      const radius=o.kind==='tree'?46:19,height=o.kind==='tree'?110:o.kind==='rock'?27:21;
+      if(Math.abs(x-q.x)<=(y>q.y-16?Math.min(radius,19):radius)*size&&y>=q.y-height*size&&y<=q.y+5)hits.push({id:o.id,depth:o.x+o.y,actor:false});
+      continue;
+    }
+    const width=o.kind==='temple'?75:['ruins','waterfall','plaza','crystalGarden'].includes(o.kind)?60:o.kind==='shrine'?35:20;
+    const height=o.kind==='temple'?125:['ruins','waterfall','crystalGarden','shrine','statue'].includes(o.kind)?80:32;
     if(Math.abs(x-q.x)<=width&&y>=q.y-height&&y<=q.y+5)hits.push({id:o.id,depth:o.x+o.y,actor:false});
   }
   hits.sort((a,b)=>Number(b.actor)-Number(a.actor)||b.depth-a.depth);return hits[0]?.id||null;
@@ -9760,12 +10050,17 @@ function heroTarget(p){
       return {type:'setup',label:plan.kind==='mill'?'研究（T）か建物（B）で加工を指定':'建物（B）で加工を指定'};
     }
   }
-  const site=colony.sites.find(s=>same(s))||colony.sites.find(s=>s.id===id);
+  const site=colony.sites.find(s=>same(s)&&(s.amount||s.kind==='water'))||colony.sites.find(s=>s.id===id);
   if(site)return {type:'gather',id:site.id,label:colony.labels[site.kind]+'を採る'};
   const f=colony.farmAt(x,y);
   if(f)return {type:'farm',id:f.id,label:f.stage==='mature'?'収穫する':f.stage==='growing'?'小麦は生育中':'種をまく'};
   if(same(colony.camp)||id==='camp')return {type:'service',...colony.camp,label:'環境の作業を手伝う'};
-  if(obj&&['tree','rock'].includes(obj.kind))return {type:'forage',id,label:obj.kind==='tree'?'木材を採る':'石材を採る'};
+  const at=nodeCells.get(idx(x,y)),node=at&&visibleNode(at)?at:naturalNodes.get(id);
+  if(node&&visibleNode(node)){
+    const info=colony.nodeInfo(node);
+    if(!info.amount)return {type:'setup',label:'生育中　あと'+info.wait+'秒'};
+    return {type:'forage',id:node.id,label:node.kind==='tree'?'伐採する':node.kind==='berry'?'果実を摘む':'石材を採る　残り '+info.amount};
+  }
   if((dirtHighlight||colony.tileCleanliness(x,y).types.some(v=>v.amount>=.5))&&colony.tileCleanliness(x,y).types.length)return {type:'clean',x,y,label:'掃除する'};
   return null;
 }
@@ -9958,6 +10253,7 @@ function tick(dt){simTick++;elapsed+=dt;frame++;dayClock=(dayClock+dt*.2)%240;
 }
 function frameTick(dt){
   moveNotices.prune(colony.pawns.map(p=>p.job?.orderId).filter(Number.isSafeInteger));
+  if(simSpeed)ageHarvest(dt);
   for(let i=0;i<simSpeed;i++){
     if(colony.raidDue())break;
     tick(dt);
@@ -11042,6 +11338,7 @@ window.__game={
     if(!DEVELOPER_TOOLS||!p||!colony.atHome(p)||!colony.injureResident(id,part,amount))return false;
     colony.checkDefeat();return true;},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
+  resourceNodes(){return [...naturalNodes.values()].filter(o=>isExploredPoint(o)&&onScreen(screenPos(o.x,o.y),40)).map(o=>({id:o.id,x:o.x,y:o.y,kind:o.kind,...colony.nodeInfo(o),visible:visibleNode(o),effect:resourceEffects.get(o.id)?.age??null}));},
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
   getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),buildTab,stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],buildPage,zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
