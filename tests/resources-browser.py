@@ -1,5 +1,6 @@
 """Gather world resources with real inputs and advance the normal clock."""
 from pathlib import Path
+from save_helpers import open_fixture, resume
 from playwright.sync_api import sync_playwright
 import argparse
 
@@ -7,11 +8,12 @@ import argparse
 def check(page, url):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, timeout=60000)
+    open_fixture(page, url)
     page.evaluate('__game.setSpeed(0)')
     # Keep the 600-second grove cycle within the pre-raid window.
     page.select_option('#civil-difficulty','easy')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     box = page.locator('#game').bounding_box()
 
     def run(code):
@@ -49,7 +51,7 @@ def check(page, url):
     def reload():
         assert run('g.save()')
         page.reload(timeout=60000)
-        page.click('#start')
+        resume(page)
         assert not run('g.getState().saveStatus.autoSaveSuspended')
 
     run('g.setWorkEnabled(false)')

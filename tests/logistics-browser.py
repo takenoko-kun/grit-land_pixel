@@ -1,6 +1,7 @@
 """Real map input and logistics handoffs, including interrupted deliveries."""
 import argparse
 from pathlib import Path
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -12,6 +13,7 @@ def check(page, url, capture=None):
     ev('__game.setSpeed(0)')
     page.select_option('#civil-difficulty', 'easy')
     page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
     ev('window.g=__game;g.setSpeed(0)')
     def tick(count=0):
         ev('n=>{if(n)g.setSpeed(1);g.step(n);g.setSpeed(0)}', count)
@@ -53,9 +55,11 @@ def check(page, url, capture=None):
     assert place(0,129,134)=='log-1'
     assert place(1,126,132)=='log-2'
     tick(900)
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     until('g.logisticsState().every(q=>q.built)',180)
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     print('PASS: open hub, order cart and warehouse, reload while building and after completion')
     ev("g.setWorkEnabled(false);g.setSpeed(0);g.step(0)")
     select('log-2',127,133)
@@ -67,17 +71,20 @@ def check(page, url, capture=None):
     ev('g.setWorkEnabled(false)')
     page.keyboard.press('Escape')
     tick()
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     print('PASS: warehouse permission and target via real buttons, automatic refill')
     cart=ev('g.logisticsState()[2]')
     cell(int(cart['x']),int(cart['y']),True)
     until("g.logisticsState()[2].held")
     cell(133,135,True)
     until('g.logisticsState()[2].items.wood===8')
-    assert ev('g.save()')
     page.keyboard.press('x')
     tick()
-    assert ev('!g.logisticsState()[2].held && g.load() && g.logisticsState()[2].items.wood===8')
+    assert ev('!g.logisticsState()[2].held')
+    page.reload(timeout=60000)
+    resume(page)
+    assert ev('g.logisticsState()[2].items.wood===8')
     cart=ev('g.logisticsState()[2]')
     cell(int(cart['x']),int(cart['y']),True)
     until('g.logisticsState()[2].held')
@@ -92,14 +99,17 @@ def check(page, url, capture=None):
     assert ev('g.colonyState().logistics.orders.length>=2')
     ev('g.setWorkEnabled(true)')
     until('g.logisticsState()[2].mode==="collect" && g.logisticsState()[2].items.wood>0')
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     if capture:
         tick(220)
         page.locator('#game').screenshot(path=capture)
     until('g.colonyState().pawns.some(p=>p.job?.op==="unload")')
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     until('!g.logisticsState()[2].used && g.logisticsState()[2].mode==="park"')
-    assert ev('g.save()&&g.load()')
+    page.reload(timeout=60000)
+    resume(page)
     assert not errors,errors
     print('PASS: patch designation, remote automatic loading, save in transit, unload and park')
 

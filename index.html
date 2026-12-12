@@ -139,14 +139,42 @@
   #civil-panel .weather-page #civil-actions button{padding:3px 5px}
   #civil-panel .atlas #civil-actions button[data-command="trade"]{color:#ffd996}
   /* SYS-006. Keep the lesson outside the art and the simulation. */
-  #boot #title-menu {top:108px}
-  #boot #title-menu .sub {margin-bottom:32px}
-  #boot #lesson-start {height:63px;min-width:336px;font-size:22px;color:#35281d;letter-spacing:2px;
-    border-color:#ffe6a5;background:linear-gradient(#ffe198,#e8b358);box-shadow:0 0 0 3px #302825,0 6px #563926,inset 0 0 0 3px #aa7438}
-  #boot #lesson-start::before,#boot #lesson-start::after{background:#865127}
-  #boot #start,#boot #how-to {height:53px;min-width:336px;font-size:20px;letter-spacing:3px}
-  #boot #start {color:#ffebbc;background:#142d32ed;border-color:#be9459;box-shadow:0 0 0 3px #101d24,0 6px #091a20,inset 0 0 0 3px #263d3a}
-  #boot #start::before,#boot #start::after{background:#c9a56b}
+  /* SYS-018. A new settlement always gets a separate autosave. */
+  #boot #title-menu {top:54px}
+  #boot #title-menu .sub {margin-bottom:24px}
+  #boot #title-menu button {width:358px;height:53px;margin-bottom:17px;letter-spacing:3px;font-size:20px}
+  #boot #title-menu #lesson-start {font-size:18px;letter-spacing:1px}
+  #boot #title-menu #start,#boot #title-menu #lesson-start,#boot #title-menu #continue {
+    color:#ffebbc;background:#142d32ed;border-color:#be9459;box-shadow:0 0 0 3px #101d24,0 6px #091a20,inset 0 0 0 3px #263d3a}
+  #boot #title-menu #start::before,#boot #title-menu #start::after,#boot #title-menu #lesson-start::before,#boot #title-menu #lesson-start::after{background:#c9a56b}
+  #boot #title-menu:not(.has-worlds) #start,#boot #title-menu.has-worlds #continue {
+    color:#362820;border-color:#fee5a1;background:linear-gradient(#ffe5a1,#edbe68 52%,#e2ae59 53%,#dea553);
+    box-shadow:0 0 0 3px #302825,0 6px #563926,inset 0 0 0 3px #aa7438}
+  #boot #title-menu:not(.has-worlds) #start::before,#boot #title-menu:not(.has-worlds) #start::after,
+  #boot #title-menu.has-worlds #continue::before,#boot #title-menu.has-worlds #continue::after{background:#865127}
+  #boot button:disabled{opacity:.57;cursor:default;filter:none;transform:none;outline:none}
+  #village-count{font-size:16px;letter-spacing:0}
+  #boot .new-options{width:358px;margin:0 auto 17px;display:grid;grid-template-columns:1fr 120px;text-align:left;gap:14px;font-size:15px;
+    color:#f5deb0;text-shadow:1px 2px #08171d}
+  #boot .new-options input,#boot .new-options select{font-family:inherit;font-size:17px;font-weight:600;
+    box-sizing:border-box;margin:5px 0 0;padding:6px 10px;height:39px;width:100%;background:#10292ded;border:1px solid #91805a;color:#fff2cf}
+  #village-name::placeholder{color:#a2bcb2;font-weight:400}
+  #boot #village-picker{box-sizing:border-box;left:44px;top:37px;width:554px;height:603px;padding:23px 25px}
+  #boot #village-picker h2{margin-bottom:6px}
+  #boot #village-picker p{text-align:center;font-size:16px}
+  #village-rows{height:396px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#bc9860 #0e2226;
+    padding:6px 10px;margin:12px -8px 10px}
+  #boot .village-row{display:grid;width:100%;grid-template-columns:1fr auto;height:89px;margin:0 auto 12px;padding:10px 15px;
+    text-align:left;align-items:center;gap:4px 8px;letter-spacing:0;border:1px solid #7c846a;box-shadow:inset 0 0 0 2px #122a2e,0 3px #091a20;background:#203f40}
+  #boot .village-row:first-child{border-color:#e7bb71;background:#294b47}
+  #boot .village-row::before,#boot .village-row::after{display:none}
+  #boot .village-row strong{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffdf98}
+  #boot .village-row time{font-size:14px;color:#c3d5c7;font-weight:400}
+  #boot .village-row span{grid-column:1/-1;font-size:16px;color:#ecf2e8;font-weight:500}
+  #boot #village-back{height:43px;font-size:18px}
+  #boot #title-notice,#save-warning{position:absolute;left:32px;bottom:11px;background:#392921fa;padding:9px 16px;width:550px;
+    box-sizing:border-box;font-size:16px;color:#ffdeb3;border:1px solid #deb77a;z-index:6}
+  #save-warning{left:50%;transform:translateX(-50%);top:76px;bottom:auto;width:760px;pointer-events:none}
   #lesson [hidden],#lesson[hidden]{display:none}
   #lesson {position:absolute;inset:0;pointer-events:none;z-index:3;font:16px/1.5 "Yu Gothic",Meiryo,sans-serif;color:#f7f2d9}
   #lesson button {font:inherit;font-weight:700;color:#e3ead4;background:#213f3e;border:1px solid #627d6b;padding:5px 12px;cursor:pointer;min-height:36px}
@@ -274,6 +302,7 @@
       </footer>
     </section>
   </aside>
+  <div id="save-warning" role="alert" hidden></div>
   <div id="boot">
     <canvas id="vista" width="640" height="360" aria-hidden="true"></canvas>
     <i class="spark" aria-hidden="true"></i><i class="spark" aria-hidden="true"></i><i class="spark" aria-hidden="true"></i>
@@ -281,10 +310,20 @@
       <div class="crest" aria-hidden="true"><i></i></div>
       <h1>GRIT-LAND</h1>
       <div class="sub">森の遺跡と小さな集落</div>
-      <label>難易度<select id="civil-difficulty"><option value="easy">穏やか</option><option value="normal" selected>標準</option><option value="hard">厳しい</option></select></label>
-      <button id="lesson-start">チュートリアルで始める</button>
-      <button id="start">冒険を始める</button>
+      <div class="new-options">
+        <label>集落名（任意）<input id="village-name" maxlength="12" autocomplete="off" placeholder="集落 001"></label>
+        <label>難易度<select id="civil-difficulty"><option value="easy">穏やか</option><option value="normal" selected>標準</option><option value="hard">厳しい</option></select></label>
+      </div>
+      <button id="start" disabled>はじめから</button>
+      <button id="continue" aria-controls="village-picker" disabled>続きから<span id="village-count"></span></button>
+      <button id="lesson-start" disabled>チュートリアルで始める</button>
       <button id="how-to" aria-controls="guide">操作方法</button>
+    </section>
+    <section class="help" id="village-picker" aria-labelledby="village-heading" hidden>
+      <h2 id="village-heading">続きから</h2>
+      <p>集落を選ぶと、最後に自動保存された状態から再開します。</p>
+      <div id="village-rows"></div>
+      <button id="village-back">戻る</button>
     </section>
     <section class="help" id="guide" hidden>
       <h2>操作方法</h2>
@@ -301,7 +340,8 @@
       <p>X で作業中止、R で走行。タッチは右上の「タップ：作業」で作業・移動、ピンチで拡大縮小。</p>
       <button id="guide-back" style="margin-top:24px">戻る</button>
     </section>
-    <div class="note">このブラウザに自動保存　・　開始後に音声が流れます</div>
+    <div class="note">集落ごとに最新の状態だけを自動保存します。過去には戻れません。</div>
+    <div id="title-notice" role="status" hidden></div>
   </div>
 </div>
 <script src="art/bestiary.js"></script>
@@ -2350,7 +2390,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       q.wound=total-q.scar;
     }
     if(!limb(part)&&total>=100){
-      p.body.deathTick=colonyTick;p.medical.order=null;p.medical.resting=false;stopForBody(p);announce(p.name+'が死亡しました',5);
+      p.body.deathTick=colonyTick;hooks.onLoss?.();p.medical.order=null;p.medical.resting=false;stopForBody(p);announce(p.name+'が死亡しました',5);
     }else if(down(p)){
       stopForBody(p);announce(p.name+'：行動不能',5);
     }else announce(p.name+'：'+bodyLabels[part]+'を負傷',5);
@@ -6913,7 +6953,8 @@ const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
   restoreTerrain(rows){blocked.set(terrainForNodes(rows));routeCache.clear();resourceEffects.clear();},
   harvest(o,before,after,max){startHarvest(o,before,after,max);},
   personSeed:seed,allowDemoUnlock:DEVELOPER_TOOLS,
-  pauseWorld(text){simSpeed=0;lastSpeed=1;acc=0;notify(text,7);},
+  onLoss(){saveUrgent=true;},
+  pauseWorld(text){saveUrgent=true;simSpeed=0;lastSpeed=1;acc=0;notify(text,7);},
   joinBlocked(x,y){return Math.floor(player.x)===Math.floor(x)&&Math.floor(player.y)===Math.floor(y);},
   inBounds(x,y){return x>=0&&y>=0&&x<MW&&y<MH;},
   baseValid:baseWalkable,segmentCheck:bodyClear,
@@ -10045,7 +10086,7 @@ const managementBar=[
   ['medical','医療','H','care','治療・療養・処置の予約'],
   ['地図','地図','M','map','探索地図と名所'],
   ['記録','記録','I','book','旅の記録・収集品'],
-  ['settings','設定','Esc','gear','ゲームの保存・音量・操作']
+  ['settings','設定','Esc','gear','自動保存の確認・音量・操作']
 ];
 const menuKeys=new Map(managementBar.map(([id,,key])=>[key==='Esc'?'escape':key.toLowerCase(),id]));
 let settingsTab=false,volume=100;
@@ -10109,13 +10150,13 @@ function readVolume(){
   }catch{}
 }
 function drawSettingsOverlay(){
-  pageFrame('設定 · 保存と操作');
+  pageFrame('設定 · 自動保存と操作');
   const status=autoSaveSuspended?'自動保存を停止中':lastSaveError?'保存に失敗しました':'自動保存 ON';
   rect(285,181,450,145,'#10272c');
-  hudIcon('save',316,212,2);pixelText('セーブデータ',342,199,19,ivory);
+  hudIcon('save',316,212,2);pixelText(currentVillage?.name||'集落',342,199,19,ivory,'left',195);
   pixelText(status,707,201,15,autoSaveSuspended||lastSaveError?'#ffac86':sage,'right');
-  pixelText('このブラウザに集落と旅の進み具合を保存します。',304,237,15,sage);
-  actionButton(304,267,410,40,'今すぐ保存','保存');
+  pixelText('最新の状態のみ　'+(currentVillage?.updated?new Date(currentVillage.updated).toLocaleString('ja-JP'):''),304,237,15,sage);
+  actionButton(304,267,410,40,'タイトルへ戻る','back-title');
   rect(285,340,450,178,'#10272c');
   hudIcon(muted?'mute':'sound',316,372,2);pixelText('音声',342,359,19,ivory);
   actionButton(578,353,136,37,muted?'音 OFF':'音 ON','音',!muted);
@@ -10273,9 +10314,9 @@ function notify(message,seconds=3.2){notification=message;notificationTimer=seco
   if(civilLog[0]!==message){civilLog.unshift(message);if(civilLog.length>60)civilLog.pop();}
 }
 function encodeBytes(arr){let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));return btoa(out);}
-const SAVE_KEY='grit-land-pixel-save-v19',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v18','grit-land-pixel-save-v17','grit-land-pixel-save-v16','grit-land-pixel-save-v15','grit-land-pixel-save-v14','grit-land-pixel-save-v13','grit-land-pixel-save-v12','grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'],REJECTED_SAVE_KEY=SAVE_KEY+'-rejected';
+const SAVE_KEY='grit-land-pixel-save-v19',LEGACY_SAVE_KEYS=['grit-land-pixel-save-v18','grit-land-pixel-save-v17','grit-land-pixel-save-v16','grit-land-pixel-save-v15','grit-land-pixel-save-v14','grit-land-pixel-save-v13','grit-land-pixel-save-v12','grit-land-pixel-save-v11','grit-land-pixel-save-v10','grit-land-pixel-save-v9','grit-land-pixel-save-v8','grit-land-pixel-save-v7','grit-land-pixel-save-v6','grit-land-pixel-save-v5','grit-land-pixel-save-v4','grit-land-pixel-save-v3','grit-land-pixel-save-v2','grit-land-pixel-save'];
 const SAVE_MAX_CHARS=2000000;
-let autoSaveSuspended=false,lastSaveError='',legacySaveFound=false;
+let autoSaveSuspended=false,lastSaveError='';
 function makeSaveData(){
   return {version:19,seed,...(lessonProgress?{lesson:lessonProgress}:{}),player:{x:player.x,y:player.y,path:colony.hero.job?[]:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:!colony.hero.job&&player.path.length>0&&player.walking,running:player.running,footstepTimer:player.footstepTimer},
     nodes:colony.nodeState(),runToggle,collection:{...collection},discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),
@@ -10380,42 +10421,147 @@ function validateGameSave(d,exploredBytes,nodes){
     cam.follow=true;cam.x=player.x;cam.y=player.y;saveTimer=0;updatePalette();
   }};
 }
-function writeSave(manual){
-  if(!manual&&autoSaveSuspended)return false;
-  try{
-    const data=makeSaveData();
-    if(!prepareGameSave(data,explored)){lastSaveError='INVALID_LIVE_STATE';if(manual)notify('現在の状態を安全に保存できません');return false;}
-    const raw=JSON.stringify(data);if(raw.length>SAVE_MAX_CHARS)throw Error('Save too large');
-    // A rejected primary is never overwritten by autosave. A deliberate manual
-    // save first archives that rejected text, preserving it if backup fails.
-    if(manual&&autoSaveSuspended){const old=localStorage.getItem(SAVE_KEY);if(old!==null)localStorage.setItem(REJECTED_SAVE_KEY,old);}
-    localStorage.setItem(SAVE_KEY,raw);
-    autoSaveSuspended=false;lastSaveError='';legacySaveFound=false;saveTimer=0;
-    if(manual){notify('旅の記録を保存しました');lesson?.saved();}
-    return true;
-  }catch(e){lastSaveError='WRITE_FAILED';if(manual)notify('保存できませんでした');return false;}
+// SYS-018. One mutable record per village. The catalogue and payload commit in
+// a single transaction. A synchronous journal closes the pagehide / reload gap.
+const JOURNAL='grit-land-pixel-pending:',OWNER='grit-land-pixel-owner:';
+let villageDB=null,currentVillage=null,saveUrgent=false,leaving=false,unlockVillage=null;
+const slotNode=id=>document.getElementById(id);
+function openVillageDB(){
+  return new Promise((resolve,reject)=>{
+    const r=indexedDB.open('grit-land-pixel-villages',1);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('villages');r.result.createObjectStore('worlds');};
+    r.onerror=r.onblocked=()=>reject(new Error('storage'));
+    r.onsuccess=()=>resolve(r.result);
+  });
 }
-function saveGame(){return writeSave(true);}
-function loadGame(){
-  try{
-    const raw=localStorage.getItem(SAVE_KEY);
-    if(raw===null){
-      legacySaveFound=LEGACY_SAVE_KEYS.some(key=>localStorage.getItem(key)!==null);
-      if(legacySaveFound)notify('旧版セーブは保管済みです。新規開始してください',5);
-      return false;
-    }
-    if(typeof raw!=='string'||raw.length>SAVE_MAX_CHARS)throw Error('Invalid save size');
-    const candidate=prepareGameSave(JSON.parse(raw));
-    if(!candidate)throw Error('Invalid save data');
-    candidate.apply();
-    autoSaveSuspended=false;lastSaveError='';legacySaveFound=false;notify('前回の旅の記録を読み込みました');
-    return true;
-  }catch(e){
-    autoSaveSuspended=true;lastSaveError='LOAD_REJECTED';
-    notify('保存データを読み込めません。自動保存を停止しました',5);return false;
+function readVillages(id){
+  return new Promise((resolve,reject)=>{
+    const all=id===undefined;
+    const tx=villageDB.transaction(all?['villages']:['villages','worlds']);
+    const table=tx.objectStore('villages'),meta=all?table.getAll():table.get(id);
+    const raw=all?null:tx.objectStore('worlds').get(id);
+    tx.oncomplete=()=>resolve(all?meta.result:{meta:meta.result,raw:raw.result});
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+function readJournal(id){
+  const raw=localStorage.getItem(JOURNAL+id);
+  if(raw===null)return null;
+  const row=JSON.parse(raw);
+  if(row.meta?.id!==id||!Number.isSafeInteger(row.meta.revision)||typeof row.raw!=='string')throw Error('journal');
+  return row;
+}
+function villageSummary(id,name,revision,updated,data,guide){
+  const c=data.colony.campaign;
+  return {id,name,revision,updated,day:1+Math.floor(data.simTick/72000),
+    difficulty:({easy:'穏やか',normal:'標準',hard:'厳しい'})[c.difficulty]||'標準',
+    living:data.colony.pawns.filter(p=>p.body?.deathTick==null).length,waves:c.waves,phase:c.phase,
+    guide:!!(guide&&data.lesson&&data.lesson!=='done')};
+}
+function oldVillage(){
+  const raw=localStorage.getItem(SAVE_KEY);
+  if(raw===null)return null;
+  if(raw.length>SAVE_MAX_CHARS)throw Error('oversize');
+  const data=JSON.parse(raw);
+  return {meta:villageSummary('legacy','これまでの集落',0,0,data,true),raw};
+}
+async function listVillages(){
+  const rows=new Map((await readVillages()).map(row=>[row.id,row]));
+  // Enumerate only interrupted commits, never unpack all the saved maps.
+  for(const key of Object.keys(localStorage)){
+    if(!key.startsWith(JOURNAL))continue;
+    const id=key.slice(JOURNAL.length);
+    try{
+      const r=readJournal(id);
+      if(!r)continue;
+      if(r.meta.revision>(rows.get(id)?.revision??0)){
+        rows.set(id,r.meta);
+        // Interrupted page closures must not leave a permanent copy of every
+        // settlement in the much smaller synchronous storage area.
+        if(r.raw.length<=SAVE_MAX_CHARS&&prepareGameSave(JSON.parse(r.raw)))archiveLatest(r);
+      }else if(readJournal(id)?.meta.revision===r.meta.revision)localStorage.removeItem(key);
+    }catch{rows.set(id,{id,name:'読み込めない集落',broken:true});}
   }
+  if(!rows.has('legacy')){
+    try{const r=oldVillage();if(r)rows.set('legacy',r.meta);}
+    catch{rows.set('legacy',{id:'legacy',name:'以前の記録',broken:true});}
+  }
+  return [...rows.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
 }
-function setSimSpeed(n){if(n&&colony.campaignState().phase==='defeat'||![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
+async function latestVillage(id){
+  const pending=readJournal(id),{meta,raw}=await readVillages(id);
+  if(pending&&pending.meta.revision>(meta?.revision??0))return pending;
+  if(!meta)return id==='legacy'?oldVillage():null;
+  return {meta,raw};
+}
+function archiveLatest(row){
+  const {id,revision}=row.meta;
+  const tx=villageDB.transaction(['villages','worlds'],'readwrite');
+  const table=tx.objectStore('villages'),check=table.get(id);
+  check.onsuccess=()=>{
+    if(check.result?.revision>=revision)return;
+    table.put(row.meta,id);
+    tx.objectStore('worlds').put(row.raw,id);
+  };
+  tx.oncomplete=()=>{
+    try{
+      if(readJournal(id)?.meta.revision===revision)localStorage.removeItem(JOURNAL+id);
+      if(id==='legacy')localStorage.removeItem(SAVE_KEY);
+    }catch{} // A later open can still reconcile a retained journal.
+  };
+  tx.onabort=()=>{
+    if(!leaving&&currentVillage?.id===id&&currentVillage.revision===revision)saveIssue('WRITE_FAILED');
+  };
+}
+function saveIssue(code){
+  autoSaveSuspended=true;lastSaveError=code;simSpeed=0;
+  const error=slotNode('save-warning');
+  error.hidden=false;
+  error.textContent=code==='CONFLICT'?'別のタブで開かれたため、進行を停止しました。タイトルを開き直してください。':
+    '自動保存を停止中です。このページを閉じずに保存の許可と空き容量を確認してください。自動で再試行します。';
+  return false;
+}
+function serializeVillage(){
+  const data=makeSaveData();
+  if(!prepareGameSave(data,explored))return null;
+  const raw=JSON.stringify(data);
+  return raw.length<=SAVE_MAX_CHARS?{raw,data}:null;
+}
+function autosave(){
+  if(!currentVillage||leaving)return false;
+  saveTimer=0;saveUrgent=false;
+  try{
+    const {id,name,revision,owner}=currentVillage;
+    if(owner&&localStorage.getItem(OWNER+id)!==owner)return saveIssue('CONFLICT');
+    const saved=serializeVillage();
+    if(!saved)return saveIssue('INVALID_LIVE_STATE');
+    const meta=villageSummary(id,name,revision+1,Date.now(),saved.data,lesson?.visible());
+    const row={meta,raw:saved.raw};
+    localStorage.setItem(JOURNAL+id,JSON.stringify(row));
+    Object.assign(currentVillage,meta);
+    archiveLatest(row);
+    autoSaveSuspended=false;lastSaveError='';slotNode('save-warning').hidden=true;
+    return true;
+  }catch{return saveIssue('WRITE_FAILED');}
+}
+function leaveVillage(){
+  if(!currentVillage||leaving)return;
+  autosave();
+  releaseVillage();
+}
+function releaseVillage(){
+  leaving=true;
+  const {owner,id}=currentVillage;
+  if(owner)try{if(localStorage.getItem(OWNER+id)===owner)localStorage.removeItem(OWNER+id);}catch{}
+  unlockVillage?.();
+}
+function returnToTitle(){
+  if(!gameStarted||!autosave())return;
+  releaseVillage();
+  if(window.location.hash)history.replaceState(null,'',window.location.href.split('#')[0]);
+  window.location.reload();
+}
+function setSimSpeed(n){if(n&&(autoSaveSuspended||colony.campaignState().phase==='defeat')||![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
 function togglePause(){if(setSimSpeed(simSpeed?0:lastSpeed))soundCue(simSpeed?'run':'pause');}
 function hitUI(x,y){
   hudRevision++;
@@ -10482,7 +10628,7 @@ function hitUI(x,y){
     else if(a==='音'){muted=!muted;updateVolume(volume);notify(muted?'音声を停止しました':'音声を再開しました');}
     else if(a.startsWith('volume:')){muted=false;updateVolume(volume+Number(a.slice(7)));}
     else if(a.startsWith('level:')){muted=false;updateVolume(Number(a.slice(6)));}
-    else if(a==='保存')saveGame();
+    else if(a==='back-title')returnToTitle();
     else if(a==='zoom-out')stepZoom(-1);
     else if(a==='zoom-in')stepZoom(1);
     else if(a==='zoom-reset')setZoom(1);
@@ -11107,9 +11253,14 @@ function frameTick(dt){
     tick(dt);
     if(simSpeed&&colony.raidDue())break;
   }
-  updatePalette();if(notificationTimer>0)notificationTimer-=dt;saveTimer+=dt;if(saveTimer>18){saveTimer=0;saveGameSilent();}updateAudio();
+  updatePalette();if(notificationTimer>0)notificationTimer-=dt;
+  if(currentVillage&&!leaving){
+    saveTimer+=dt;
+    if(saveUrgent||saveTimer>=4)autosave();
+  }
+  updateAudio();
 }
-function saveGameSilent(){return writeSave(false);}
+
 // Keep the 2x type layer intact between changes. Pointer feedback, camera
 // controls and panel transitions are immediate. Slow counters need no more
 // than ten updates a second. Explicit renders (including tests) always paint.
@@ -11428,15 +11579,115 @@ function paintVista(){
     if(i%3===0)g.drawImage(amberGlow,x-7,y-7,15,15);
   }
 }
-function setupTitle(resume){
-  const menu=document.getElementById('title-menu'),guide=document.getElementById('guide');
-  const start=document.getElementById('start'),help=document.getElementById('how-to'),back=document.getElementById('guide-back');
-  if(resume)start.textContent='旅を続ける';
+function setupTitle(){
+  const menu=slotNode('title-menu'),guide=slotNode('guide'),list=slotNode('village-picker');
+  const start=slotNode('start'),help=slotNode('how-to'),back=slotNode('guide-back'),resume=slotNode('continue');
   function showGuide(open){menu.hidden=open;guide.hidden=!open;(open?back:help).focus?.();}
   help.addEventListener('click',()=>showGuide(true));
   back.addEventListener('click',()=>showGuide(false));
   guide.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();showGuide(false);}});
   paintVista();
+  function play(tutorial,restored){
+    if(!colony.campaignState().active){
+      const n=globalThis.crypto?.getRandomValues(new Uint32Array(1))[0]??Math.floor(Math.random()*4294967296);
+      colony.startCampaign(slotNode('civil-difficulty').value,n);
+    }
+    civilStamp='';civilTransition='';nextHerdTick=-1;gameStarted=true;
+    slotNode('boot').style.display='none';startAudio();
+    notify(restored?'集落の続きを開きました':'森の古道へようこそ');
+    if(tutorial&&lesson)lesson.begin();
+    else if(currentVillage)autosave();
+  }
+  if(!menu.querySelector?.('#start')){start.addEventListener('click',()=>play(false,false));return;}
+  const lessonStart=slotNode('lesson-start'),rows=slotNode('village-rows'),notice=slotNode('title-notice');
+  const name=slotNode('village-name'),cancel=slotNode('village-back');
+  let busy=false,entries=[];
+  function status(text){notice.textContent=text;notice.hidden=!text;}
+  function enable(on){
+    start.disabled=lessonStart.disabled=!on;
+    resume.disabled=!on||!entries.length;
+    menu.classList.toggle('has-worlds',entries.length>0);
+    slotNode('village-count').textContent=entries.length?'（'+entries.length+'）':'';
+    name.placeholder='集落 '+String(entries.length+1).padStart(3,'0');
+  }
+  async function refresh(){
+    entries=await listVillages();
+    enable(true);
+    if(list.hidden)return;
+    rows.replaceChildren();
+    for(const row of entries){
+      const b=document.createElement('button'),label=document.createElement('strong'),date=document.createElement('time'),detail=document.createElement('span');
+      b.type='button';b.className='village-row';b.disabled=!!row.broken;
+      label.textContent=row.name;
+      date.textContent=row.updated?new Date(row.updated).toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'旧セーブ';
+      const phase=({attack:'襲撃中',farm:'農場で戦闘中',defeat:'全滅',waiting:'入居者待ち'})[row.phase];
+      detail.textContent=row.broken?'読み込めません。記録はそのまま残しています。':
+        ['第'+row.day+'日',row.difficulty,'住民 '+row.living+'人',phase||'襲撃 '+row.waves+'回',row.guide?'案内中':''].filter(Boolean).join('　');
+      b.append(label,date,detail);rows.append(b);
+      b.addEventListener('click',()=>launch(row.id));
+    }
+  }
+  function closeList(){
+    if(busy)return;
+    list.hidden=true;menu.hidden=false;status('');resume.focus();
+  }
+  cancel.addEventListener('click',closeList);
+  list.addEventListener('keydown',e=>{if(e.key==='Escape')closeList();});
+  resume.addEventListener('click',async()=>{
+    if(busy||gameStarted)return;
+    status('');menu.hidden=true;list.hidden=false;
+    try{await refresh();(rows.querySelector('button:enabled')||cancel).focus();}
+    catch{status('集落を表示できません。ブラウザの保存設定を確認してください。');}
+  });
+  function newID(){return Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16).padStart(8,'0')).join('');}
+  async function launch(savedID=null,tutorial=false){
+    if(busy||gameStarted||!villageDB)return;
+    busy=true;status('');
+    const id=savedID||newID();
+    async function open(owner=null){
+      let meta={id,name:name.value.trim()||name.placeholder,revision:0};
+      if(savedID){
+        const row=await latestVillage(id);
+        if(!row||typeof row.raw!=='string'||row.raw.length>SAVE_MAX_CHARS)throw Error('read');
+        const valid=prepareGameSave(JSON.parse(row.raw));
+        if(!valid)throw Error('read');
+        valid.apply();meta=row.meta;tutorial=meta.guide;
+      }
+      currentVillage={...meta,owner};
+      play(tutorial,!!savedID);
+    }
+    try{
+      if(navigator.locks){
+        await navigator.locks.request('grit-land-village-'+id,{ifAvailable:true},async lock=>{
+          if(!lock){status('この集落は別のタブでプレイ中です。そちらを閉じてから開いてください。');return;}
+          const held=new Promise(resolve=>{unlockVillage=resolve;});
+          await open();return held;
+        });
+      }else{
+        const owner=newID();
+        localStorage.setItem(OWNER+id,owner);
+        await open(owner);
+      }
+    }catch{status('この集落を開けませんでした。記録は上書きしていません。');}
+    finally{busy=false;}
+  }
+  start.addEventListener('click',()=>launch());
+  lessonStart.addEventListener('click',()=>launch(null,true));
+  enable(false);
+  openVillageDB().then(db=>{
+    villageDB=db;
+    return refresh();
+  }).then(()=>{
+    if(!entries.length&&LEGACY_SAVE_KEYS.some(k=>localStorage.getItem(k)!==null))status('v18以前の記録は保管済みです。新しく集落を作ってください。');
+    if(window.location.hash==='#tutorial')lessonStart.focus({preventScroll:true});
+  }).catch(()=>status('保存先を開けません。サイトデータの保存を許可して再読み込みしてください。'));
+  addEventListener('focus',()=>{if(villageDB&&!gameStarted&&!busy&&list.hidden)refresh().catch(()=>{});});
+  addEventListener('pagehide',leaveVillage);
+  addEventListener('pageshow',e=>{if(e.persisted&&leaving)window.location.reload();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&gameStarted)autosave();});
+  addEventListener('storage',e=>{
+    if(currentVillage?.owner&&e.key===OWNER+currentVillage.id&&e.newValue!==currentVillage.owner&&!leaving)saveIssue('CONFLICT');
+  });
 }
 
 // Separate controls for the civilisation, leaving map and settlement selections intact.
@@ -11620,18 +11871,6 @@ function initCivilUI(){
     finally{ctx=old;}
     button.classList.add('chapter');button.prepend(c);
   }
-  const difficulty=document.getElementById('civil-difficulty'),start=document.getElementById('start');
-  const c=colony.campaignState();
-  if(c.active){
-    difficulty.disabled=true;difficulty.value=c.difficulty;start.textContent='文明を続ける';
-  }
-  start.addEventListener('click',()=>{
-    if(!colony.campaignState().active){
-      const n=globalThis.crypto?.getRandomValues(new Uint32Array(1))[0]??Math.floor(Math.random()*4294967296);
-      colony.startCampaign(difficulty.value,n);
-    }
-    civilStamp='';nextHerdTick=-1;
-  });
   civilLaunch.addEventListener('click',()=>openCivil('campaign'));
   for(const [id,action] of [['world-launch','map'],['relations-launch','diplomacy']]){
     document.getElementById(id).addEventListener('click',()=>{
@@ -11697,7 +11936,7 @@ function submitCivilCommand(section,action,args={}){
   const ok=result===true||result?.accepted===true;
   civilStatus=ok?(result.reason||''):result?.reason||'条件を満たしていません。人数・在庫・作業状況を確認してください。';
   if(action!=='section')soundCue(ok?'accept':'deny');
-  if(ok&&action==='restart')setSimSpeed(1);
+  if(ok&&action==='restart'){setSimSpeed(1);saveUrgent=true;}
   civilStamp='';hudRevision++;nextHerdTick=-1;
   if(civilPanel?.querySelector?.('#civil-close')&&!civilPanel.hidden)syncCivilUI();
   return result;
@@ -11788,15 +12027,15 @@ function createTutorial(){
   const root=document.getElementById('lesson');
   if(!root?.querySelector?.('#lesson-card'))return null;
   const get=id=>document.getElementById('lesson-'+id);
-  const card=get('card'),launch=get('open'),marker=get('marker'),strip=get('strip'),start=get('start');
+  const card=get('card'),launch=get('open'),marker=get('marker'),strip=get('strip');
   const menu=get('list'),primary=get('primary'),chapters=get('chapters'),hide=get('hide');
   const course=[
     ['home','集落を知る'],['jobs','仕事と備蓄'],['bed','初めての寝床'],['walk','旅人と地図'],
     ['mill','製粉台を建てる'],['study','薬草と技術の習得'],['field','小麦畑を作る'],
-    ['harvest','初めての収穫'],['journal','襲撃に備える'],['save','旅を保存する']
+    ['harvest','初めての収穫'],['journal','襲撃に備える'],['save','自動保存を確認する']
   ];
   const stages={home:0,jobs:1,wood:1,bed:2,walk:3,map:3,return:3,mill:4,study:5,field:6,harvest:7,journal:8,save:9,done:10};
-  let active=false,listing=false,manualSaved=false,dirty=false,origin=null,goal=null,action=null;
+  let active=false,listing=false,dirty=false,origin=null,goal=null,action=null;
   let previous='',nextCheck=0,wasCivil=false,highlight=null;
   const valid=id=>typeof id==='string'&&Object.hasOwn(stages,id);
   const index=()=>stages[lessonProgress];
@@ -11807,7 +12046,7 @@ function createTutorial(){
   const button=a=>hitTargets.find(h=>h.menu&&h.action===a)||hitTargets.findLast(h=>h.action===a);
   function change(id){
     if(!valid(id))return;
-    lessonProgress=id;goal=null;origin={x:player.x,y:player.y};manualSaved=false;dirty=true;
+    lessonProgress=id;goal=null;origin={x:player.x,y:player.y};dirty=true;
     setSimSpeed(0);
     if(id==='walk'||id==='mill'||id==='field')focusWorld(id==='walk'?player:colony.camp);
   }
@@ -11833,7 +12072,7 @@ function createTutorial(){
   function stop(){
     listing=false;active=false;layout();
     if(!simSpeed)notify('時間停止中　右上の「1倍」か Space で再開できます');
-    writeSave(false);sync(true);
+    autosave();sync(true);
   }
   function showList(open){
     listing=open;
@@ -11853,10 +12092,6 @@ function createTutorial(){
     b.addEventListener('click',()=>jump(id));menu.append(b);
     get('meter').append(document.createElement('i'));
   }
-  const ongoing=valid(lessonProgress)&&lessonProgress!=='done';
-  start.textContent=ongoing?'チュートリアル再開　'+number(index())+'/10':resumedGame?'チュートリアルで続ける':'チュートリアルで始める';
-  start.addEventListener('click',()=>{document.getElementById('start').click();begin();});
-  if(window.location.hash==='#tutorial')start.focus({preventScroll:true});
   launch.addEventListener('click',begin);
   hide.addEventListener('click',stop);
   chapters.addEventListener('click',()=>showList(!listing));
@@ -12076,9 +12311,9 @@ function createTutorial(){
       case 'journal':
         return close()||hint('civil-launch','次の襲撃を確認しよう','右の「文明」か J キーで記録を開きます。襲撃時は自動停止します。4回ごとの大規模戦闘で初めて勝つとクリアです。','小麦の備蓄 '+stock.grain);
       case 'save':
-        if(!manualSaved&&!settingsTab)return hint('settings','設定を開こう','右下の「設定」を押します。ここで音量を変えたり、手動で保存したりできます。');
-        if(!manualSaved)return hint('保存','ここまでの開拓を保存しよう',lastSaveError?'ブラウザの保存容量と権限を確認し、もう一度「保存」を押してください。':'「今すぐ保存」を押します。通常は自動保存されます。次に遊ぶときはタイトルからこの集落の続きを開けます。',lastSaveError?'保存できていません':'手動で保存');
-        setPage('');change('done');break;
+        if(!settingsTab)return hint('settings','自動保存を確認しよう','右下の「設定」を開きます。集落ごとに最新の状態だけが残ります。');
+        if(autoSaveSuspended||!currentVillage?.updated)return hint('','自動保存を確認しよう','ブラウザの保存許可と空き容量を確認してください。自動で再試行します。','保存できていません');
+        return hint('','「続きから」で再開できます','次回はタイトルの「続きから」でこの集落を選びます。失敗や全滅も記録され、前の状態には戻れません。','自動保存 ON','確認した',()=>{setPage('');change('done');});
       case 'done':
         return hint('','チュートリアル完了','次は製粉台で小麦を粉にしましょう。「仕事」で生産を1にし、建物 → 食品生産 → 製粉指示で完成した台を選びます。','保存しました','1倍で続ける',()=>{setSimSpeed(1);stop();});
     }
@@ -12141,7 +12376,7 @@ function createTutorial(){
     let h=listing?hint('','チュートリアルの目次','好きな章から再開できます。建物や備蓄はそのままです。必要な準備があれば先に案内します。'):null;
     for(let i=0;!h&&i<course.length+3;i++)h=guide();
     if(!h)h=hint('','目次から章を選んでください','現在の集落で練習したい項目を選べます。');
-    if(dirty){dirty=false;writeSave(false);}
+    if(dirty){dirty=false;autosave();}
     if(card.dataset.stage!==lessonProgress||menu.hidden===listing||card.dataset.target!==h.target)card.scrollTop=0;
     card.className=listing?'menu':modal||buildMode?'side':'';
     card.dataset.stage=lessonProgress;
@@ -12159,12 +12394,11 @@ function createTutorial(){
       highlight=civilLaunch;highlight.classList.add('lesson-target');
     }else if(h.target)point(h.target);
   }
-  return {layout,sync,visible:()=>active,saved(){if(active&&!listing&&lessonProgress==='save')manualSaved=true;}};
+  return {layout,sync,begin,visible:()=>active};
 }
 
-// Restore before first render, then validate the handcrafted routes.
+// Starting a new game never loads an existing village.
 readVolume();
-const resumedGame=loadGame();
 const reachable=validateLandmarks();
 initCivilUI();
 window.__game={
@@ -12175,7 +12409,7 @@ window.__game={
   step(n=1){for(let i=0;i<Math.max(0,Math.min(36000,n|0));i++){moveNotices.advance(1/60);frameTick(1/60);}render();return this.getState();},
   input(k){for(const key of Object.keys(keys))keys[key]=false;const list=Array.isArray(k)?k:String(k||'').split(/[ ,]+/).filter(Boolean);for(const raw of list){const key=String(raw).toLowerCase();if(menuKey(key))continue;else if(key==='space'||key==='pause'){togglePause();}else if(['1','2','6'].includes(key)){setSimSpeed(Number(key));}else if(key==='v'){defenseOrder('draft');}else if(key==='x'){colony.stopHero();}else if(key==='f'){cam.follow=true;}else if(key==='g'){showGrid=!showGrid;}else if(key==='+'||key==='='){stepZoom(1);}else if(key==='-'||key==='−'){stepZoom(-1);}else if(key==='0'){setZoom(1);}else if(key==='r'){runToggle=!runToggle;}else keys[key]=true;}return this.getState();},
   goTo(x,y){const ok=goTo(Number(x),Number(y));return {accepted:ok,pathLength:player.path.length};},
-  save(){return saveGame();},load(){return loadGame();},toggleMap(){switchPage('地図');render();return mapOpen;},toggleInventory(){switchPage('記録');render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
+  toggleMap(){switchPage('地図');render();return mapOpen;},toggleInventory(){switchPage('記録');render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
   developerIcons(){return DEVELOPER_TOOLS?{masks:{...hudMasks},colors:{...hudPigments}}:null;},
@@ -12194,12 +12428,11 @@ window.__game={
   resourceNodes(){return [...naturalNodes.values()].filter(o=>isExploredPoint(o)&&onScreen(screenPos(o.x,o.y),40)).map(o=>({id:o.id,x:o.x,y:o.y,kind:o.kind,...colony.nodeInfo(o),visible:visibleNode(o),effect:resourceEffects.get(o.id)?.age??null}));},
   markPatch:colony.markPatch,logisticsCatalog:()=>Object.fromEntries(Object.entries(colony.logisticsDefs).map(([k,d])=>[k,{...d}])),logisticsState:colony.logisticsState,planLogistics:colony.planLogistics,configureStore:colony.configureStore,cancelLogistics:colony.cancelLogistics,
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},buildStatus(id){return colony.buildStatus(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
-  getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
+  getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError,name:currentVillage?.name,updated:currentVillage?.updated},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups
 };
 
-document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();if(autoSaveSuspended)notify('保存データ不正：自動保存を停止中',5);else if(legacySaveFound)notify('旧版の記録は保管済み。新規ゲームです',5);else notify(resumedGame?'前回の旅の記録を読み込みました':'森の古道へようこそ');});
-updatePalette();reveal();setupTitle(resumedGame);lesson=createTutorial();requestAnimationFrame(loop);
+updatePalette();reveal();lesson=createTutorial();setupTitle();requestAnimationFrame(loop);
 })();
 </script>
 <link rel="stylesheet" href="dev/wiki.css" data-dev-only>

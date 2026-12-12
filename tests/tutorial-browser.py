@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -42,8 +43,7 @@ def play(browser, url, touch, realtime):
         if stage == "study" and not reloaded:
             assert page.evaluate("__game.colonyState().plots.some(p=>p.kind==='mill'&&p.status==='built')")
             page.reload(timeout=60000)
-            assert "再開" in page.inner_text("#lesson-start")
-            page.click("#lesson-start")
+            resume(page)
             assert card.get_attribute("data-stage") == "study"
             reloaded = True
             continue
@@ -79,17 +79,17 @@ def play(browser, url, touch, realtime):
       return ['bed','mill'].every(k=>s.plots.some(p=>p.kind===k&&p.status==='built')) &&
         g.developmentState().unlocked.includes('wheat_cultivation') && g.developmentState().workEarned.medical>=7.999999 && !g.setResearch &&
         g.farmingState().tiles.length>0 && s.stock.grain>=6 && g.campaignState().waves===0 &&
-        JSON.parse(localStorage.getItem('grit-land-pixel-save-v19')).lesson==='done';
+        g.getState().saveStatus.updated>0;
     }""")
     page.click("#lesson-primary")
     page.wait_for_function("__game.getState().simSpeed===1")
     assert not card.is_visible()
     page.reload(timeout=60000)
-    page.click("#start")
+    resume(page)
     assert not card.is_visible() and page.evaluate("__game.colonyState().stock.grain>=6")
     assert not errors, errors
     page.close()
-    print("PASS: ten chapters, mill checkpoint, real harvest, manual save and normal continuation",
+    print("PASS: ten chapters, mill checkpoint, real harvest, autosave and normal continuation",
           "touch" if touch else "mouse")
 
 
@@ -100,6 +100,7 @@ def detours(browser, url):
     page.set_default_timeout(6000)
     page.goto(url, timeout=60000)
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.click("#lesson-open")
     page.keyboard.press("m")
     page.wait_for_selector('[data-target="地図を閉じる"]')
@@ -129,11 +130,12 @@ def detours(browser, url):
     page.locator("#lesson-list button").last.click()
     page.wait_for_selector('[data-target="settings"]')
     page.mouse.click(*center(page.locator("#lesson-marker")))
-    page.wait_for_selector('[data-target="保存"]')
-    page.evaluate("() => {Storage.prototype.setItem=()=>{throw Error('Simulated quota')}}")
-    page.mouse.click(*center(page.locator("#lesson-marker")))
+    page.wait_for_selector('#lesson-primary:visible')
+    page.evaluate("() => {window.setItem=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('Simulated quota')};__game.step(250)}")
     page.wait_for_function("document.querySelector('#lesson-status').textContent.includes('保存できていません')")
     assert page.get_attribute("#lesson-card", "data-stage") == "save"
+    page.evaluate("Storage.prototype.setItem=window.setItem;__game.step(250)")
+    page.wait_for_selector('#lesson-primary:visible')
     assert not errors, errors
     page.close()
     print("PASS: normal game entry, keyboard, wrong menu, disabled work, pause/resume, jump and failed save")

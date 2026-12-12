@@ -16,6 +16,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +59,7 @@ def review(browser, url, out):
         check(response is not None and response.ok, f"HTTP success: {width}x{height}")
         page.wait_for_function("!!window.__game")
         page.locator("#start").click()
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("""() => {
             const g=window.__game;
             g.setSpeed(0);
@@ -280,11 +282,12 @@ def review(browser, url, out):
                          p95Ms:sorted[Math.floor((sorted.length-1)*.95)]});
             }requestAnimationFrame(sample);
         })""")
-        check(page.evaluate("window.__game.save()"), "real browser localStorage save")
+        check(page.evaluate("!!window.__game.getState().saveStatus.updated"), "active village autosave")
         page.reload(wait_until="load")
         page.wait_for_function("!!window.__game")
+        resume(page)
         check(page.evaluate("window.__game.getState().discovered.includes('temple')"), "real browser save reload")
-        check(page.locator("#start").inner_text() == "旅を続ける", "resume label for valid saves")
+        check(page.locator("#continue").text_content().startswith("続きから"), "resume label for valid saves")
     finally:
         context.close()
 
@@ -344,6 +347,7 @@ def review(browser, url, out):
         # Start from the same unobstructed resident positions on every runner.
         page.evaluate("window.__game.setSpeed(0)")
         page.locator("#start").click()
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("""() => {
             const g = window.__game;
             g.setSpeed(1);

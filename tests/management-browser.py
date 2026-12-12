@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from save_helpers import resume
 from playwright.sync_api import sync_playwright
 
 
@@ -11,6 +12,7 @@ def check(page, url, release):
     page.goto(url)
     page.set_default_timeout(8000)
     page.click("#start")
+    page.wait_for_selector('#boot', state='hidden')
     page.evaluate("__game.setSpeed(0)")
 
     def state():
@@ -74,10 +76,10 @@ def check(page, url, release):
     assert click(1198, 675)["settingsTab"]
     assert click(330, 466)["volume"] == 90
     assert click(610, 365)["muted"]
-    click(500, 285)
-    assert page.evaluate("!!localStorage.getItem('grit-land-pixel-save-v19')")
-    page.reload()
-    page.click("#start")
+    with page.expect_navigation():
+        box = page.locator("#game").bounding_box()
+        page.mouse.click(box["x"] + 500 * box["width"]/1280, box["y"] + 285 * box["height"]/720)
+    resume(page)
     saved = state()
     assert saved["volume"] == 90 and saved["muted"]
     if release:
@@ -90,7 +92,7 @@ def check(page, url, release):
         changed = state()
         assert changed["timeMode"] == "morning" and changed["weather"] == "霧"
     assert not errors, errors
-    print("PASS: manual save, persisted sound settings, developer controls")
+    print("PASS: return to title and resume, persisted sound settings, developer controls")
 
 
 if __name__ == "__main__":

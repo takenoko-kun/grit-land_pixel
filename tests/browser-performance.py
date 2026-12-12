@@ -40,7 +40,6 @@ window.requestAnimationFrame = callback => {
 MEASURE = """
 ({stress, warmup, seconds}) => new Promise((resolve, reject) => {
   const game = window.__game;
-  document.querySelector('#start').click();
   game.setTime('day');
   const weather = game.setWeather(stress ? '雨' : '晴れ');
   const zoom = game.setZoom(stress ? 0.75 : 1);
@@ -93,6 +92,8 @@ def measure(browser, url, args, stress):
     try:
         page.add_init_script(PROBE)
         page.goto(url)
+        page.click('#start')
+        page.wait_for_selector('#boot', state='hidden')
         result = page.evaluate(MEASURE, dict(stress=stress, warmup=args.warmup, seconds=args.seconds))
         if errors:
             raise RuntimeError(errors)

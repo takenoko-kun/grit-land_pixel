@@ -54,7 +54,9 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,lo
       win.GritCharacterArt.createCharacterArt=(...args)=>{const art=factory(...args),draw=art.draw;art.draw=function(...a){actorDraws.push(a.slice(1));return draw.apply(this,a);};return art;};
     }
     const sourceJS=source.split('<script>')[1].split('</script>')[0];
-    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',sourceJS)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},b64encode,b64decode);
+    const fixture=fs.readFileSync(path.join(__dirname,'save-fixture.js'),'utf8');
+    const harness=(sourceJS).replace('updatePalette();reveal();lesson=createTutorial();',fixture+'window.__game.load();updatePalette();reveal();lesson=createTutorial();');
+    new Function('document','window','innerWidth','innerHeight','addEventListener','requestAnimationFrame','localStorage','performance','btoa','atob',harness)(doc,win,1280,720,(k,f)=>events[k]=f,f=>{scheduled=f;},{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{now:()=>now},b64encode,b64decode);
     if(withTools){const params=class{constructor(s){this.s=s;}has(k){return this.s.replace(/^\?/,'').split('&').some(p=>p.split('=')[0]===k);}};
       new Function('window','URLSearchParams','module',devSource)(win,params,undefined);
     }

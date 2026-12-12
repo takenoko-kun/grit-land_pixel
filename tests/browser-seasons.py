@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from save_helpers import fixture_source
 from playwright.sync_api import sync_playwright
 
 
@@ -17,11 +18,12 @@ def review(page, root, output):
       audio:()=>audioCtx?.state, center:()=>[Math.floor(player.x),Math.floor(player.y)]};"""
     with TemporaryDirectory() as folder:
         path = Path(folder) / 'scene.html'
-        path.write_text(html.replace(hook, probe + hook), encoding='utf-8')
+        path.write_text(fixture_source(html).replace(hook, probe + hook), encoding='utf-8')
         page.goto(path.as_uri())
         page.evaluate('__game.setSpeed(0)')
         page.select_option('#civil-difficulty', 'hard')
         page.click('#start')
+        page.wait_for_selector('#boot', state='hidden')
         page.evaluate("__game.setTime('day'); __game.setZoom(1.25); __game.step(0)")
         page.wait_for_function("artTest.audio()==='running'", timeout=4000)
         colors = set()
