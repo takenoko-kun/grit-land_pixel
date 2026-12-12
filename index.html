@@ -6744,15 +6744,17 @@ function drawGroundStack(s){
 }
 // Render-only occupancy lookup, rebuilt once per frame. It never changes simulation occupancy.
 // ARCHITECTURE_ART: native pixel dimensions, not collision/room rules.
-const ARCHITECTURE_ART=Object.freeze({tile:24,wallHeight:42,wallHalf:4,doorClear:38,doorHalf:8,cutawayHeight:8,bedLength:24,bedWidth:18,mattressTop:10,bedHead:19,millTop:26,ovenTop:34});
-let artPlots=new Map();
+const ARCHITECTURE_ART=Object.freeze({tile:24,wallHeight:42,wallHalf:4,doorClear:38,doorHalf:8,cutawayPadX:48,cutawayPadY:24,bedLength:24,bedWidth:18,mattressTop:10,bedHead:19,millTop:26,ovenTop:34});
+let artPlots=new Map(),foregroundCutaways=new Set();
 function architectureOverlap(w,a){
-  return w.depth>a.depth+.00001&&Math.abs(w.x-a.x)<24+a.halfWidth&&
-    a.y+a.bottom>=w.y-ARCHITECTURE_ART.wallHeight-8&&a.y-a.height<=w.y+8;
+  // Use native screen pixels before zoom. Never remove the far side of the room.
+  const {tile,wallHeight,cutawayPadX,cutawayPadY}=ARCHITECTURE_ART;
+  return w.depth>a.depth+.00001&&Math.abs(w.x-a.x)<tile+a.halfWidth+cutawayPadX&&
+    a.y+a.bottom>=w.y-wallHeight-8-cutawayPadY&&a.y-a.height<=w.y+8;
 }
 function architectureCutaways(now=elapsed){
   if(!colony.plots.length)return new Set();
-  const actors=[player,...colony.pawns.filter(colony.atHome)].map(actor=>{
+  const actors=[player,...colony.pawns.filter(colony.atHome)].filter(a=>!colony.dead(a)).map(actor=>{
     const v=actorVisual(actor,now),p=screenPos(v.x,v.y),profile=actorAppearance(actor);
     const bounds=profile&&characterArt?.bounds(profile.faceId,profile.bodyId,profile,v.pose);
     return {x:p.x,y:p.y-v.z,depth:v.x+v.y+(v.bed?.001:0),height:bounds?.height??40,halfWidth:bounds?.halfWidth??14,bottom:bounds?.bottom??5};
@@ -6843,7 +6845,7 @@ function drawRoofs(){
     for(const p of visible){
       const P=isoLocal(p.x,p.y);
       if(open){
-        diamond(p.x,p.y,null,'#ffe5a136');
+        if(buildMode)diamond(p.x,p.y,null,'#ffe5a136');
         continue;
       }
       const snow=landscapeSeason==='冬';
@@ -6933,9 +6935,9 @@ function drawBed(P,progress=1){
   if(lightingState().night)timberBlock(P,7,-11,8,-9,8,12,C.white,C.light,C.gold1);
 }
 
-function drawWoodDoor(P,p,progress=1,limit=ARCHITECTURE_ART.wallHeight){
+function drawWoodDoor(P,p,progress=1){
   P=along(P,wallAxis(p));
-  const h=Math.min(limit,Math.max(2,Math.round(ARCHITECTURE_ART.wallHeight*progress))),top=Math.min(h,ARCHITECTURE_ART.doorClear);
+  const h=Math.max(2,Math.round(ARCHITECTURE_ART.wallHeight*progress)),top=Math.min(h,ARCHITECTURE_ART.doorClear);
   timberBlock(P,-12,-4,12,4,0,Math.min(2,h),C.wood2,C.wood1,C.wood0);
   if(h<=2)return;
   if(progress>=.55){
@@ -6953,15 +6955,6 @@ function drawWoodDoor(P,p,progress=1,limit=ARCHITECTURE_ART.wallHeight){
   }
   for(const u of [-12,8])timberBlock(P,u,-4,u+4,4,2,h,C.wood3,C.wood2,C.wood1);
   if(h>ARCHITECTURE_ART.doorClear)timberBlock(P,-12,-4,12,4,ARCHITECTURE_ART.doorClear,h,C.wood3,C.wood2,C.wood1);
-}
-function drawCutawayStructure(P,p){
-  const alpha=ctx.globalAlpha??1;
-  ctx.globalAlpha=alpha*.24;
-  if(p.kind==='wall')drawTimberWall(P,p);else drawWoodDoor(P,p);
-  ctx.globalAlpha=alpha;
-  if(p.kind==='wall')drawTimberWall(P,p,ARCHITECTURE_ART.cutawayHeight);
-  else drawWoodDoor(P,p,1,ARCHITECTURE_ART.cutawayHeight);
-  if(p.kind==='door'){const Q=along(P,wallAxis(p));isoLine(Q,[-7,0,2.2],[7,0,2.2],p.closed?'#b98562':'#a8bd83',2);}
 }
 
 // A station's visual state is a read-only projection of its FIFO head and actual worker.
@@ -7046,7 +7039,7 @@ function drawProductionStation(P,kind,progress=1,view=null,now=elapsed){
   }
 }
 function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
-  if(p.status==='empty')return;
+  if(p.status==='empty'||cutaway)return;
   const {x,y}=screenPos(p.x,p.y),P=isoLocal(x,y),def=colony.defs[p.kind];if(!def)return;
   if(p.status==='planned'){
     const progress=clamp((p.progress||0)/def.seconds,0,1),materials=clamp((p.materials||0)/def.wood,0,1);
@@ -7058,13 +7051,12 @@ function drawBuildPlot(p,now=elapsed,productionView=null,cutaway=false){
     ctx.globalAlpha=a;
     rect(x-12,y+8,24,5,color(C.deep));if(materials>0)rect(x-11,y+9,Math.max(1,Math.round(22*materials)),1,'#a7c7b7');if(progress>0)rect(x-11,y+11,Math.max(1,Math.round(22*progress)),1,color(C.gold1));return;
   }
-  if(cutaway&&['wall','door'].includes(p.kind)){drawShadow(x,y,8);drawCutawayStructure(P,p);}
-  else if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
+  if(p.kind==='wall'){drawShadow(x,y,12);drawTimberWall(P,p);}
   else if(p.kind==='floor')drawWoodFloor(P,p);
   else if(p.kind==='door'){drawShadow(x,y,10);drawWoodDoor(P,p);}
   else if(p.kind==='mill'||p.kind==='oven'){drawShadow(x,y,12);drawProductionStation(P,p.kind,1,productionView,now);}
   else{drawShadow(x,y,12);drawBed(P);}
-  if(!cutaway&&(p.kind==='wall'||p.kind==='door'))rampartFinish(p,P,x,y);
+  if(p.kind==='wall'||p.kind==='door')rampartFinish(p,P,x,y);
   if(p.demolish){
     const progress=clamp((p.demolishProgress||0)/def.demolition,0,1);
     line(x-10,y-5,x+10,y+5,'#e19b7e',2);line(x-10,y+5,x+10,y-5,'#e19b7e',2);
@@ -8939,7 +8931,8 @@ function drawWorld(now){
       }else if(!colony.defs[buildMode]&&buildMode!=='catalog'){const p=tilePoint(x,y);diamond(p.x,p.y,buildMode?'#9ebc6944':null,buildMode?'#c8df9d':walkable(x,y)?'#e6dfa47e':'#c59a7b8c');}
     }
   }
-  const cutaways=architectureCutaways(now),drawables=[];
+  foregroundCutaways=architectureCutaways(now);
+  const drawables=[];
   gatherFauna(drawables,now,fields);
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
   for(let band=Math.max(0,(minY-3)>>4);band<=Math.min(15,(maxY+3)>>4);band++)for(const o of featureBands[band]){
@@ -8995,7 +8988,7 @@ function drawWorld(now){
     else if(d.kind==='colonySite')drawColonySite(d.s,now);
     else if(d.kind==='groundStack')drawGroundStack(d.s);
     else if(d.kind==='farmCrop')drawFieldLayer(d.f,now,true);
-    else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null,cutaways.has(d.p.id));
+    else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null,foregroundCutaways.has(d.p.id));
     else if(d.kind==='settler')drawPlayer(now,d.p,d.v);
     else if(d.kind==='pickup')drawPickup(d.p,now);
     else{
@@ -9788,7 +9781,14 @@ function pickScene(x,y){
   for(const s of colony.groundStacks()){if(!isExploredPoint(s))continue;const q=groundStackPos(s);if(Math.abs(x-q.x)<=10&&y>=q.y-15&&y<=q.y+6)hits.push({id:s.id,depth:s.x+s.y+.0005,actor:false});}
   for(const f of colony.farmTiles()){if(!isExploredPoint(f))continue;const q=screenPos(f.x,f.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.05)hits.push({id:f.id,depth:f.x+f.y-.0003,actor:false});}
   for(const s of colony.storageCells()){if(!isExploredPoint(s))continue;const q=screenPos(s.x,s.y);if(Math.abs(x-q.x)/24+Math.abs(y-q.y)/12<=1.2)hits.push({id:s.id,depth:s.x+s.y+.0003,actor:false});}
-  for(const p of colony.plots){if(p.status==='empty'||!isExploredPoint(p))continue;const q=screenPos(p.x,p.y);if(Math.abs(x-q.x)<23&&y>=q.y-buildingArtHeight(p)&&y<=q.y+10)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});}
+  for(const p of colony.plots){
+    if(p.status==='empty'||!isExploredPoint(p))continue;
+    const q=screenPos(p.x,p.y),dx=Math.abs(x-q.x);
+    // Keep the ground tile selectable, but let clicks through the invisible upper wall.
+    const hit=foregroundCutaways.has(p.id)?dx/24+Math.abs(y-q.y)/12<=1:
+      dx<23&&y>=q.y-buildingArtHeight(p)&&y<=q.y+10;
+    if(hit)hits.push({id:p.id,depth:p.x+p.y+(p.kind==='floor'?-.0002:.0002),actor:false});
+  }
   for(const o of objects){
     if(!isExploredPoint(o)||!visibleNode(o))continue;const q=screenPos(o.x,o.y);
     if(naturalNodes.has(o.id)){

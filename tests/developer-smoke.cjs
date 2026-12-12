@@ -274,7 +274,9 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,lo
   const js=html.split('<script>')[1].split('</script>')[0];
   const overlap=new Function(js.slice(js.indexOf('const ARCHITECTURE_ART='),js.indexOf('function architectureCutaways('))+'\nreturn architectureOverlap;')();
   const person={x:0,y:0,depth:1,height:36,halfWidth:10,bottom:5};
-  check(overlap({x:0,y:16,depth:2},person)&&!overlap({x:0,y:16,depth:0},person)&&!overlap({x:80,y:16,depth:2},person)&&!overlap({x:0,y:100,depth:2},person),'cutaway only for a foreground structure with overlapping projected actor bounds');
+  check(overlap({x:0,y:16,depth:2},person)&&!overlap({x:0,y:16,depth:0},person)&&!overlap({x:0,y:0,depth:1},person),'only structures in front of an actor cut away');
+  check([-80,80].every(x=>overlap({x,y:78,depth:2},person)),'wide cutaway reaches both sides and the next foreground row');
+  check(!overlap({x:83,y:16,depth:2},person)&&!overlap({x:0,y:80,depth:2},person),'distant walls remain visible');
   check(g.developerInfo().architecture.scale.doorClear>=36&&g.developerInfo().architecture.scale.wallHeight===42,'longest character fits the shared door lintel scale');
   {
     check(dev.LIGHT_STUDIES.length===5&&panel.querySelectorAll('canvas[data-light-preview]').length===10,'five lighting conditions show identical wall and character subjects');
