@@ -10002,7 +10002,7 @@ window.__game={
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
   developerIcons(){return DEVELOPER_TOOLS?{masks:{...hudMasks},colors:{...hudPigments}}:null;},
-  fieldGuide:DEVELOPER_TOOLS?{livestock,outfitNames,productNames,paintAnimalPlate,icon:goodsArt.frame,animal:faunaArt.frame}:null,
+  fieldGuide:DEVELOPER_TOOLS?{livestock,outfitNames,productNames,paintAnimalPlate,raiderFrame,habitat,icon:goodsArt.frame,animal:faunaArt.frame}:null,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
   developmentState(){return colony.developmentState();},setResearch(category){return colony.setResearch(category);},unlockTechnology(id){return colony.unlockTechnology(id);},
