@@ -348,3 +348,5 @@ SYS-502で住民選択時の左端防衛操作、徴兵人数、試験用の敵�
 SYS-503〜803・ENV・SYS-111（2026-12-12）で開始時の難易度、右側の「文明」ボタンと J キー、住民・通知のページ切替、火災・攻城戦の状態表示を追加。v0.16 のタイトル・肖像・操作を維持し、Chromium の既存確認47項目に合格。専用の演出・外観は表示担当。[f894da5](https://github.com/takenoko-kun/grit-land_pixel/commit/f894da57992ec53c5bd6f622180492de2468868a) ／ [操作と確認結果](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
 SYS-004（2026-12-12）で「各種情報」の右に「Wiki」を追加。タイトル背景とアイコンは既存の描画を参照。ゲーム本体の絵・HUD、人物の試着、建物見本は変更なし。[ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f) で Chromium の画面・操作61項目と全84記事の表示、幅320〜1280pxでの検索・タッチ操作を確認。Windows とスマホの実機は未確認。[操作と検証記録](PIXEL_WIKI.md)
+
+SYS-005（2026-12-12）で[Wiki](PIXEL_WIKI.md)内にデータベース・攻略マップ・攻略チャートを追加。既存の建物・人物・衣装・家畜・品目の描画を参照。アートとゲーム本体の描画は変更なし。[d09da95](https://github.com/takenoko-kun/grit-land_pixel/commit/d09da952e75a8a70ec083060bcd2ef9beb0c4bde) で Chromium の画面・操作63項目、全84記事と初期199件を確認。

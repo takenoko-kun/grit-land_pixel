@@ -514,7 +514,7 @@ function createWorkspace(game,doc,win){
     panel.hidden=id==='game';panel.setAttribute('aria-labelledby','dev-tab-'+id);
     panel.dataset.view=id;
     if(id==='wiki'){
-      if(!win.GritWiki||!win.GritWikiArticles){
+      if(!win.GritWiki||!win.GritWikiArticles||!win.GritDatabase){
         panel.textContent='Wikiを読み込めませんでした。再読み込みする前に、ゲームを保存してください。';
         return true;
       }
@@ -567,7 +567,7 @@ function createWorkspace(game,doc,win){
   if(typeof win.ResizeObserver==='function')new win.ResizeObserver(syncLayout).observe(header);
   win.setInterval(()=>{if(active!=='game')refresh();},500);
   win.setInterval(()=>{if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods')){animTick++;drawCharacters();}},100);
-  setTab(win.location.hash==='#wiki'?'wiki':'game');
+  setTab(['#wiki','#wiki-db','#wiki-chart'].includes(win.location.hash)?'wiki':'game');
   return {setTab,refresh,drawCharacters,drawBuildings,get active(){return active;}};
 }
 const exported={createCharacterArt,createWorkspace,TABS,BUILDINGS,INTERIOR_STUDIES,renderInteriorStudy,LIGHT_STUDIES,SEASON_STUDIES,renderSeasonStudy};

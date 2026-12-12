@@ -6,9 +6,11 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 ## ブラウザで遊ぶ
 
-[GitHub Pages で起動](https://takenoko-kun.github.io/grit-land_pixel/) ／ **[Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki)** ／ [文明の進め方と検証結果](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+[GitHub Pages で起動](https://takenoko-kun.github.io/grit-land_pixel/) ／ **[Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki)** ／ [データベース](https://takenoko-kun.github.io/grit-land_pixel/#wiki-db) ／ [攻略チャート](https://takenoko-kun.github.io/grit-land_pixel/#wiki-chart) ／ [文明の進め方と検証結果](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
 初めてなら、上部の **Wiki → 最初の1日でやること** から始めてください。行き詰まったら「住民が働かない」「水が足りない」「研究 進まない」などを検索できます。ゲーム中にWikiを開くと時間が止まり、ホームの「いまの集落」に発生中の問題に応じた対処法が出ます。**ゲームへ戻る** で元の速度に戻ります。
+
+**Wiki → データベース** では建築物・加工レシピ・研究・住民・動物などを比較できます。例えば「製粉台」を開いて建築数を3にすると、木材18に対してあと何個必要かが分かります。**攻略チャート** には初日から初回クリアまでの進め方を8段階でまとめました。
 
 開始時に難易度を選び、住民3人の集落を運営します。**J** または右の「文明」で世界・交易、暮らし、環境、攻城戦を開けます。**C** は集落管理、**B** は建築です。住民が増えたら PageUp / PageDown で一覧を切り替えられます。
 

@@ -147,6 +147,100 @@ def check_wiki(browser, url):
     print("PASS: release preview has no Wiki tab and no page exceptions")
 
 
+def check_database(browser, url):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.set_default_timeout(6000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + "#wiki-db")
+    page.locator(".wk-catalog").first.wait_for()
+    assert page.locator(".wk-catalog button").count() >= 34
+    total = page.evaluate("""() => {
+      const $=s=>document.querySelector('.wk-shell '+s);
+      const state=()=>JSON.stringify(__game.getState().colony), before=state();
+      const ids=new Set(GritWikiArticles.map(a=>a.id));
+      let n=0;
+      for(const link of document.querySelectorAll('.wk-catalog button')){
+        const key=link.dataset.db;
+        $('nav [data-db="'+key+'"]').click();
+        const width=$('.wk-grid thead tr').cells.length;
+        for(const entry of document.querySelectorAll('.wk-entry')){
+          if(entry.cells.length!==width)throw Error('Columns: '+key);
+          const i=entry.querySelector('button').dataset.expand;
+          $('[data-expand="'+i+'"]').click();
+          const ref=$('.wk-extra [data-article]');
+          if(!ref || !ids.has(ref.dataset.article))throw Error('Guide: '+key+' '+i);
+          if(/undefined|NaN|\\[object Object\\]/.test($('main').textContent))throw Error('Data: '+key+' '+i);
+          n++;
+        }
+      }
+      if(before!==state())throw Error('Wiki changed the colony');
+      return n;
+    }""")
+    assert total >= 199
+    print(f"PASS: all {total} database entries and guide references, no colony changes")
+    page.click("nav [data-db=buildings]")
+    page.click('[data-order="1"]')
+    costs = list(map(int, page.locator('.wk-entry td:first-of-type').all_inner_texts()))
+    assert len(costs) == 6 and costs == sorted(costs)
+    local = page.locator('[data-local]')
+    local.fill("カマド")
+    assert page.locator(".wk-entry").count() == 1
+    local.fill("製粉台")
+    page.click('.wk-entry button')
+    page.locator('[data-qty]').fill("3")
+    assert "18" in page.locator("output b").inner_text()
+    page.click('.wk-extra [data-article]')
+    page.keyboard.press("Escape")
+    assert local.input_value() == "製粉台" and page.locator('[data-qty]').input_value() == "3"
+    search = page.get_by_role('searchbox')
+    search.fill("製粉台")
+    page.click(".wk-modes [data-mode=guide]")
+    assert search.input_value() == "製粉台" and page.locator(".wk-row[data-article]").count()
+    page.click(".wk-modes [data-mode=index]")
+    search.press('Enter')
+    assert "製粉台" in page.locator('[aria-expanded=true]').inner_text()
+    page.click("nav [data-db=recipes]")
+    page.locator('.wk-entry button').filter(has_text="乾燥パン").click()
+    page.locator('[data-qty]').fill("3")
+    assert "食料 ×12" in page.locator("output").inner_text()
+    print("PASS: sorting, filters, scope, Enter, construction and batch calculations, back")
+    page.click("nav [data-db=places]")
+    page.click('.wk-pin[data-point="5"]')
+    selected = page.locator('.wk-map-selection')
+    assert "白霧の滝" in selected.inner_text()
+    page.click('.wk-map-step [aria-label="次の地点"]')
+    assert "白霧の滝" not in selected.inner_text()
+    page.click('.wk-map-tabs [data-db=treasure]')
+    assert page.locator(".wk-pin").count() == 24
+    for width in (320, 375, 844, 1024):
+        page.set_viewport_size({"width": width, "height": 760})
+        for key in ("treasure", "recipes", "residents", "index"):
+            page.evaluate("k=>document.querySelector('nav [data-db='+k+']').click()", key)
+            overflow = page.evaluate("""() => [...document.querySelectorAll('#dev-panel,.wk-reader,.wk-modes,.wk-scroll,main')]
+                .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)""")
+            assert not overflow, (width, key, overflow)
+    print("PASS: map pins, navigation and compact layouts")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(url + "?chart=1#wiki-chart")
+    page.locator(".wk-route").wait_for()
+    assert page.locator(".wk-route section [data-article]").count() == 8
+    assert page.locator(".wk-route section [data-db]").count() == 8
+    page.click(".wk-return")
+    page.click("#start")
+    page.evaluate("__game.setSpeed(0)")
+    page.click("#barn-launch")
+    page.click("[data-animal=sheep] [data-command=tame]")
+    page.click("#dev-tab-wiki")
+    page.click(".wk-modes [data-mode=index]")
+    page.click("nav [data-db=animals]")
+    sheep = page.locator(".wk-entry").filter(has=page.get_by_text("羊", exact=True))
+    assert sheep.locator("td").nth(1).inner_text() == "1"
+    assert not errors, errors
+    page.close()
+    print("PASS: walkthrough links and live herd on re-entry")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--executable")
@@ -157,6 +251,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=options.executable)
         try:
             check_wiki(browser, f"http://127.0.0.1:{server.server_port}/")
+            check_database(browser, f"http://127.0.0.1:{server.server_port}/")
         finally:
             browser.close()
             server.shutdown()
