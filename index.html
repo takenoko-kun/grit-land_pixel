@@ -66,6 +66,44 @@
     #boot .note { font-size:19px; } #boot button { min-width:332px; height:68px; font-size:24px; }
     #boot #start { height:76px; font-size:26px; } #boot .sub {font-size:24px; margin-bottom:42px;}
   }
+  #civil-launch,#barn-launch{border-color:#89784e;background:#152e32;box-shadow:inset 0 0 0 2px #101c1e,inset 0 0 0 3px #435c55;color:#efd398}
+  #barn-launch{position:absolute;top:408px;right:16px;width:144px;height:49px;padding:0;cursor:pointer;font:bold 16px "Yu Gothic",Meiryo,sans-serif;display:flex;gap:1px;align-items:center;justify-content:center;z-index:2}
+  #barn-launch[hidden]{display:none}
+  #barn-launch:hover{background:#274848;border-color:#ffd783}
+  #barn-launch canvas{width:44px;height:38px;cursor:inherit}
+  #civil-panel section{inset:43px 96px;padding:18px 24px;gap:11px;background:#11292d;border:1px solid #c6a76c;box-shadow:inset 0 0 0 3px #0c191c,inset 0 0 0 4px #505b48,0 8px 0 #081a1d88}
+  #civil-panel button{font-size:16px}
+  #civil-panel header{padding-bottom:10px;border-bottom:1px solid #43574c}
+  #civil-panel button:focus-visible,#barn-launch:focus-visible{outline:2px solid #ffdf8c;outline-offset:-3px}
+  #civil-panel button[aria-pressed=true]{color:#ffdfa3;background:#3c5143;border-color:#b5965a}
+  #civil-panel .pasture #civil-title{display:none}
+  #civil-panel .pasture #civil-lines{position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%)}
+  #civil-panel .pasture #civil-actions{display:block}
+  #civil-panel .pasture #civil-content{scrollbar-gutter:stable both-edges;scrollbar-width:thin}
+  .barn-summary{height:42px;display:flex;align-items:center;gap:12px;color:#c4d7bb;font-size:16px}
+  .barn-summary h3{font-size:21px;letter-spacing:.09em;color:#f6d494;margin:0 auto 0 0}
+  .barn-summary span,.barn-product{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .barn-summary canvas,.barn-product canvas{width:25px;height:25px;cursor:default}
+  .barn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin:7px 0 10px}
+  .barn-row{display:grid;grid-template-columns:148px 1fr;grid-template-rows:106px 42px;padding:10px;gap:9px 12px;border:1px solid #425c54;box-shadow:inset 0 0 0 2px #142627;background:#1c3839}
+  .barn-row.kept{border-color:#a18b54;background:#263e39}
+  .barn-row .plate{width:148px;height:106px;cursor:default;outline:1px solid #866d45}
+  .barn-meta{display:flex;min-width:0;flex-direction:column;justify-content:space-between;line-height:1.36;font-size:15px;color:#d0ddc9}
+  .barn-meta strong{font-size:21px;color:#ffe4a9;letter-spacing:.06em}
+  .barn-meta p{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .barn-meta small{font-size:14px;color:#b0c7bc}
+  .barn-meta small.fed{color:#f0d68b}
+  .barn-btns{display:flex;grid-column:1/-1;gap:6px}
+  #civil-panel .barn-btns button{flex:1;padding:5px}
+  #civil-panel .barn-btns button:enabled{color:#ffdf9d;border-color:#94855d}
+  .barn-bottom{display:flex;align-items:center;gap:7px;color:#c5d9cc;font-size:15px}
+  .barn-bottom span{margin-right:auto;white-space:pre-line;line-height:1.34}
+  #civil-panel .barn-bottom button{padding:5px 12px}
+  #stage.small-screen #civil-panel section{inset:14px 28px}
+  #stage.small-screen #civil-panel button{min-height:45px;font-size:19px}
+  #stage.small-screen .barn-meta,#stage.small-screen .barn-bottom,#stage.small-screen .barn-meta small,#stage.small-screen .barn-summary{font-size:18px}
+  #stage.small-screen .barn-row{grid-template-rows:114px 48px}
+  #stage.small-screen .barn-row .plate{height:114px}
 </style>
 </head>
 <body>
@@ -74,6 +112,7 @@
   <canvas id="interface" width="2560" height="1440" aria-hidden="true"></canvas>
   <div id="vignette"></div>
   <button id="civil-launch" hidden>文明 [J]<small></small></button>
+  <button id="barn-launch" hidden aria-label="牧場と森を開く"><canvas width="44" height="38" aria-hidden="true"></canvas>家畜</button>
   <div id="civil-panel" hidden role="dialog" aria-modal="true" aria-labelledby="civil-title">
     <section>
       <header>
@@ -144,6 +183,7 @@ function resizeStage(){
   // Avoid a second resampling pass on small 1x touch displays.
   const ratio=scale*(window.devicePixelRatio||1)<.8?1:2;
   if(uiScale!==ratio){uiScale=ratio;uiCanvas.width=W*ratio;uiCanvas.height=H*ratio;}
+  stage.classList?.toggle?.('small-screen',scale<.8);
   stage.style.top=header?'calc(50% + '+header/2+'px)':'50%';
   stage.style.transform=`translate(-50%, -50%) scale(${scale})`;
 }
@@ -596,11 +636,14 @@ function drawGround(now){
 }
 prepareGround();
 
+// All shadows and sprites in one lighting condition share the same sun.
+let sunSample=null;
 function lightingState(){
   const v=reviewNight?.92:timeMode==='morning'?.26:timeMode==='day'?.48:timeMode==='dusk'?.73:timeMode==='night'?.92:dayClock/240;
   const night=v<.20||v>.81,cloud=!reviewNight&&(weather==='雨'||weather==='霧');
+  if(sunSample&&sunSample.v===v&&sunSample.cloud===cloud)return sunSample;
   const dark=v<.31?clamp((.31-v)/.13,0,1):clamp((v-.67)/.16,0,1);
-  return {night,dark,dx:night?.72:Math.cos((v-.23)/.57*Math.PI)*1.9,dy:night?.28:.46+Math.abs(v-.49)*1.3,alpha:cloud?.12:night?.17:.25,local:(.12+.66*dark)*(cloud?.83:1)};
+  return sunSample={v,cloud,night,dark,dx:night?.72:Math.cos((v-.23)/.57*Math.PI)*1.9,dy:night?.28:.46+Math.abs(v-.49)*1.3,alpha:cloud?.12:night?.17:.25,local:(.12+.66*dark)*(cloud?.83:1)};
 }
 // Bounded, visual-only ray sampling. Ignore the light's and target's own tile:
 // the front of a wall can be lit, but the space beyond a solid wall cannot.
@@ -646,12 +689,21 @@ function litPalette(base,key,l){
   if(localPaletteCache.size>=96)localPaletteCache.delete(localPaletteCache.keys().next().value);
   localPaletteCache.set(tag,colors);return {colors,key:tag};
 }
+// Apply the same quantised light ramp as the landscape. Only the changing
+// colour of ambient light invalidates the small set of warm/cool mixes.
+const actorTones=new Map();
+let actorDark=-1,ambientTone;
 function characterLightTone(l=null){
-  const state=lightingState(),base=mixHex('#f4efd7','#8599b5',state.dark);
-  if(!l||l.warm+l.cool<=.01)return base;
-  const warm=Math.round(l.warm*8)/8,cool=Math.round(l.cool*8)/8,total=warm+cool;
-  if(!total)return base;
-  return mixHex(base,mixHex('#ffe2a1','#b5e5f5',cool/total),Math.min(.94,total*1.28));
+  const {dark}=lightingState();
+  if(dark!==actorDark){
+    actorDark=dark;ambientTone=mixHex('#f4efd7','#8599b5',dark);actorTones.clear();
+  }
+  if(!l||l.warm+l.cool<=.01)return ambientTone;
+  const warm=Math.round(l.warm*8),cool=Math.round(l.cool*8),total=warm+cool;
+  if(!total)return ambientTone;
+  const id=warm*16+cool;
+  if(!actorTones.has(id))actorTones.set(id,mixHex(ambientTone,mixHex('#ffe2a1','#b5e5f5',cool/total),Math.min(.94,total*.16)));
+  return actorTones.get(id);
 }
 function withWorldLight(p,draw){
   if(!p||!worldLights.length)return draw();
@@ -670,10 +722,17 @@ function drawShadow(sx,sy,w=18){
     const n=Math.hypot(activeLight.dx,activeLight.dy),t=Math.min(.85,power);
     dx=dx*(1-t)+activeLight.dx/n*w*.95*t;dy=dy*(1-t)+activeLight.dy/n*w*.95*t;
   }
-  ctx.globalAlpha=a*l.alpha;
-  poly([[sx-w*.48,sy],[sx-w*.24,sy-w*.14],[sx+dx-w*.30,sy+dy-w*.13],[sx+dx+w*.34,sy+dy+w*.10],[sx+w*.50,sy+w*.13]],shadeInk);
+  // Trace directly. Two temporary polygons per visible object created
+  // thousands of coordinate arrays per second in a dense settlement.
+  const r=Math.round;
+  ctx.fillStyle=shadeInk;ctx.globalAlpha=a*l.alpha;
+  ctx.beginPath();ctx.moveTo(r(sx-w*.48),r(sy));
+  ctx.lineTo(r(sx-w*.24),r(sy-w*.14));ctx.lineTo(r(sx+dx-w*.30),r(sy+dy-w*.13));
+  ctx.lineTo(r(sx+dx+w*.34),r(sy+dy+w*.10));ctx.lineTo(r(sx+w*.50),r(sy+w*.13));ctx.closePath();ctx.fill();
   ctx.globalAlpha=a*.34;
-  poly([[sx-w*.57,sy],[sx,sy-4],[sx+w*.69,sy],[sx+w*.48,sy+5],[sx-w*.25,sy+4]],shadeInk);ctx.globalAlpha=a;
+  ctx.beginPath();ctx.moveTo(r(sx-w*.57),r(sy));ctx.lineTo(r(sx),r(sy-4));
+  ctx.lineTo(r(sx+w*.69),r(sy));ctx.lineTo(r(sx+w*.48),r(sy+5));ctx.lineTo(r(sx-w*.25),r(sy+4));
+  ctx.closePath();ctx.fill();ctx.globalAlpha=a;
 }
 function collectWorldLights(now,stationViews=productionVisuals()){
   const l=lightingState(),out=[];
@@ -2313,7 +2372,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function visibleWithin(a,b,radius=2.5){
     if(campaign.active){const high=siege.visible(a,b,radius);if(high!==null)return high;}
-    if(Math.hypot(a.x-b.x,a.y-b.y)>radius)return false;
+    if(Math.abs(a.x-b.x)>radius||Math.abs(a.y-b.y)>radius||Math.hypot(a.x-b.x,a.y-b.y)>radius)return false;
     if(!valid(a.x,a.y)||!valid(b.x,b.y))return false;
     if(hooks.segmentClear)return hooks.segmentClear(a.x,a.y,b.x,b.y);
     // Small grid fixtures have no segment hook. Check intermediate cells
@@ -2327,23 +2386,36 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     return true;
   }
-  function moodFactors(p){
-    const cleanliness=tileCleanliness(p.x,p.y).cleanliness;
-    let nearby=0,total=0;
+  // The pair list changes only when the roster is replaced, extended or
+  // archived. Keep references to the live records; do not cache their values.
+  const socialEdges=new Map();
+  function indexRelations(){
+    socialEdges.clear();
+    for(const p of pawns)socialEdges.set(p.id,[]);
     for(const rel of relations){
-      const id=rel.a===p.id?rel.b:rel.b===p.id?rel.a:null;
-      if(!id)continue;
-      const q=relationMember(id);
-      if(q&&atHome(p)&&atHome(q)&&!dead(q)&&!down(q)&&visibleWithin(p,q)){nearby++;total+=rel.value;}
+      const a=relationMember(rel.a),b=relationMember(rel.b);
+      socialEdges.get(a.id).push({q:b,rel});
+      socialEdges.get(b.id).push({q:a,rel});
+    }
+  }
+  function moodFactors(p){
+    const row=dirt.get(cleanKey(p.x,p.y));
+    const cleanliness=row?tileCleanliness(p.x,p.y).cleanliness:floorRules[floorAt(p.x,p.y)].base;
+    let nearby=0,total=0;
+    if(atHome(p))for(const {q,rel} of socialEdges.get(p.id)||[]){
+      if(atHome(q)&&!dead(q)&&!down(q)&&visibleWithin(p,q)){nearby++;total+=rel.value;}
     }
     return {base:12+(campaign.active?life.moodBonus(p):0),food:p.food*.23,water:p.thirst*.20,rest:p.rest*.18,health:healthScore(p)*.24,
       environment:cap(cleanliness*(p.person.trait==='tidy'?9:5),-12,4),personality:p.person.trait==='calm'?4:0,
       memories:cap(p.mood.memories.reduce((n,m)=>n+memoryDefs[m.kind].effect,0),-16,16),social:nearby?total/nearby*.05:0};
   }
-  function moodTarget(p){return cap(Object.values(moodFactors(p)).reduce((a,b)=>a+b,0),0,100);}
+  function moodSum(f){
+    return cap(f.base+f.food+f.water+f.rest+f.health+f.environment+f.personality+f.memories+f.social,0,100);
+  }
+  function moodTarget(p){return moodSum(moodFactors(p));}
   function moodView(p){
     const m=copyMood(p.mood),factors=moodFactors(p);
-    return {id:p.id,name:p.name,...m,target:cap(Object.values(factors).reduce((a,b)=>a+b,0),0,100),factors,
+    return {id:p.id,name:p.name,...m,target:moodSum(factors),factors,
       label:m.type?breakDefs[m.type]:m.score<25?'強い不満':m.score<45?'不満':m.score>=75?'良好':'普通',
       memories:m.memories.map(v=>({...v,label:memoryDefs[v.kind].label,effect:memoryDefs[v.kind].effect})),
       relationships:relations.flatMap(rel=>{const id=rel.a===p.id?rel.b:rel.b===p.id?rel.a:null;if(!id)return [];return [{id,name:pawns.find(q=>q.id===id)?.name||id,value:rel.value,label:rel.value>=25?'友好':rel.value<=-25?'不仲':'普通'}];})};
@@ -2666,7 +2738,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // building materials are read-only projections, never second inventory ledgers.
   const resourceZeros=()=>Object.fromEntries(resources.map(k=>[k,0]));
   const inventory={nextStackId:1,nextJobId:1,stacks:[],created:resourceZeros(),consumed:resourceZeros()};
-  relations.push(...relationPairs(pawns));
+  relations.push(...relationPairs(pawns));indexRelations();
   const stackOrder=(a,b)=>Number(a.id.slice(6))-Number(b.id.slice(6));
   const stackById=id=>inventory.stacks.find(s=>s.id===id);
   const owned=(place,owner)=>inventory.stacks.filter(s=>s.place===place&&s.owner===owner);
@@ -3126,7 +3198,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       membership:{origin:source,joinedTick:colonyTick,unlockTick:colonyTick+(immediate?0:YEAR_TICKS),demoUnlocked:false},
       priorities:{...blankProfile(),haul:3,build:2,farm:4,production:4,water:4},cleanEnabled:true,occupiedStop:{...stop}});
     const prior=new Map(relations.map(q=>[q.a+'|'+q.b,q.value]));pawns.push(p);
-    relations.splice(0,relations.length,...relationPairs(pawns).map(q=>({...q,value:prior.get(q.a+'|'+q.b)??0})));
+    relations.splice(0,relations.length,...relationPairs(pawns).map(q=>({...q,value:prior.get(q.a+'|'+q.b)??0})));indexRelations();
     foodborne[p.id]=0;announce(p.name+(immediate?'が加わりました':'が加入しました。40日間は自律行動します'),5);return p;
   }
   function finishAutonomy(p){
@@ -3779,7 +3851,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     const retained=new Set(pawns.map(p=>p.id));
     const keep=relations.filter(q=>retained.has(q.a)&&retained.has(q.b));
-    relations.splice(0,relations.length,...keep);
+    relations.splice(0,relations.length,...keep);indexRelations();
     life.resetHouseholds();environment.forgetResidents(rows.map(p=>p.id));
   }
   function waitForSettlers(){
@@ -4667,7 +4739,20 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     function resetHouseholds(){
       data.pairs=[];data.children=[];data.services=[];data.guest=null;
     }
-    return {resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
+    // Copy just the counts used by the field and register. No mutable references
+    // from the simulation are exposed to the display or the developer gallery.
+    function illustration(){
+      if(!campaign.active)return null;
+      const away=worldPackInUse(),presence=[Math.min(data.deer,2)],herd={};
+      for(const k of species){
+        const {count,wild,fed}=data.herd[k];
+        herd[k]={count,wild,fed};
+        presence.push(+(wild>0),+(count>(k==='donkey'?away:0)));
+      }
+      return {herd,away,presence:presence.join(''),deer:data.deer,wool:data.wool,cloth:data.cloth,carried:data.carried,meat:data.meat,
+        cold:environment.outdoorTemperature()<=5};
+    }
+    return {illustration,resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
   })();
 
   // SYS-E01–04. Calendar and physical services share the colony clock and ledger.
@@ -5076,7 +5161,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function forgetResidents(ids){
     for(const id of ids){delete env.fireDuty[id];delete env.stress[id];}
   }
-  return {forgetResidents,update,command,view,snapshot,restore,markers,assign,allowed,role,work,roofed,thermal,
+  return {outdoorTemperature:()=>outside,forgetResidents,update,command,view,snapshot,restore,markers,assign,allowed,role,work,roofed,thermal,
     temperatureAt,roomCleanliness,sourceRisk,syncRooms,calendar:environmentDate};
   })();
 
@@ -5860,7 +5945,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         // Keep surviving objects (and their render-only cloth state) stable.
         const live=new Map(pawns.map(p=>[p.id,p]));
         const roster=newPawns.map((v,i)=>{const {cargo,...fields}=v,p=live.get(v.id)||attachPawn(pawnShell(v,i));Object.assign(p,fields);return p;});
-        pawns.splice(0,pawns.length,...roster);
+        pawns.splice(0,pawns.length,...roster);indexRelations();
         enemies.splice(0,enemies.length,...newEnemies);nextEnemyId=def.nextEnemyId;
         Object.assign(campaign,nextCampaign);for(const apply of applySystems)apply();
         for(const id of Object.keys(foodborne))if(!roster.some(p=>p.id===id))delete foodborne[id];
@@ -5872,7 +5957,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function restore(s){const candidate=prepareRestore(s);return !!candidate&&candidate.apply();}
   for(const p of ordered())placeAtLoad(p);
   function state(){return {...snapshot(),medicalView:medicalState(),developmentView:developmentState(),accessionView:accessionState(),people:personState(),moodView:moodState(),productionView:productionState(),farmingView:farmState(),cleaningView:cleaningState(),work:workState(),inventory:inventoryView(),stockpiles:stockpileView(),pawns:ordered().map(p=>({id:p.id,name:p.name,person:copyPerson(p.person),mood:copyMood(p.mood),body:copyBody(p.body),combat:copyCombat(p.combat),medical:copyMedical(p.medical),membership:{...p.membership},x:p.x,y:p.y,food:p.food,thirst:p.thirst,rest:p.rest,conditions:{...p.conditions},needRetry:p.needRetry,health:healthOf(p),priority:primaryWork(p.priorities),priorities:{...p.priorities},cleanEnabled:p.cleanEnabled,activeWork:jobWork(p.job),cleanProgress:cleaningProgress(p),cargo:p.cargo?{...p.cargo}:null,job:p.job?{...p.job,target:{...p.job.target},anchor:{...p.job.anchor}}:null,occupiedStop:p.occupiedStop?{...p.occupiedStop}:null,reservedStop:p.reservedStop?{...p.reservedStop}:null,waitingStop:p.waitingStop})),plots:plots.map(p=>({...plotSnapshot(p),cost:defs[p.kind].wood,seconds:defs[p.kind].seconds,demolitionSeconds:defs[p.kind].demolition,label:defs[p.kind].label})),reservations:[...reservations].map(([siteId,pawnId])=>({siteId,pawnId})),mealsReserved:mealsReserved(),drinksReserved:drinksReserved(),woodReserved:woodReserved(),...stopState()};}
-  return {campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
+  return {workRunning:()=>workEnabled,campaignState,startCampaign,raidDue,waitForSettlers,checkDefeat,manage,systemView,atHome,child,world,life,environment,siege,
     camp,sites,plots,pawns,stock,labels,defs,enemies,spawnEnemy,setDraft,setReaction,setWeapon,orderAttack,defenseState,inventoryView,inventorySummary,groundStacks,update,setPriority,setWorkPriority,cycleWorkPriority,setWorkEnabled,workState,cancelResidentAction,snapshot,prepareRestore,restore,state,planBuild,cancelBuild,placeBuild,placementReason,plotAt,zoneAt,zonePlacementReason,createStockpile,removeStockpile,stockpileView,storageCells,healthOf,healthState,medicalState,setRecuperation,queueSurgery,cancelSurgery,carriedBy,bodyView,injureResident,dead,down,setCleanArea,setCleanPriority,areaTileReason,areaAt,areaTiles,dirtTiles,tileCleanliness,cleaningState,cleaningSummary,emitDirt,setCleanEnabled,manualClean,cleaningProgress,developmentState,hasTechnology,unlockTechnology,setResearch,accessionState,welcomeMigrant,demoUnlock,autonomous,membershipView,controlReason,personState,personView,moodState,moodView,productionState,queueProduction,cancelProduction,farmState,farmAt,farmTiles,editFarm,farmPlacementReason,setFarmTemperature,requestDemolish,cancelDemolish,setDoorClosed,woodReserved,moveResidents,cancelMove};
 }
 
@@ -5985,6 +6070,29 @@ function cropInks(){
   return cropInkCache={soil:mixHex(color(C.soil0),color(C.wood1),.25),furrow:mixHex(color(C.soil0),color(C.deep),.30),ridge:mixHex(color(C.soil1),color(C.wood3),.22),
     stem:color(C.leaf1),leaf:color(C.grass2),young:color(C.leaf3),gold:mixHex(color(C.gold1),color(C.wood3),.22),
     husk:color(C.gold0),pale:mixHex(color(C.gold1),color(C.white),.42),dry:mixHex(color(C.wood2),color(C.stone1),.50)};
+}
+// Cache the projected soil and plant surfaces separately. The renderer still
+// sorts stalks with actors and the placement outline is always live.
+const plotSprites=new Map();
+function drawFieldLayer(f,now,crop){
+  const q=screenPos(f.x,f.y),stage=cropVisualStage(f);
+  const phase=crop&&stage!=='dead'?Math.floor(now*1.9*16/TAU)%16:0;
+  const key=paletteKey+(crop?'|'+stage+'|'+f.x+','+f.y+'|'+phase:stage==='sown'?'|sown':'|soil');
+  let sprite=plotSprites.get(key);
+  if(!sprite){
+    sprite=document.createElement('canvas');sprite.width=52;sprite.height=48;
+    const previous=ctx;
+    try{
+      ctx=sprite.getContext('2d');
+      ctx.translate(26-q.x,34-q.y);
+      if(crop)drawFarmCrop(f,phase*TAU/(16*1.9));
+      else drawFarmSoil(f,true);
+    }finally{ctx=previous;}
+    if(plotSprites.size>=512)plotSprites.delete(plotSprites.keys().next().value);
+    plotSprites.set(key,sprite);
+  }
+  ctx.drawImage(sprite,q.x-26,q.y-34);
+  if(!crop&&buildMode?.startsWith('farm-'))diamond(q.x,q.y,null,'#c9ab62');
 }
 function drawFarmSoil(f,preview=false){
   const {x,y}=screenPos(f.x,f.y),P=isoLocal(x,y),ink=cropInks();
@@ -6571,7 +6679,7 @@ function drawStockOverlay(){
   pixelText('品目',385,220,14,brass);
   for(let i=0;i<columns.length;i++)pixelText(columns[i][1],515+i*65,220,13,brass,'center');
   const rows=colony.inventorySummary();
-  rows.forEach((s,i)=>{const y=245+i*34;rect(374,y,532,31,'#10272c');pixelText(colony.labels[s.kind],385,y+13,15,'#e8dfbd');
+  rows.forEach((s,i)=>{const y=245+i*34;rect(374,y,532,31,'#10272c');hudIcon(s.kind,392,y+16,1.5);pixelText(colony.labels[s.kind],412,y+7,15,'#e8dfbd');
     columns.forEach(([k],j)=>pixelText(String(k==='site'?s.plot+s.order:s[k]),515+j*65,y+12,16,k==='ground'?brass:'#e0e9d2','center'));});
   pixelText('予約は未取得・未消費の確保分（総量の内数）。',375,456,13,'#b9c7ae');
   const st=colony.stockpileView();pixelText('備蓄区域 '+st.zones.length+' / '+st.cells.length+'タイル · 保管 '+st.cells.reduce((n,c)=>n+c.used,0)+' / '+st.cells.reduce((n,c)=>n+c.capacity,0)+'（野営地は別）',375,478,12,'#b9c7ae','left',530);
@@ -6798,15 +6906,927 @@ function actorVisual(actor,now=elapsed){
   if(actor!==player&&colony.carriedBy(actor)){z=13;}
   return {pose,face:rt?.directionFor(dir)||'front',x,y,z,bed};
 }
-function drawPlayer(now,actor=player){
-  const visual=actorVisual(actor,now),p=screenPos(visual.x,visual.y),sx=p.x,sy=p.y;
+// Animal sprites use the same ground anchor in every pose. Torso, feet and ears
+// have separate animation tracks, so resting hooves stay planted while grazing.
+const faunaArt=(()=>{
+  const W=64,H=56,X=32,Y=50,frames=new Map(),cap=256;
+  // Scratch buffers are reused after each synchronous upload.
+  const pixels=new Uint8Array(W*H),rgba=new Uint8ClampedArray(128*4);
+  const colors=new Uint32Array(rgba.buffer);
+  // Shoulder height, body half-length/width/depth, head rise, species colour ramp.
+  const types={
+    hen:    [6, 4,3,3,3,'572b2a 783935 a2542e cd7132 f1a347 ffd280'],
+    dog:    [8, 7,4,4,4,'372629 693629 a14f25 ce712e f29d46 ffc573'],
+    goat:   [11,8,4,4,6,'352b2b 735341 ac875b d0b07a ecd29d ffe9b3'],
+    sheep:  [10,8,5,6,3,'3e3635 7a6860 a59783 cfc2a3 e8dfbf fff6da'],
+    donkey: [14,10,5,5,6,'272534 46414b 685f61 938379 b2a291 d6c8ae'],
+    deer:   [16,9,4,5,9,'3d2a29 633d30 925536 bc743f d99657 f4ba74']
+  };
+  const common={
+    k:'211e27',g:'47404a',d:'70616a',v:'968679',f:'b7a88e',c:'dfcca3',i:'f9e6bb',w:'fff9de',
+    b:'613321',r:'99502b',a:'d79a46',t:'ffcf61',y:'fff2a1',z:'ad3332',p:'f05b39',
+    e:'a65d4b',j:'e39371',q:'187277',u:'64c2ae',x:'33424e',B:'44646a'
+  };
+  function frame(species,direction=0,pose='idle',phase=0,tone='#ffffff'){
+    if(!Object.hasOwn(types,species))return null;
+    const dir=direction&7,t=phase&7;
+    const key=species+'|'+dir+'|'+pose+'|'+t+'|'+tone;
+    const hit=frames.get(key);if(hit)return hit;
+    const [height,length,width,depth,rise,ramp]=types[species];
+    const sprite=document.createElement('canvas');sprite.width=W;sprite.height=H;
+    const g=sprite.getContext('2d'),im=g.createImageData(W,H),data=new Uint32Array(im.data.buffer);
+    const light=parseInt((tone||'#ffffff').slice(1),16),palette={...common,...ramp.split(' ')};
+    for(const ink in palette){
+      const hex=parseInt(palette[ink],16),i=ink.charCodeAt(0)*4;
+      rgba[i]=(hex>>16)*(light>>16)/255;
+      rgba[i+1]=(hex>>8&255)*(light>>8&255)/255;
+      rgba[i+2]=(hex&255)*(light&255)/255;rgba[i+3]=255;
+    }
+    pixels.fill(0);
+    const round=Math.round,sign=dir>=3&&dir<=5?-1:1;
+    const front=dir===2,back=dir===6,axial=front||back,side=dir===0||dir===4;
+    const facingAway=dir>=5;
+    const dx=axial?0:side?1:.77,dy=(dir>4?-1:1)*(axial?1:side?0:.65);
+    const hen=species==='hen',dog=species==='dog',sheep=species==='sheep';
+    const donkey=species==='donkey',deer=species==='deer',goat=species==='goat';
+    const walk=pose==='walk'||pose==='work',work=pose==='work';
+    const grazing=pose==='feed',bite=grazing?[.76,.97,1,.94,1,.97,.92,.8][t]:0;
+    const bob=walk?[0,0,-1,0,0,0,-1,0][t]:0;
+    const flick=t===2||t===3?1:0,blink=!walk&&t===6;
+    const wag=[0,1,2,1,0,-1,-2,-1][t];
+    const Y0=-height+bob,twist=!walk&&!grazing&&t>1&&t<5?1:0;
+    function dot(x,y,c){
+      const xx=X+sign*round(x),yy=Y+round(y);
+      if(xx>0&&xx<W-1&&yy>0&&yy<H-1)pixels[yy*W+xx]=c.charCodeAt(0);
+    }
+    function line(x,y,u,v,c){
+      const n=Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y),1));
+      for(let i=0;i<=n;i++)dot(x+(u-x)*i/n,y+(v-y)*i/n,c);
+    }
+    function art(x,y,rows){
+      for(let j=0;j<rows.length;j++){
+        const row=rows[j];
+        for(let i=0;i<row.length;i++)if(row[i]!=='.')dot(x+i,y+j,row[i]);
+      }
+    }
+    function oval(x,y,w,h,c){
+      for(let j=-h;j<=h;j++){
+        const r=Math.floor(w*Math.sqrt(1-j*j/((h+.3)*(h+.3)))+.18);
+        for(let i=-r;i<=r;i++)dot(x+i,y+j,c);
+      }
+    }
+    // Ground-plane gait, with opposite legs offset by four phases.
+    function leg(forward,near){
+      const p=(t+(forward?0:2)+(near?0:4))&7;
+      const stride=walk?[0,1,2,1,0,-1,-2,-1][p]*(hen?.55:deer||donkey?1.5:1):0;
+      const up=walk?[2,1,0,0,0,0,0,1][p]:0;
+      const base=forward?length-3:3-length,sideOffset=(near?1:-1)*Math.max(1,width-1);
+      const x=round(dx*base-dy*sideOffset)+(!near&&side&&!hen?(forward?-2:2):0),y=round((base*dy+sideOffset*dx)*.31)-1;
+      const bx=round(x+dx*stride),by=y-up+round(stride*dy*.3);
+      const hock=x+(forward?0:-1)+round(dx*stride*.4),knee=y-round((height-depth)*.51)-(up?1:0);
+      const outer=near?'2':'1',shin=near?(deer?'c':dog||goat?'i':sheep?'v':'3'):'1';
+      if(hen){const footX=bx+(side&&forward?1:-1);line(x,Y0,footX,by,'a');dot(footX+1,by,'t');return;}
+      line(x,Y0+y*.7,hock,knee,outer);line(x+1,Y0+y*.7,hock+1,knee,near?'3':'2');
+      line(hock,knee,bx,by-1,shin);dot(bx,by,'k');dot(bx+1,by,dog?'i':'0');
+      if(deer||donkey)dot(bx,by-2,'1');
+      if(dog&&near)dot(bx,by,'c');
+    }
+    function tail(){
+      const x=-round(dx*(length-1)),y=Y0-round(dy*length*.32)-1;
+      const sideward=axial?(wag>0?1:-1):-1;
+      if(hen){
+        art(x-3,y-4+flick,['x.Bx...', 'BxBBxBx','xBBxBBx','xBxxBx1','.xxB11.','..x11..']);
+      }else if(dog){
+        const a=x+(axial?sideward*2:-3),b=y-3+round(wag*.5);
+        oval(a,b,2,2,'3');oval(a+1,b-1,2,1,'5');
+        line(a,b,x,y,'4');line(a,b+1,x,y+1,'2');
+        dot(a+2,b-1,'w');dot(a+2,b,'i');dot(a+1,b,'i');dot(a,b+1,'0');
+      }else if(donkey){
+        const a=x+sideward*(axial?2:3),b=y+8;
+        line(x,y,a,y+2,'1');line(a,y+2,a+wag,b,'0');
+        line(a+1,y+2,a+wag+1,b-1,'1');oval(a+wag,b,1,2,'0');dot(a+wag-1,b-1,'2');
+      }else if(sheep){oval(x,y+3+flick,1,2,'2');dot(x,y+2+flick,'4');}
+      else {
+        const n=x+sideward*(axial?1:2);
+        line(x,y,n,y-2-flick,'i');line(x,y+1,n,y-1-flick,'c');
+        line(x,y-1,n,y-3-flick,'3');
+      }
+    }
+    function body(){
+      const w=round(Math.hypot(length*dx,width*dy)),h=depth+(axial?2:side?0:1);
+      // Asymmetric, stepped coat highlights. The back slopes with the projection.
+      for(let i=-w;i<=w;i++){
+        const fraction=i/(w+.65),slope=round(i*dy*dx*.36);
+        const extent=round(h*Math.sqrt(1-Math.pow(fraction,4)));
+        for(let j=-extent;j<=extent;j++){
+          const v=(j+(i<-w*.55&&j>0?1:0)+(i>w*.23&&j<0?-1:0))/h;
+          let c=v<-.68?'5':v<-.31?'4':v<.23?'3':v<.65?'2':'1';
+          if(i===w||i===-w)c=v<0?'3':'2';
+          if(!hen&&!sheep&&j===extent&&Math.abs(i)<w*.37)continue;
+          if((dog||deer||goat)&&v>.48)c=v<.76?'c':'f';
+          if(dog&&i>w*.5)c=v>-.1?'i':'4';
+          dot(i,Y0+j+slope,c);
+        }
+      }
+      if(hen){
+        if(axial)art(-2,Y0-3,['.455.','44443','43433','33332','23322','22221','11211']);
+        else art(-4,Y0-2,['..4443.','.455543','4454433','4343322','3232221','.21111.']);
+      }else if(sheep){
+        // Fleece rosettes contour the flank and produce the crenelated silhouette.
+        for(let row=-1;row<=1;row++){
+          for(let col=-w+1+(row===0?1:0);col<w;col+=4){
+            const edge=Math.abs(col)>w-2?1:0;
+            const y=Y0+round(col*dy*dx*.36)+row*(4-edge)+((col+11)&4?1:0);
+            oval(col,y,2,2,row<0?'4':row===0?'3':'2');
+            oval(col-1,y-1,1,1,row<0?'5':row===0?'4':'3');
+            dot(col+1,y+1,row<0?'3':row===0?'2':'1');
+            dot(col,y+1,row<0?'4':'3');
+          }
+        }
+      }else{
+        const hip=-round(w*.52),hy=Y0+round(hip*dy*dx*.36);
+        if(!axial){
+          oval(hip,hy+1,2,depth-2,'3');line(hip+1,hy+1,hip,hy+3,'2');dot(hip+2,hy,'4');
+          line(hip-1,hy-2,hip+1,hy-2,'4');dot(hip-1,hy-3,'5');
+        }
+        if(deer){
+          for(const [i,j] of [[-6,-2],[-4,-1],[-2,-2],[0,-1],[2,-2],[-5,1],[-1,0],[4,-1]]){
+            if(Math.abs(i)>=w)continue;
+            const y=Y0+j+round(i*dy*dx*.36);
+            dot(i,y,'i');if(j===-2)dot(i+1,y,'5');
+          }
+          if(back)art(-2,Y0,['.cic.','ciwic','ciwic','.cic.','..f..']);
+        }else if(goat||donkey){
+          const a=round(w*.33),b=Y0+round(a*dy*dx*.36);
+          if(!front)line(-w+2,Y0-h,a,b-h+1,'3');
+          if(!axial){line(a,b-h+1,a-1,b-1,'2');dot(a+1,b-2,'4');}
+          if(axial&&!front)line(0,Y0-h,-1,Y0-1,'2');
+          if(goat){dot(hip,hy-1,'i');dot(hip+1,hy-1,'i');dot(hip-1,hy,'c');}
+        }
+      }
+    }
+    function burden(){
+      if(!work||(!dog&&!donkey))return;
+      if(axial){
+        for(const s of [-1,1]){
+          const x=s*width;oval(x,Y0,1,3,'b');
+          line(x,Y0-2,x,Y0+1,'a');dot(x,Y0,'t');
+        }
+      }else if(dog)art(-3,Y0-4,['.qqqu.','.uqqu.','bbbbbb','raaaab','rbtbbr','rrarrb','brrrbb']);
+      else art(-6,Y0-6,['.qqqqqqqqq..','quuquuuquuq.','BqqBqqqBqqB.','brrrrrrrrrb.','raaaaaaaaar.','raarraarrar.','rbbbtatbbbr.','braabtbaabr.','brrrbbbrrrb.','brraaarrrrb.','.bbbbbbbbb.']);
+    }
+    function birdHead(x,y){
+      if(back){art(x-2,y-4,['..z..','.zpz.','.454.','45554','44443','.343.']);return;}
+      if(front)art(x-2,y-4,['..p..','.zpz.','.zzz.','i4i4i','ikiki','.ata.','..z..']);
+      else art(x-2,y-4,['.p.p...','.zpz...','.zzzz..','i5ii5..','i4ikwta','.44iaa.','..zp...']);
+      if(blink)dot(x+(front?-1:1),y,'3');
+    }
+    function head(){
+      const reach=length-1+(hen?0:dog?1:2)+round(bite*(hen?1:dog?2:4));
+      const x=round(dx*reach)+twist,y=Y0-round(rise*(1-bite))+round(reach*dy*.29)+
+        round((height-(hen?3:dog?4:goat?6:5)-(front?2:0))*bite)+(grazing?0:t===5?1:0);
+      const baseX=round((length-3)*dx),baseY=Y0+round((length-3)*dy*.32);
+      const width=hen?1:dog||sheep?3:2;
+      const n=Math.max(Math.abs(x-baseX),Math.abs(y-baseY),1);
+      for(let j=0;j<=n;j++){
+        const a=j/n,cx=round(baseX+(x-baseX)*a),cy=round(baseY+(y-baseY)*a);
+        const r=width+(a<.35&&!hen&&!sheep?1:0);
+        line(cx-r,cy,cx+r,cy,sheep?(a<.6?'3':'g'):'3');
+        dot(cx-r,cy,donkey?'0':sheep?(a<.5?'4':'d'):'2');
+        if(!sheep)dot(cx-r+1,cy,'4');
+        if(!sheep)dot(cx+r,cy,goat||dog?'i':deer?'c':'4');
+      }
+      if(hen){birdHead(x,y);return;}
+      if(goat&&!back&&!grazing){
+        art(x-3,y+3,['qqqqqqq','...a...','..yty..','..aba..']);
+      }
+      if(dog&&!back)art(x-3,y+2,['.iiiiii','zzppzz.','..yt...']);
+      if(sheep){
+        art(x-4,y-2,['.4444444.','vvgdddgav','gvgdgddvg','..gkdkg..','..gdddg..','...gkg...']);
+        if(!back){
+          if(!blink){dot(x+(front?-1:1),y,'w');dot(x+1,y,'w');}
+          if(!axial){art(x+1,y+1,['ddd','dggk','.kk.']);if(!blink)dot(x+2,y,'k');}
+          else if(!blink){dot(x+2,y,'k');dot(x-2,y,'k');}
+        }
+        art(x-3,y-4,['..555..','.54554.','4554454','.43434.']);
+        return;
+      }
+      // Antler beams, recurved horns and the donkey's long ears use separate silhouettes.
+      for(const s of [-1,1]){
+        let ex=x+s*2,ey=y-2;
+        const tilt=flick&&s===1?1:0;
+        if(deer){
+          const off=side?-3:s*3;
+          line(ex,ey,ex+off,ey-5,'b');line(ex+off,ey-5,ex+off,ey-8,'a');
+          line(ex+off,ey-4,ex+off+(side?-2:s*2),ey-5,'a');
+          dot(ex+off+(side?-2:s*2),ey-6,'i');dot(ex+off,ey-8,'c');
+          line(ex+off,ey-4,ex+off+(side?2:s*-2),ey-6,'a');dot(ex+off+(side?2:s*-2),ey-7,'i');
+          const ax=ex+3*s,ay=ey-1+tilt;
+          line(ex,ey,ax,ay,'2');line(ex,ey-1,ax,ay-1,'4');dot(ax-s,ay,'j');
+        }else if(donkey){
+          const ax=ex+(side?-2:s)*(1+tilt);
+          line(ex,ey,ax,ey-5+tilt,'g');line(ex+s,ey,ax+s,ey-5+tilt,'1');
+          line(ex,ey-1,ax,ey-4+tilt,back?'3':'j');dot(ax,ey-5+tilt,'0');
+        }else if(goat){
+          const ax=ex+(side?-2:s*2);
+          line(ex,ey,ex,ey-3,'v');line(ex,ey-3,ax,ey-4,'c');dot(ax,ey-3,'3');
+          line(ex,ey,ex+s*2,ey+1+tilt,'1');dot(ex+s,ey,'j');
+        }else {
+          line(ex,ey,ex+s,ey-3+tilt,'1');
+          line(ex+s,ey,ex+s,ey-2+tilt,'2');dot(ex,ey-1,back?'4':'j');
+        }
+      }
+      if(back){
+        art(x-3,y-3,['..444..','.44443.','4454333','3443332','.33332.','..322..']);
+        if(donkey)line(x-1,y-2,x,baseY-1,'1');
+        return;
+      }
+      if(front){
+        art(x-3,y-3,['..454..','.44443.','3454543','2k343k2','23iii32','.icwci.','..gkg..','...c...']);
+        if(dog)art(x-3,y+1,['ii4i4ii','.iiwii.','..gkg..','..cic..']);
+        if(goat){line(x,y+4,x,y+6,'i');dot(x-1,y+4,'c');}
+        if(blink){dot(x-2,y,'2');dot(x+2,y,'2');}
+      }else{
+        art(x-3,y-3,['..454..','.44443.','3454553','2334k43','.33ciiic','..iciicg','...ffgg.']);
+        if(dy>0){
+          art(x,y+1,['i44i','iiwi','cgkg','.cc.']);
+          dot(x-2,y,'k');
+        }
+        if(donkey)art(x+1,y+1,['3cccc','ccccg','.fgff']);
+        if(dog)art(x-2,y+1,['i44iii','iiwiik','.iciig']);
+        if(goat){line(x+1,y+3,x,y+6,'i');dot(x+1,y+4,'c');}
+        if(blink){dot(x+1,y,'2');if(dy>0)dot(x-2,y,'2');}else if(!facingAway)dot(x+1,y-1,'i');
+      }
+    }
+    if(hen){leg(true,false);leg(false,true);}
+    else {leg(true,false);leg(false,false);leg(false,true);leg(true,true);}
+    if(!facingAway)tail();
+    if(facingAway)head();
+    body();burden();
+    if(!facingAway)head();
+    if(facingAway)tail();
+    // One-pixel silhouette at native resolution, including between the legs.
+    for(let i=W;i<W*(H-1);i++){
+      let ink=pixels[i];
+      if(!ink){
+        if(!(pixels[i-1]||pixels[i+1]||pixels[i-W]||pixels[i+W]))continue;
+        ink=48; // '0' in the coat ramp
+      }
+      data[i]=colors[ink];
+    }
+    g.putImageData(im,0,0);
+    if(frames.size>=cap)frames.delete(frames.keys().next().value);
+    frames.set(key,sprite);return sprite;
+  }
+  return Object.freeze({frame});
+})();
+
+// Twenty-pixel inventory miniatures. The same print is used on shelves and in the HUD.
+// Each row is authored from the lit edge towards the lower, cooler shadow.
+const goodsArt=(()=>{
+  const inks={
+    x:'#2a202a',a:'#55333a',b:'#81452e',c:'#ad6032',d:'#d5863b',e:'#f7b84f',f:'#ffdc86',g:'#fff1b7',
+    u:'#344054',v:'#4a6376',w:'#759298',y:'#aac4c0',z:'#deebdb',i:'#fffef1',
+    h:'#67283a',j:'#a53439',k:'#d64636',p:'#f66a41',q:'#ff9764',r:'#ffceb0',
+    l:'#355445',m:'#54793c',n:'#86ac45',o:'#c2db57',
+    A:'#223957',B:'#22568a',C:'#287db5',D:'#39aace',E:'#69d8e7',F:'#b1f5f4',
+    G:'#604449',H:'#886250',I:'#ae8963',J:'#d7b682',K:'#f3ddad',L:'#fff1cf',
+    M:'#193d47',N:'#225b60',O:'#35817a',P:'#5ca88c',Q:'#89cb9d',R:'#d5e4ad'
+  };
+  const stamps={
+    wood:`
+      .........ddeec
+      .......defedeca
+      .....defedcbccba
+      ...defeccbbabeca
+      ..dedcbbaefgeeda
+      .dcbbadcfeccdeda
+      .babcefgecaadeca
+      ..cefdecffeedca
+      .ecbaaaccddcba
+      dbabcceebaaeeeda
+      adeeefdecdefccdeca
+      cgfedccbcfebaadecb
+      fedfdcbabeecbcfdcb
+      gdbedbabacdfedecb
+      fceedacbaacddcbba
+      dfedcbba..abba
+      .bcca`,
+    stone:`
+      .......wyyyw
+      .....wyziizyyv
+      ....wzizzzyyywv
+      ...wyzyyyyyywwv
+      ..wyzyywwwwvwwwv
+      ..yzywwwvvvuwvwv
+      .wyywwvwwvvuvvvv
+      .wwwvwwvvvuuvvvvu
+      .vwvwvvvvuuuuuvuu
+      .uvvuvwvuuyzzywww
+      ...wzzzyuyziyywwvv
+      ..yizzywvywwwvvwvv
+      .yzzywwvuwvvvuvvuv
+      .wwwwvvuuvvuuuuuu
+      .vvvuuuu..uuuu
+      ..uuu`,
+    food:`
+      ......d.....nool
+      .......c..nooonl
+      .......b.nonnmm
+      ........anmmml
+      ...qpkk.alm..kjj
+      ..qrrpppjhjkkpkj
+      .qriiqppkkkpppkkj
+      .riipppkkkkpppkkj
+      qriqppkkkkkkkkkkjh
+      qppppkkkkkkkkkkjjh
+      ppppkkkkkkkkkkjjjh
+      pppkkkkkkkkkkjjjjh
+      kkkkkkkkkkkjjjjjhp
+      .kkjkkkkjjjjjjjhh
+      .jkjjjjjjjhjhhhhq
+      ..jjjjjjhhhhhhrh
+      ...hhhhjhh.hhhh`,
+    water:`
+      .......F
+      ......FFE
+      ......FEE
+      .....FEEDD
+      ....FEEDDDD
+      ....EEDDDDC
+      ...FEDDDDDCC
+      ..FEEDDDDDCCC
+      .FEiEDDDDDCCCC
+      .EiiDDDDDCCCCB
+      FEiFDCCCCCCCCBB
+      EiFDCCCCCCCCBBB
+      EiFDCCCCCCCBBBA
+      EFDCCCCCCBBBBBA
+      .EDCCBBBBBBBAE
+      .DCCBBBBBBAAEF
+      ..CDDBAAAEEF
+      ....CDEEEE`,
+    grain:`
+      .......gf
+      ...f...fe.....f
+      ...fe..fe....ef
+      ..dfed.dfeg.ef
+      ..egfc.gfef.fe
+      ...efd.gfdecfe
+      .feefdcfeeefee
+      ..ffdececdfeedf
+      e..deeccdceeeef
+      .de.eeecdcdddf
+      ..ed.cedceddce
+      ...ce.ccdcdde
+      .....dcbbdee
+      .....bggfdc
+      .....dcbaab
+      ....cdgfcedc
+      ...cddedccedc
+      ...cfdcd.cddbc`,
+    flour:`
+      ......LLLK
+      ....LLiLLLKK
+      ...KiiiiiiiKJ
+      ..JiiiiiiiiLKJ
+      .HJKKKKKKJJIHHG
+      .GHIJJJJIIHHGGH
+      ..IKLLKKKJJIHI
+      .JLLKKJKJIIIHIH
+      .KLKKKJJIJIIHHG
+      JKLLJJJcJJJIIHHG
+      JKLKJceecJJIIHHG
+      KLLKJJccfJIIIHHG
+      KKKKJceecJJIIHGG
+      JKKJJIcdIJIIHHGG
+      IJJJJJIcIIIHHHGG
+      .HIIJIIIIIHHGGH
+      ..GHIIHHHHHGGG`,
+    bread:`
+      ..........eeed
+      ........efggffed
+      ......dfffeeeefd
+      .....efefcdefeedc
+      ....efeecbcdefedc
+      ...fgefdddbdfedcc
+      ..fgfeecdedeeedcb
+      .efefedbcceeedcc
+      .ffeeedcbceeddcb
+      egfeecdddeeddcb
+      fffeeccdeeeddcb
+      fefedcbdeeeddc
+      eeeddcdeeddcb
+      deeddeeddccb
+      cdddddccbb
+      .cccccbb
+      ..bbbb`,
+    egg:`
+      .....LKK
+      ....LiLLK
+      ...KiLLLKJ
+      ..KLiiLLKKJ
+      ..LLiLLLKKJ
+      .KLiiLLKKKKJ
+      .LLiLLLKKKJJ
+      .LLLLLKKKKJJ
+      KLLLLLKKKJJJI
+      KLLLKKKKKJJII
+      KLKKKKKKJJJII
+      KKKKKKKJJJIII
+      .KKKKJJJJIIH
+      .JJJJJJIIIHH
+      ..IIIIIIHHJ
+      ...HHHHHHI`,
+    milk:`
+      .....eddded
+      ....defddbba
+      .....cbbbba
+      ....yzLLKyyw
+      ....wyzzzzyv
+      .....yiLLJw
+      ....zyiiLLJw
+      ...ziiiiLLJJw
+      ..yziiiiLLLJyv
+      ..yiiinnnmlJyv
+      ..ziiiommlLJyv
+      ..ziiiilmlLJyw
+      ..ziiiiLiLLJyw
+      ..zLLLLLLLKJyw
+      ..yLLLKKKKKJwv
+      ..yKKKKJJJJwvv
+      ..wyiyyyyywwvv
+      ...wwwwvvvvvv`,
+    meat:`
+      .............LLK
+      ............LKKJI
+      ............LJJKI
+      ...........LLKJK
+      ....rrppppqKIKK
+      ..rqpkkkpkpjI
+      .rpkjkpppkpkj
+      riqkjkppkkpkj
+      iqppjkkkkkkjj
+      rpjjrkkkkkjjh
+      qkjjrqkkjjjhh
+      qkpkkrqjjjhh
+      pkkjjjrjhhh
+      kjjjjjhhhh
+      .jhhhhrhh
+      ..hhhhhh`,
+    wool:`
+      .....yzz....zy
+      ....ziiiziyziiw
+      ..yziLyyziziiizw
+      .ziiyyzziizywLLy
+      .izLwyiLywzizyyzw
+      ziLyziiiLwyyziiiy
+      iywziLzyyziiyiLzw
+      LyyiLywyiiLzzLyww
+      .wzzwyizzzywyywvw
+      .yzzyyLywzziyyww
+      .yLzwyyzzziywwwv
+      .wywvwwzywwvvwv
+      ..yziLyywwvwv
+      ...ywvvwwwv`,
+    blanket:`
+      ..........PQQ
+      ........PQQQPPP
+      ......QQQQPffOOP
+      ....PQQQPfeOOOnO
+      ..PQQQPffPOOOOQO
+      .PQQPffPOOOOQNOO
+      QQQQfPOOOOQPONNNO
+      QPRQQPOOQPPONNIIN
+      PROOPQPPPOONIIKKN
+      PNNMOPPOONIIKKLLI
+      POQQNNONIIKKLLLIH
+      OPNNONNIKKLLLIHMN
+      OQQPNMKLLLIHMNNO
+      NPPONMKIHMNNNO
+      MNNNMMMNNOO
+      .MMMMMOO`,
+    sack:`
+      ...ebcde.fcded
+      ...decdedecde
+      ....dcdeebcd
+      ....cbddccd
+      .....ggffc
+      .....baabca
+      ....deedecbbb
+      ...efdeeedc.bc
+      ..egdeddeedc.c
+      .efeddddeedccb
+      .eeddccdeedccb
+      deedcccddedccbb
+      eedccccdeedccbb
+      edccccccddccbbb
+      dcccbccccccbbbb
+      dccbbbbbbbbbbba
+      bbaabbbaaaabba`,
+    pack:`
+      ......ddddd
+      .....fd...cb
+      ..ffffedddeddbc
+      .efdeeedddccbbca
+      efeedcdddccbcbca
+      fedcbfdccbfccbaaa
+      edcbcedcbbecaabaa
+      cebbbdbaabdb.baba
+      aaeefecdffecda.ba
+      adeeeeccdeeddabbc
+      bcdecdddcecbccbab
+      bccdcbaaadcbccbaa
+      bcbdbfggfdcbbbaaa
+      bcbcbdeedccbbbaaa
+      .bbcccccccbbaaba
+      ..bbabbaaaaabb
+      ...aaaaaaabb`,
+
+    sickle:`
+      .......yzyyy
+      .....yyziiiizw
+      ....wyv....zizv
+      ...w........yizv
+      .............zizw
+      .............yizy
+      .............yizw
+      ............yizyu
+      ...........yizyv
+      ..........yizyvv
+      ........viizywv
+      .......wyzyvv
+      ......fuwv
+      .....efdb
+      ....ddebc
+      ...decbb
+      ..ddeb
+      ..fcbb`,
+    pick:`
+      ..........vv
+      .......vvwzzy
+      .....vwyzzyyyv
+      ...uwyzzwwvyyyv
+      ..vwzywuvdecczy
+      .vyyv....edb.wyv
+      .yv.....eeda.wzy
+      w......eedb...yy
+      ......eedb....vy
+      .....fecb.....vy
+      ....decba.....vy
+      ...decba......w
+      ..ffeba.......v
+      ..dfcb
+      .edcb
+      edbb
+      ccb
+      bb`,
+    hatchet:`
+      .............edc
+      ..........yyedb
+      .........yizyyw
+      .........zywyyzw
+      ........yyyvwwvww
+      ......wyywwvuvwvv
+      ...wyyzywvudbuvv
+      ..yziiiyywddb
+      ..zizzyyw.edb
+      ...zyyww.edcb
+      ....zzw.edcb
+      ......dedcb
+      .....decbb
+      ....edcb
+      ....edcb
+      ...decbb
+      ..edcb
+      ..cbb`,
+    hammer:`
+      ......yyw
+      .....yizzw
+      ....wyyzyyw
+      ...wwvwwzyyw
+      ....vuvwwzzyv
+      .....vuvwwyzzwy
+      ......vduvyyyzzy
+      ......edbuvyzyywv
+      .....edcbbvwwywv
+      ....decbb.vvwvu
+      ...decbb...vvu
+      ..decbb
+      ..edcb
+      .edcb
+      edcb
+      dcb
+      cb`,
+    broom:`
+      ..............ed
+      .............edc
+      ............edc
+      ...........edc
+      ..........edc
+      .........edc
+      ........edc
+      .......edc
+      ......fefd
+      .....efcbcb
+      ....eecfkbc
+      ..eefdccfc
+      fffdefecd
+      .egefddbcc
+      .fefdeccbd
+      ..feefcdcb
+      ....edccc
+      .....dc.d`,
+    bucket:`
+      .....vyyyyyv
+      ....ww....vwv
+      ...yw......vvv
+      ..yy........vv
+      ..w..eeeedd..vv
+      .wyfedcbbbccdew
+      .yvdcbaaaaaabvw
+      fzdcCEEEEDDCCbiz
+      ziifedcccdddeyww
+      wyzzyyywyywwwvvv
+      .ebdeecddeccbbc
+      .dcdeecddeccbbc
+      .wyyyywwwwvvvuv
+      .cwvvwvvvvuvuub
+      ..dceedddecbbb
+      ..ccddccccbbba
+      ...bbbbbbbaaa`,
+    tunic:`
+      .......IHGHH
+      .....QPHGxGHOP
+      ...QQPOOHHNOOOPP
+      ..QQPPPOOQOOPPOOP
+      .PQPPQPPfPPOOPPOON
+      PQPPOOPPPOOPNOPOON
+      ffPPOOPePPONNOOPff
+      NNeN.OPQPPOMN.NOON
+      .....PPOOOONN
+      .....OOPPOONN
+      .....decffedc
+      .....gcceecba
+      ....POPPPOONNN
+      ....OOQPOOONNN
+      ....POOOOPONNN
+      ....effeeeeecd
+      ....NNNNNNMMM`,
+    hat:`
+      ........ffff
+      ......fggfffee
+      .....fgefffeeed
+      ....ffefeffeeddd
+      ....fegfffeeeecd
+      ....eeffefeeeddc
+      ...fqpppkkkjjjjc
+      ...fkpkkkjjjhhhc
+      .ffeffedddcccbded
+      gfeeffeefffeeeddcc
+      fffeeeedeeddddddcb
+      .eddddcbbbbbbbccc
+      ..ccccbbbaaaaabb
+      .......aaaaa`,
+    coat:`
+      .......CDCCB
+      ......CEEDDCB
+      .....CEEDDCCBA
+      .....EDBAAABCBA
+      ....EDBAAuuABCBA
+      ....DCBuuuvuvBBA
+      ...yzEEDCCCDDzyv
+      ..ziyyjizzkjyyww
+      ..EyCDCefBCDCBww
+      ..DCBCCCgBBBCCCA
+      .EDCADCCfBBACBCBA
+      .DCBADCCgBBAABCBA
+      EDCABCCCfBBBAACBAA
+      DCAABBCDfBBBAAABBA
+      zzvADCDCgCBBBAAzyv
+      ...DCBCefBCCBAA
+      ...CABCCfBCBBAA
+      ...BCBBBAAAABBA`,
+    vest:`
+      ...wyyv.....yww
+      ...yzzvu...vzzw
+      ..ywvvzv..vwvwyw
+      ..dcvvyzyyyyvvdc
+      ..gfvywwyzyywvfe
+      ..wuwwwwvvwwyvvu
+      .vyzwwvwwwwvwwuvv
+      .wzzyzzyyyyyzywwv
+      .vwyywwyywwwwwwwv
+      .vwvzzyyyyyyyvvvu
+      .vvwwwwwvvwuwuvvu
+      .fffddffggfdddcbc
+      .ddbbccfffcbbbbab
+      .vvywwwwvvvwwuvuu
+      .uzwvvvywuvwwwuuu
+      .vwwwwvwvvvvvvvvu
+      ..vvvvvuuuuuuuuu`,
+    boots:`
+      ....edddcbbba
+      ...decddbcbba
+      ...bcebbbbaaa
+      ...edfccbaaa
+      ...dcbbcdddeedcca
+      ...ecbbfdddcddcca
+      ...dcbbceddcbcbba
+      ..feccbbfddcbbcba
+      .eddccbbcecbbcbb
+      dedccbbbdfcbbccb
+      ecccbbaadccbbccb
+      ccbbaaaeecbbbccb
+      baaaaefecccbbccb
+      .....edccbbbbbbb
+      ....decbbbbbaaaa
+      ....ccbbbaabaabb
+      ....aaabbaa`
+  };
+  const cache=new Map();
+  function frame(kind){
+    if(!Object.hasOwn(stamps,kind))return null;
+    if(cache.has(kind))return cache.get(kind);
+    const s=document.createElement('canvas');s.width=s.height=20;
+    const g=s.getContext('2d'),rows=stamps[kind].trim().split(/\s+/);
+    const w=Math.max(...rows.map(row=>row.length)),ox=(20-w)>>1,oy=(20-rows.length)>>1;
+    for(let pass=0;pass<2;pass++)rows.forEach((row,j)=>{
+      for(let i=0;i<row.length;i++){
+        const code=row[i];if(code==='.')continue;
+        const x=ox+i,y=oy+j;
+        if(!pass){
+          g.fillStyle='#211c29';g.fillRect(x-1,y,3,1);g.fillRect(x,y-1,1,3);
+        }else{
+          g.fillStyle=inks[code];g.fillRect(x,y,1,1);
+        }
+      }
+    });
+    cache.set(kind,s);return s;
+  }
+  return {frame};
+})();
+
+// Display-only catalogue. Only the five types in life.herd can be domesticated.
+const livestock=[
+  ['hen','鶏','egg','卵 ×2'],['goat','山羊','milk','乳 ×3'],['sheep','羊','wool','羊毛 ×2'],
+  ['dog','犬','sack','運搬支援'],['donkey','ロバ','pack','積載 ＋15'],['deer','鹿','meat','肉 ×3']
+];
+const outfitNames={traveler:'旅の外套',field:'野良着',artisan:'職人の前掛け',shepherd:'牧人の上衣',scholar:'学者の衣',winter:'防寒着',guard:'守備服',medic:'医療服'};
+const productNames={wood:'木材',stone:'石材',food:'食料',water:'飲水',grain:'小麦',flour:'小麦粉',bread:'乾燥パン',egg:'卵',milk:'乳',meat:'肉',wool:'羊毛',blanket:'毛布',sack:'運搬袋',pack:'荷鞍',sickle:'鎌',pick:'つるはし',hatchet:'斧',hammer:'金槌',broom:'ほうき',bucket:'桶',tunic:'上衣',hat:'麦わら帽',coat:'外套',vest:'胴衣',boots:'革靴'};
+let seasonalDress=false,fieldScene=null,nextHerdTick=-1;
+// Cosmetic assignments have no effect on work priorities, inventory or health.
+function outfitOf(p){
+  if(p===player)return seasonalDress?'winter':'traveler';
+  if(p.combat.drafted||p.combat.response)return 'guard';
+  const j=p.job?.type||'';
+  if(j.startsWith('medical')||j.startsWith('rescue'))return 'medic';
+  if(seasonalDress)return 'winter';
+  if(j==='research')return 'scholar';
+  if(j==='sow'||j==='harvest')return 'field';
+  if(j==='construct'||j==='demolish'||j==='produce'||j.startsWith('build')||j.startsWith('production'))return 'artisan';
+  if(j==='gather'){
+    const kind=colony.sites.find(s=>s.id===p.job.siteId)?.kind;
+    return kind==='wood'?'shepherd':kind==='stone'?'artisan':'field';
+  }
+  return ['shepherd','field','artisan','scholar'][parseInt(p.id.split('-').at(-1),10)%4]||'shepherd';
+}
+// Small native-pixel landscapes for the illustrated register. Painted once per
+// species. The live actor and its shadow are separate from the cached ground.
+const habitatCache=new Map();
+function habitat(n){
+  if(habitatCache.has(n))return habitatCache.get(n);
+  const img=document.createElement('canvas');img.width=80;img.height=58;
+  const g=img.getContext('2d'),random=mulberry32(80387+n*1234);
+  const dot=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h));};
+  const sky=['#8fbcb3','#8db3bf','#b1caca','#c5b195','#c09e82','#88aeb2'][n],gold=n===3||n===4;
+  const far=gold?'#957e66':'#738f80',pine=gold?'#645e4f':'#385956',meadow=gold?'#aa904b':'#83a45b';
+  for(let y=0;y<32;y+=3)dot(0,y,80,3,mixHex(sky,gold?'#ffdf99':'#f9e4af',y/31));
+  for(let i=0;i<6;i++){const x=random()*80,y=2+random()*11;dot(x,y,5+random()*15,1,'#ffedc596');dot(x+4,y-1,random()*8,1,'#fff6d24a');}
+  for(let r=0;r<2;r++)for(let x=0;x<80;x++){
+    const y=17+n%3+7*r+Math.sin(n*4+x*.09+r*17)*4+Math.sin(x*.19+n)*2+random()*2;
+    dot(x,y,1,34-y,r?mixHex(far,pine,.36):far);
+  }
+  for(let j=0;j<19;j++){
+    const x=random()*80,h=(Math.abs(x-40)>24?9:4)+random()*9;
+    for(let i=0;i<h;i++){let w=i*.22*(1-i%5*.065);dot(x-w,31-h+i,w*2+1,1,pine);if(i%4===3)dot(x-w,31-h+i,w,1,'#59745b');}
+  }
+  dot(0,31,80,27,meadow);
+  for(let i=0;i<160;i++){
+    let x=random()*80,y=31+random()*26;dot(x,y,1+random()*6,1,random()<.55?'#d5c55d6b':'#234d4273');
+  }
+  if(n!==5){
+    for(let y of [26,30]){dot(0,y,80,3,'#5b4933');dot(0,y,80,1,'#cbaa73');}
+    for(let x=n*3-2;x<85;x+=21){dot(x,24,4,11,'#4a3c30');dot(x,24,2,10,'#957049');dot(x,23,3,2,'#e2be82');dot(x+1,27,1,1,'#4d423a');}
+  }
+  for(let side=0;side<2;side++){
+    const a=side?77:2;
+    for(let i=0;i<14;i++){let x=a+random()*15-8,y=random()*18-4;dot(x,y,5,5,pine);dot(x+1,y,3,2,'#66814a');}
+    for(let i=0;i<45;i++){
+      let x=a+random()*26-12,y=41+random()*17,h=1+random()*5;
+      dot(x,y-h,1,h,'#3e6142');dot(x+1,y-1,1,1,'#b1be52');
+      if(i%5===0)dot(x-1,y-h,2,2,i%2?'#f6d76b':'#fce5c3');
+    }
+  }
+  for(let x=0;x<80;x+=2)dot(x,56+Math.sin(x*.13)*1.3-random()*2,2,6,'#375840');
+  habitatCache.set(n,img);return img;
+}
+function paintAnimalPlate(canvas,n,dir,pose,phase,day=true){
+  const g=canvas.getContext('2d');g.imageSmoothingEnabled=false;
+  g.drawImage(habitat(n),0,0);
+  if(!day){g.fillStyle='#1229439b';g.fillRect(0,0,80,58);}
+  const w=[8,14,15,12,18,16][n];
+  g.fillStyle='#21362366';g.fillRect(40-w,44,w*2,3);g.fillRect(43-w,43,w*2-6,5);
+  g.drawImage(faunaArt.frame(livestock[n][0],dir,pose,phase,day?'#ffffff':'#a3c0e6'),8,-5);
+}
+// Representative figures only. The colony stores counts, not paths. Use short
+// fixed meadow paths, skip water, construction, crops and unrevealed terrain.
+// Every stride and turn depends on simulation time, never on frame cadence.
+const meadowRoutes=[
+  [129,141,1,0],[136,138,0,1],[129,136,1,0],[134,139,1,0],[135,140,0,-1],[127,135,0,-1],
+  [127,140,-1,0],[132,134,0,1],[134,145,-1,0],[126,136,1,0],[137,133,-1,0],[125,134,0,1]
+];
+let meadowPaths=[],meadowSignature='';
+function placeFauna(scene,farms){
+  const forbidden=new Set();
+  const block=p=>forbidden.add(idx(Math.floor(p.x),Math.floor(p.y)));
+  for(const p of colony.plots)if(p.status!=='empty')block(p);
+  for(const f of farms)block(f);
+  for(const s of colony.sites)block(s);
+  block(colony.camp);
+  const occupied=new Set();
+  for(let i=7;i<=9;i++)for(const base of featureBands[i]){
+    if(base.kind==='rock')block(base);
+    if(base.kind!=='tree')continue;
+    const x=Math.floor(base.x),y=Math.floor(base.y);
+    for(let j=-3;j<=0;j++)for(let k=-1;k<=1;k++)occupied.add(idx(x+j+k,y+j));
+  }
+  const ok=(x,y)=>walkable(x,y)&&explored[idx(x,y)]&&!forbidden.has(idx(x,y))&&!occupied.has(idx(x,y))&&terrain[idx(x,y)]!==TERR.stone;
+  meadowPaths=[];
+  for(let i=0;i<meadowRoutes.length;i++){
+    const [k]=livestock[i%6],wild=i>=6||k==='deer',row=scene.herd[k];
+    const count=k==='deer'?scene.deer:i>=6?row.wild:row.count-(k==='donkey'?scene.away:0);
+    if(count<1||i===11&&count<2)continue;
+    const [u,v,dx,dy]=meadowRoutes[i];
+    let best=Infinity,path;
+    for(let y=v-3;y<=v+3;y++)for(let x=u-3;x<=u+3;x++){
+      if(!ok(x,y)||!ok(x+dx,y+dy))continue;
+      const score=(x-u)**2+(y-v)**2+(terrain[idx(x,y)]===TERR.path?6:0);
+      if(score<best){best=score;path={x,y,dx,dy,i,k,wild,dir:dx>0?1:dx<0?5:dy>0?3:7};}
+    }
+    if(!path)continue;
+    // Separate gait and grazing time even when two members share a species.
+    // Art-only hashes leave the simulation random stream alone.
+    path.offset=artHash(i,7,18)*2;
+    path.period=(k==='hen'?4.6:k==='dog'?5.4:7.4)*(.94+.12*artHash(i,5,31));
+    block(path);block({x:path.x+dx,y:path.y+dy});meadowPaths.push(path);
+  }
+}
+function gatherFauna(out,now,farms){
+  if(nextHerdTick<0||simTick>=nextHerdTick||simTick<nextHerdTick-60){
+    fieldScene=colony.life.illustration();
+    seasonalDress=!!fieldScene?.cold;
+    nextHerdTick=simTick+60-simTick%60;
+  }
+  if(!fieldScene||Math.abs(cam.x-132)>48||Math.abs(cam.y-138)>48)return;
+  const s=fieldScene;
+  // Recompute only as the site or the represented species change.
+  const signature=[s.presence,exploredCount,colony.plots.length,artPlots.size,farms.length];
+  for(const f of farms)signature.push(f.x,f.y);
+  for(const p of colony.plots)if(p.status!=='empty')signature.push(p.x,p.y);
+  const id=signature.join('|');
+  if(id!==meadowSignature){placeFauna(s,farms);meadowSignature=id;}
+  for(const path of meadowPaths){
+    const {i,k,dir,wild}=path,hen=k==='hen',fed=!wild&&s.herd[k].fed>0;
+    const t=(now/path.period+path.offset)%2,back=t>=1,f=t%1;
+    const fwd=Math.min(1,f*(fed&&k==='dog'?3.6:2.34)),frac=back?1-fwd:fwd;
+    const x=path.x+.5+path.dx*frac,y=path.y+.5+path.dy*frac;
+    if(!onScreen(screenPos(x,y),36))continue;
+    const work=fed&&k==='dog',moving=fwd<1;
+    const pose=work?'work':moving?'walk':fed||f>.68?'feed':'idle';
+    const phase=moving?Math.floor(fwd*(hen?24:16))%8:Math.floor(now*5+i)%8;
+    // Turn the head before reversing, using the intermediate views.
+    const turn=f<.64?0:f<.90?1:f<.95?2:3;
+    const direction=(dir+(back?4:0)+turn)%8;
+    out.push({depth:x+y-.003,kind:'fauna',p:{x,y,k,pose,phase,direction,wild}});
+  }
+}
+function drawAnimal(a){
+  const p=screenPos(a.x,a.y),tone=characterLightTone(activeLight);
+  const width=a.k==='hen'?6:a.k==='dog'?9:a.k==='donkey'?14:12;
+  drawShadow(p.x,p.y,width);
+  ctx.drawImage(faunaArt.frame(a.k,a.direction,a.pose,a.phase,tone),p.x-32,p.y-50);
+}
+
+function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
+  const p=screenPos(visual.x,visual.y),sx=p.x,sy=p.y;
   const profile=actorAppearance(actor),art=characterArt;
   const variant=DEVELOPER_TOOLS&&developerLooks.get(actor===player?'player':actor.id);
   if(art&&profile){
     const look=variant&&art.has(variant)?variant:profile.faceId;
     const {pose,face,z,bed}=visual,rest=window.GritCharacterArt.isReclining(pose);
     if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
-    art.draw(ctx,look,sx,sy-z,face,pose,characterLightTone(activeLight),actor.cargo?.kind||null,profile.bodyId,profile);
+    art.draw(ctx,look,sx,sy-z,face,pose,characterLightTone(activeLight),actor.cargo?.kind||null,profile.bodyId,profile,outfitOf(actor));
     // Contact particles derived solely from the actual job phase and position.
     const action=pose.slice(0,-2),phase=Number(pose.at(-1));
     if(['chop','mine','hammer','demolish','sweep','harvest','sow','draw-water','mill','bake'].includes(action)&&phase>=3&&phase<=6){
@@ -7017,6 +8037,9 @@ function drawLuminousDetails(now){
   }
 }
 
+// Static map features are indexed once in insertion order, by 16-tile bands.
+const featureBands=Array.from({length:16},()=>[]);
+for(const o of objects)featureBands[Math.floor(o.y/16)]?.push(o);
 function drawWorld(now){
   rect(0,0,W,H,color(C.deep));
   ctx.save();ctx.translate(W/2,H/2);ctx.scale(cam.zoom,cam.zoom);ctx.translate(-W/2,-H/2);
@@ -7029,8 +8052,9 @@ function drawWorld(now){
   const storeCells=colony.storageCells();
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),30)){const q=screenPos(s.x,s.y);diamond(q.x,q.y,'#4387a13d','#83b3c5');rect(q.x-9,q.y+7,18,2,'#243e4a');if(s.used+s.incoming>0)rect(q.x-9,q.y+7,Math.max(1,Math.round(18*(s.used+s.incoming)/s.capacity)),2,'#91d0cf');}
   if(buildMode?.startsWith('clean-'))for(const t of colony.areaTiles({minX,maxX,minY,maxY}))if(isExploredPoint(t)&&onScreen(screenPos(t.x,t.y),28)){const q=screenPos(t.x,t.y);diamond(q.x,q.y,t.areaId==='home-a'?'#7daf6550':'#9d89c950',t.areaId==='home-a'?'#accd83':'#b8a4df');}
-  const visibleFarms=colony.farmState().tiles.filter(f=>isExploredPoint(f)&&onScreen(screenPos(f.x,f.y),34));
-  for(const f of visibleFarms)withWorldLight(f,()=>drawFarmSoil(f));
+  const fields=colony.farmState().tiles;
+  const visibleFarms=fields.filter(f=>isExploredPoint(f)&&onScreen(screenPos(f.x,f.y),34));
+  for(const f of visibleFarms)withWorldLight(f,()=>drawFieldLayer(f,now,false));
   for(const t of colony.dirtTiles({minX,maxX,minY,maxY}))if(isExploredPoint(t)&&onScreen(screenPos(t.x,t.y),24))drawDirtTile(t);
   drawFootprints(now);
   // Path and target are under sprites; undiscovered destinations still do not reveal landmarks.
@@ -7062,8 +8086,9 @@ function drawWorld(now){
     }
   }
   const cutaways=architectureCutaways(now),drawables=[];
+  gatherFauna(drawables,now,fields);
   for(const f of visibleFarms)if(!['empty','sown'].includes(cropVisualStage(f)))drawables.push({depth:f.x+f.y-.0001,kind:'farmCrop',f});
-  for(const o of objects){
+  for(let band=Math.max(0,(minY-3)>>4);band<=Math.min(15,(maxY+3)>>4);band++)for(const o of featureBands[band]){
     if(o.x<minX-3||o.x>maxX+3||o.y<minY-3||o.y>maxY+3)continue;
     const point=screenPos(o.x,o.y);
     if(o.kind==='tree'){
@@ -7079,23 +8104,33 @@ function drawWorld(now){
   for(const s of storeCells)if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))for(const item of s.items)drawables.push({depth:s.x+s.y+.0004,kind:'groundStack',s:{...item,x:s.x,y:s.y}});
   for(const p of colony.plots)if(p.kind!=='floor'&&p.status!=='empty'&&isExploredPoint(p)&&onScreen(screenPos(p.x,p.y),60))drawables.push({depth:p.x+p.y,kind:'buildPlot',p});
   for(const s of colony.groundStacks())if(isExploredPoint(s)&&onScreen(screenPos(s.x,s.y),28))drawables.push({depth:s.x+s.y+.0005,kind:'groundStack',s});
-  for(const p of colony.pawns){if(colony.dead(p)||!colony.atHome(p))continue;const v=actorVisual(p,now);if(onScreen(screenPos(v.x,v.y),56))drawables.push({depth:v.x+v.y+(v.bed?.001:0),kind:'settler',p});}
+  // Reuse the same projected actors for depth sorting and canopy cutaways.
+  const heads=[screenPos(player.x,player.y)];
+  for(const p of colony.pawns){
+    if(colony.dead(p)||!colony.atHome(p))continue;
+    const v=actorVisual(p,now),q=screenPos(v.x,v.y);
+    if(onScreen(q,56)){
+      heads.push(q);
+      drawables.push({depth:v.x+v.y+(v.bed?.001:0),kind:'settler',p,v});
+    }
+  }
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
   drawables.sort((a,b)=>a.depth-b.depth);
   for(const d of drawables){
-    const lightPoint=d.kind==='player'?player:d.kind==='settler'?actorVisual(d.p,now):d.p||d.s||d.f||d.o;
+    const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
-    if(d.kind==='player')drawPlayer(now);
+    if(d.kind==='fauna')drawAnimal(d.p);
+    else if(d.kind==='player')drawPlayer(now);
     else if(d.kind==='colonySite')drawColonySite(d.s,now);
     else if(d.kind==='groundStack')drawGroundStack(d.s);
-    else if(d.kind==='farmCrop')drawFarmCrop(d.f,now);
+    else if(d.kind==='farmCrop')drawFieldLayer(d.f,now,true);
     else if(d.kind==='buildPlot')drawBuildPlot(d.p,now,stationViews.get(d.p.id)||null,cutaways.has(d.p.id));
-    else if(d.kind==='settler')drawPlayer(now,d.p);
+    else if(d.kind==='settler')drawPlayer(now,d.p,d.v);
     else if(d.kind==='pickup')drawPickup(d.p,now);
     else{
       const o=d.o,p=screenPos(o.x,o.y);
       // Fade foreground trees only if they cover a visible character.
-      const covers=o.kind==='tree'&&[player,...colony.pawns].some(a=>{if(a!==player&&!colony.atHome(a))return false;const q=screenPos(a.x,a.y);return o.x+o.y>a.x+a.y&&Math.abs(p.x-q.x)<34&&p.y-q.y>0&&p.y-q.y<95;});
+      const covers=o.kind==='tree'&&heads.some(q=>Math.abs(p.x-q.x)<34&&p.y-q.y>0&&p.y-q.y<95);
       ctx.globalAlpha=(d.known?1:.28)*(covers?.48:1);drawObject(o,now);ctx.globalAlpha=1;
     }};
     if(d.known===false)paint();else withWorldLight(lightPoint,paint);
@@ -7206,6 +8241,12 @@ const hudMasks={
 };
 const hudSprites=new Map();
 function hudIcon(name,cx,cy,zoom=2,dark=false){
+  if(!dark&&Object.hasOwn(productNames,name)){
+    const size=Math.round(zoom*16);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(goodsArt.frame(name),Math.round(cx-size/2),Math.round(cy-size/2),size,size);
+    return;
+  }
   const key=dark?'dark-'+name:name;
   let sprite=hudSprites.get(key);
   if(!sprite){
@@ -7312,11 +8353,11 @@ function drawHeader(compact){
 // the head anchor, independent of body height, weather and current work pose.
 function hudPortrait(p,x,y){
   const profile=actorAppearance(p),look=DEVELOPER_TOOLS&&developerLooks.get(p===player?'player':p.id);
-  const image=profile&&characterArt.frame(look||profile.faceId,'front','idle','#f4efd7',null,profile.bodyId,profile);
+  const image=profile&&characterArt.frame(look||profile.faceId,'front','idle','#f4efd7',null,profile.bodyId,profile,outfitOf(p));
   rect(x-1,y-1,38,38,'#112527');rect(x,y,36,36,'#435b52');rect(x,y+22,36,14,'#364b46');
   if(image){
     ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(image,characterArt.anchor.x-9,characterArt.anchor.y-profile.heightPx-1,18,18,x,y,36,36);
+    ctx.drawImage(image,characterArt.anchor.x-10,characterArt.anchor.y-profile.heightPx-5,20,20,x,y,36,36);
   }else rect(x+12,y+12,12,12,actorColors(p)[1]);
 }
 const jobShort={move:'移動中',settle:'位置調整',gather:'採集中',haulPickup:'資源回収',deliver:'運搬中',
@@ -7340,7 +8381,7 @@ function jobLabel(p){
   return jobShort[p.job?.type]||colonyStatus(p);
 }
 function drawRoster(compact){
-  const top=rosterY(),pitch=rosterPitch(),work=colony.workState().enabled;
+  const top=rosterY(),pitch=rosterPitch(),work=colony.workRunning();
   hud(16,top,256,636-top,C.grass2);
   hitTargets.push({x:16,y:top,w:256,h:636-top,action:'集落'});
   const label='住民  '+colony.pawns.filter(p=>!colony.dead(p)).length;
@@ -7561,6 +8602,7 @@ function prepareGameSave(d,exploredBytes=null){
     player.clothL={x:-8,y:-27,px:-8,py:-27};player.clothR={x:8,y:-27,px:8,py:-27};
     particles.length=0;moveNotices.clear();moveOrderSequence=d.moveOrderSequence;
     runToggle=d.runToggle;Object.assign(collection,counts);discovered.clear();for(const id of found)discovered.add(id);
+    nextHerdTick=-1;meadowSignature='';
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);restoreSight();exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
@@ -7608,7 +8650,7 @@ function cycleTime(){const modes=['auto','morning','day','dusk','night'];timeMod
 function cycleWeather(){const modes=['晴れ','雨','霧'];weather=modes[(modes.indexOf(weather)+1)%modes.length];updatePalette();notify(`天候：${weather}`);}
 function setSimSpeed(n){if(n&&colony.campaignState().phase==='defeat'||![0,1,2,6].includes(n))return false;simSpeed=n;if(n)lastSpeed=n;return true;}
 function togglePause(){setSimSpeed(simSpeed?0:lastSpeed);}
-function hitUI(x,y){hudRevision++;for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';medicalTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a==='medical'){medicalTab=true;personTab=false;moodTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('medical-select:'))medicalSelected=a.slice(15);else if(a.startsWith('medical-rest:')){const p=colony.pawns.find(q=>q.id===a.slice(13));if(!p||!colony.setRecuperation(p.id,!p.medical.resting))notify('療養を指示できません');}else if(a.startsWith('medical-order:')){const [,id,mode,part]=a.split(':');if(!colony.queueSurgery(id,mode,part))notify('処置を予約できません');}else if(a.startsWith('medical-cancel:'))colony.cancelSurgery(a.slice(15));else if(a==='development'){medicalTab=false;developmentTab=true;personTab=false;moodTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('research:')){if(!colony.setResearch(a.slice(9)))notify('この研究は開始できません');}else if(a==='research-stop')colony.setResearch(null);else if(a.startsWith('unlock-tech:')){if(!colony.unlockTechnology(a.slice(12)))notify('習得できません');}else if(a==='tech-unavailable')notify('必要な発展ポイントが不足しているか習得済みです');else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='autonomy-locked')notify('自律期間中は直接指示できません');else if(a==='welcome-migrant'){const r=colony.welcomeMigrant();if(!r.accepted)notify(r.reason==='LIMIT'?'試作の加入は1人までです':'安全な加入場所がありません');}else if(a.startsWith('demo-unlock:')){if(DEVELOPER_TOOLS)colony.demoUnlock(a.slice(12));}else if(a==='work-toggle')colony.setWorkEnabled(!colony.workState().enabled);else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
+function hitUI(x,y){hudRevision++;for(let i=hitTargets.length-1;i>=0;i--){const h=hitTargets[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){const a=h.action;if(a.startsWith('move-notice:'))focusMoveNotice(Number(a.slice(12)));else if(a.startsWith('speed:'))setSimSpeed(Number(a.slice(6)));else if(a==='建築管理'){buildTab=true;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='住民管理'){buildTab=false;stockTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='在庫管理'){stockTab=true;buildTab=false;workTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='仕事管理'){workTab=true;buildTab=false;stockTab=false;personTab=false;moodTab=false;developmentTab=false;medicalTab=false;}else if(a==='人物管理'||a==='心情管理'){personTab=true;moodTab=a==='心情管理';medicalTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a==='medical'){medicalTab=true;personTab=false;moodTab=false;developmentTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('medical-select:'))medicalSelected=a.slice(15);else if(a.startsWith('medical-rest:')){const p=colony.pawns.find(q=>q.id===a.slice(13));if(!p||!colony.setRecuperation(p.id,!p.medical.resting))notify('療養を指示できません');}else if(a.startsWith('medical-order:')){const [,id,mode,part]=a.split(':');if(!colony.queueSurgery(id,mode,part))notify('処置を予約できません');}else if(a.startsWith('medical-cancel:'))colony.cancelSurgery(a.slice(15));else if(a==='development'){medicalTab=false;developmentTab=true;personTab=false;moodTab=false;workTab=false;buildTab=false;stockTab=false;}else if(a.startsWith('research:')){if(!colony.setResearch(a.slice(9)))notify('この研究は開始できません');}else if(a==='research-stop')colony.setResearch(null);else if(a.startsWith('unlock-tech:')){if(!colony.unlockTechnology(a.slice(12)))notify('習得できません');}else if(a==='tech-unavailable')notify('必要な発展ポイントが不足しているか習得済みです');else if(a==='mood-locked')notify('精神的不調のため回復まで指示できません');else if(a==='autonomy-locked')notify('自律期間中は直接指示できません');else if(a==='welcome-migrant'){const r=colony.welcomeMigrant();if(!r.accepted)notify(r.reason==='LIMIT'?'試作の加入は1人までです':'安全な加入場所がありません');}else if(a.startsWith('demo-unlock:')){if(DEVELOPER_TOOLS)colony.demoUnlock(a.slice(12));}else if(a==='work-toggle')colony.setWorkEnabled(!colony.workRunning());else if(a.startsWith('work-cell:')){const [,id,kind]=a.split(':');colony.cycleWorkPriority(id,kind);}else if(a.startsWith('clean-enabled:')){const p=colony.pawns.find(q=>q.id===a.slice(14));if(p)colony.setCleanEnabled(p.id,!p.cleanEnabled);}else if(a.startsWith('clean-worker:'))cleanWorkerId=a.slice(13);else if(a==='clean-highlight')dirtHighlight=!dirtHighlight;else if(a.startsWith('clean-priority:')){const id=a.slice(15),v=colony.cleaningSummary().areas.find(q=>q.id===id);if(v)colony.setCleanPriority(id,v.priority%4+1);}else if(a.startsWith('build-mode:'))setBuildMode(a.slice(11)==='exit'?null:a.slice(11));else if(a.startsWith('build-page:'))buildPage=clamp(buildPage+Number(a.slice(11)),0,Math.max(0,Math.ceil(colony.plots.length/2)-1));else if(a.startsWith('demolish-cancel:'))colony.cancelDemolish(a.slice(16));else if(a.startsWith('demolish:'))colony.requestDemolish(a.slice(9));else if(a.startsWith('door:')){const q=colony.plots.find(p=>p.id===a.slice(5));if(q&&!colony.setDoorClosed(q.id,!q.closed))notify('安全な通行を確保できません');}else if(a.startsWith('plan:')){if(!colony.planBuild(a.slice(5)))notify('この場所には建築できません');}else if(a.startsWith('cancel:'))colony.cancelBuild(a.slice(7));else if(a.startsWith('集落'))toggleColony();else if(a.startsWith('地図')){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;}else if(a.startsWith('時間'))cycleTime();else if(a.startsWith('天候'))cycleWeather();else if(a.startsWith('音')){muted=!muted;if(audioMaster)audioMaster.gain.setTargetAtTime(muted?0:.22,audioCtx.currentTime,.08);notify(muted?'音声を停止しました':'音声を再開しました');}else if(a==='保存')saveGame();else if(a==='zoom-out')stepZoom(-1);else if(a==='zoom-in')stepZoom(1);else if(a==='zoom-reset')setZoom(1);else if(a==='touch-mode')touchMoveMode=!touchMoveMode;else if(a.startsWith('視点')){cam.follow=true;}else if(a.startsWith('格子')){showGrid=!showGrid;}else if(a.startsWith('記録')){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;}else if(a==='閉じる'){inventoryOpen=false;}return true;}}return false;}
 function canvasPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
@@ -7891,13 +8933,14 @@ function saveGameSilent(){return writeSave(false);}
 // than ten updates a second. Explicit renders (including tests) always paint.
 let previousHud='',hudSampleAt=0,hudRevision=0,lastReadout='';
 function hudReadout(){
-  const k=[timeLabel(),Math.floor(simTick/72000),Math.floor(cam.x),Math.floor(cam.y),
+  const shown=pageRows(colony.pawns);
+  const k=[seasonalDress,timeLabel(),Math.floor(simTick/72000),Math.floor(cam.x),Math.floor(cam.y),
     Math.floor(player.x),Math.floor(player.y),exploredCount,discovered.size,getArea(),autoSaveSuspended,
-    colony.workState().enabled,Object.values(collection).join(','),
+    colony.workRunning(),Object.values(collection).join(','),
     colony.stock.wood,colony.stock.stone,colony.stock.food,colony.stock.water];
   for(const p of [player,...colony.pawns]){
     k.push(Math.floor(p.x*4),Math.floor(p.y*4));
-    if(p!==player)k.push(p.job?.type,p.job?.phase,p.job?.cleanWork!==undefined,jobLabel(p),p.waitingStop,p.mood.type,Math.round(p.food),
+    if(p!==player&&shown.includes(p))k.push(p.job?.type,p.job?.phase,p.job?.cleanWork!==undefined,jobLabel(p),p.waitingStop,p.mood.type,Math.round(p.food),
       Math.round(p.thirst),Math.round(p.rest),Math.round(colony.healthOf(p).score));
   }
   return k.join('|');
@@ -8210,6 +9253,80 @@ function setupTitle(resume){
 // Separate controls for the civilisation, leaving map and settlement selections intact.
 const civilPanel=document.getElementById('civil-panel'),civilLaunch=document.getElementById('civil-launch');
 let civilPage='campaign',civilStamp='',civilStatus='',civilTransition='',civilButtons='';
+const barnLaunch=document.getElementById('barn-launch');
+function productImage(kind){
+  const c=document.createElement('canvas');c.width=c.height=20;
+  c.setAttribute('aria-hidden','true');
+  c.getContext('2d').drawImage(goodsArt.frame(kind),0,0);
+  return c;
+}
+let barnRows=null,barnPhase=-1;
+function animateRegister(){
+  if(!barnRows||civilPanel.hidden)return;
+  const time=Math.floor(simTick/10);
+  if(time===barnPhase)return;
+  barnPhase=time;
+  for(const {canvas,n,pose} of barnRows)paintAnimalPlate(canvas,n,n%2===1?3:1,pose,(time+n*3)%8);
+}
+// Keep the actual command buttons. Updating feed countdowns never detaches a
+// focused button or cancels a tap in progress.
+function syncRegister(list,page,changed,makeButton){
+  const s=colony.life.illustration();
+  if(!s)return;
+  if(changed||!barnRows){
+    const element=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;if(text!==undefined)el.textContent=text;return el;};
+    const top=element('div','barn-summary');
+    top.append(element('h3','','牧場と森'));
+    const totals={};
+    for(const key of ['food','grain','wool','blanket']){
+      const pair=element('span',''),v=element('b','');
+      totals[key]=v;pair.append(productImage(key),key==='blanket'?'毛布の累計':productNames[key],v);top.append(pair);
+    }
+    const grid=element('div','barn-grid'),bottom=element('div','barn-bottom');
+    const more=element('span','','2頭ごとに小麦か食料1で60秒。2頭以上で給餌3回ごとに繁殖。\n卵・乳・肉は食料に加算。');
+    bottom.append(more);
+    const entries=page.buttons,button=(action,k)=>makeButton(entries.find(b=>b.action===action&&(!k||b.args?.species===k)));
+    barnRows=livestock.map(([k,name,kind,product],n)=>{
+      const row=element('article','barn-row'),canvas=element('canvas','plate');
+      row.dataset.animal=k;canvas.width=80;canvas.height=58;canvas.setAttribute('aria-hidden','true');
+      const meta=element('div','barn-meta'),counts=element('p',''),details=element('div','barn-product'),state=element('small','');
+      details.append(productImage(kind),product);
+      meta.append(element('strong','',name),counts,details,state);
+      const buttons=element('div','barn-btns');
+      if(k==='deer')buttons.append(button('hunt'));
+      else {
+        const take=button('tame',k),feed=button('feed',k);
+        take.setAttribute('aria-label',take.textContent+'　食料1');take.textContent='迎える　食料1';
+        const cost=Math.ceil(s.herd[k].count/2);
+        feed.setAttribute('aria-label',cost?feed.textContent:name+'は未飼育');feed.textContent=cost?'給餌 '+cost:'未飼育';
+        buttons.append(take,feed);
+      }
+      row.append(canvas,meta,buttons);grid.append(row);
+      return {k,n,row,canvas,counts,state,pose:'idle'};
+    });
+    for(const entry of entries.filter(e=>e.action==='section'))bottom.append(makeButton(entry));
+    bottom.append(button('weave'));
+    barnRows.totals=totals;
+    list.replaceChildren(top,grid,bottom);
+    barnPhase=-1;
+  }
+  for(const [k,value] of Object.entries({food:colony.stock.food,grain:colony.stock.grain,wool:s.wool,blanket:s.cloth}))
+    barnRows.totals[k].textContent=value;
+  for(const r of barnRows){
+    if(r.k==='deer'){
+      r.counts.textContent='野生 '+s.deer+'頭';r.state.textContent='累計の肉 '+s.meat;r.pose='feed';
+      continue;
+    }
+    const {count,wild,fed}=s.herd[r.k];
+    r.counts.textContent='野生 '+wild+'　飼育 '+count;
+    r.state.className=fed?'fed':'';
+    r.row.classList.toggle('kept',!!count);
+    r.state.textContent=fed?'給餌中　残り '+fed+'秒':r.k==='donkey'?'遠征中 '+s.away+'頭':r.k==='dog'?'回収済み '+s.carried+'個':count?'給餌できます':'飼育なし';
+    r.pose=r.k==='donkey'&&s.away||r.k==='dog'&&fed?'work':fed?'feed':'idle';
+  }
+  animateRegister();
+}
+
 function initCivilUI(){
   if(!civilPanel?.querySelector?.('#civil-close'))return;
   const difficulty=document.getElementById('civil-difficulty'),start=document.getElementById('start');
@@ -8222,9 +9339,15 @@ function initCivilUI(){
       const n=globalThis.crypto?.getRandomValues(new Uint32Array(1))[0]??Math.floor(Math.random()*4294967296);
       colony.startCampaign(difficulty.value,n);
     }
-    civilStamp='';
+    civilStamp='';nextHerdTick=-1;
   });
   civilLaunch.addEventListener('click',()=>openCivil('campaign'));
+  const badge=barnLaunch.querySelector('canvas');
+  badge.getContext('2d').drawImage(faunaArt.frame('hen',1,'idle',1,'#ffffff'),21,33,22,19,0,0,44,38);
+  barnLaunch.addEventListener('click',()=>{
+    const result=submitCivilCommand('life','section',{section:'animals'});
+    openCivil(result===true||result?.accepted?'life':'campaign');
+  });
   civilPanel.querySelector('#civil-close').addEventListener('click',closeCivil);
   civilPanel.addEventListener('click',e=>{
     const b=e.target.closest('button');
@@ -8268,13 +9391,16 @@ function submitCivilCommand(section,action,args={}){
   const ok=result===true||result?.accepted===true;
   civilStatus=ok?(result.reason||''):result?.reason||'条件を満たしていません。人数・在庫・作業状況を確認してください。';
   if(ok&&action==='restart')setSimSpeed(1);
-  civilStamp='';hudRevision++;
+  civilStamp='';hudRevision++;nextHerdTick=-1;
   if(civilPanel?.querySelector?.('#civil-close')&&!civilPanel.hidden)syncCivilUI();
   return result;
 }
 function syncCivilUI(modal=false){
   if(!civilPanel?.querySelector?.('#civil-close')||!gameStarted)return;
-  civilLaunch.hidden=modal||!civilPanel.hidden;
+  const hideLaunch=modal||!civilPanel.hidden;
+  if(civilLaunch.hidden!==hideLaunch)civilLaunch.hidden=hideLaunch;
+  if(barnLaunch.hidden!==hideLaunch)barnLaunch.hidden=hideLaunch;
+  animateRegister();
   const stamp=[Math.floor(simTick/60),simSpeed,civilPage,selected.join(','),notificationTimer>0?notification:''].join('/');
   if(civilStamp===stamp)return;
   civilStamp=stamp;
@@ -8300,21 +9426,35 @@ function syncCivilUI(modal=false){
   find('title').textContent=page.title;
   find('lines').textContent=page.lines.join('\n');
   find('status').textContent=civilStatus||(notificationTimer>0?notification:'J で開閉　Space で停止・再開');
+  const pasture=civilPage==='life'&&page.buttons.some(b=>b.action==='tame');
+  civilPanel.querySelector('section').classList.toggle('pasture',pasture);
   const signature=civilPage+JSON.stringify(page.buttons)+c.phase;
+  const list=find('actions');
+  const makeButton=entry=>{
+    const b=document.createElement('button');b.textContent=entry.label;
+    b.disabled=!!entry.disabled||(['waiting','defeat'].includes(c.phase)&&entry.action!=='restart');
+    if(entry.active)b.setAttribute('aria-pressed','true');
+    b.dataset.command=entry.action;
+    b.addEventListener('click',()=>submitCivilCommand(civilPage,entry.action,entry.args));
+    return b;
+  };
+  if(pasture){
+    const index=[...list.querySelectorAll('button')].indexOf(document.activeElement);
+    const changed=civilButtons!==signature;
+    syncRegister(list,page,changed,makeButton);
+    civilButtons=signature;
+    if(changed&&index!==-1)list.querySelectorAll('button')[index]?.focus({preventScroll:true});
+    return;
+  }
+  barnRows=null;
   if(civilButtons===signature){
     if(find('content').scrollHeight>find('content').clientHeight)find('title').textContent+='　↓ スクロールで続き';
     return;
   }
   civilButtons=signature;
-  const list=find('actions'),i=[...list.children].indexOf(document.activeElement);
+  const i=[...list.children].indexOf(document.activeElement);
   const scroll=find('content').scrollTop;
-  list.replaceChildren(...page.buttons.map(entry=>{
-    const b=document.createElement('button');b.textContent=entry.label;
-    b.disabled=!!entry.disabled||(['waiting','defeat'].includes(c.phase)&&entry.action!=='restart');
-    if(entry.active)b.setAttribute('aria-pressed','true');
-    b.addEventListener('click',()=>submitCivilCommand(civilPage,entry.action,entry.args));
-    return b;
-  }));
+  list.replaceChildren(...page.buttons.map(makeButton));
   if(i!==-1)list.children[i]?.focus({preventScroll:true});
   find('content').scrollTop=scroll;
   if(find('content').scrollHeight>find('content').clientHeight)
@@ -8336,6 +9476,7 @@ window.__game={
   save(){return saveGame();},load(){return loadGame();},toggleMap(){setBuildMode(null);mapOpen=!mapOpen;inventoryOpen=false;colonyOpen=false;render();return mapOpen;},toggleInventory(){setBuildMode(null);inventoryOpen=!inventoryOpen;mapOpen=false;colonyOpen=false;render();return inventoryOpen;},setTime(mode){if(['auto','morning','day','dusk','night'].includes(mode)){timeMode=mode;updatePalette();}return timeMode;},setWeather(value){if(['晴れ','雨','霧'].includes(value)){weather=value;updatePalette();}return weather;},
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
+  fieldGuide:DEVELOPER_TOOLS?{livestock,outfitNames,productNames,paintAnimalPlate,icon:goodsArt.frame,animal:faunaArt.frame}:null,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},manualClean(id,x,y){return colony.manualClean(id,Number(x),Number(y));},
   developmentState(){return colony.developmentState();},setResearch(category){return colony.setResearch(category);},unlockTechnology(id){return colony.unlockTechnology(id);},
