@@ -32,7 +32,7 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 `node scripts/build-release.cjs` を実行し、生成された `dist/index.html` をブラウザで開くと、開発用タブのない単体版で遊べます。操作方法はタイトル画面で確認できます。セーブは同じブラウザ、同じ場所での再開を想定しています。
 
-[v0.35の攻撃アニメーション](docs/DESIGN_V035.md) ／ [v0.34の敵34種・村の仲間風](docs/DESIGN_V034.md) ／ [v0.33の敵図鑑と描画テスト](docs/DESIGN_V033.md) ／ [v0.27の四季・遠征地図・性能比較](docs/DESIGN_V027.md) ／ [v0.17の動物・衣装と描画性能](docs/DESIGN_V017.md) ／ [v0.16の画面比較と描画性能](docs/DESIGN_V016.md) ／ [デザインの進捗](docs/DESIGN_PROGRESS.md)
+[v0.36の矢と投石](docs/DESIGN_V036.md) ／ [v0.35の攻撃アニメーション](docs/DESIGN_V035.md) ／ [v0.34の敵34種・村の仲間風](docs/DESIGN_V034.md) ／ [v0.33の敵図鑑と描画テスト](docs/DESIGN_V033.md) ／ [v0.27の四季・遠征地図・性能比較](docs/DESIGN_V027.md) ／ [v0.17の動物・衣装と描画性能](docs/DESIGN_V017.md) ／ [v0.16の画面比較と描画性能](docs/DESIGN_V016.md) ／ [デザインの進捗](docs/DESIGN_PROGRESS.md)
 
 ## 方針
 
