@@ -45,13 +45,14 @@ function runWorldArtChecks(review,buildings,log=console.log){
  const {game,capture}=review;
  const initial=JSON.stringify(game.colonyState()),ids=buildings.map(x=>x[0]),captured={};
  check(ids.length===61&&new Set(ids).size===61,'61 individually labelled world graphics');
- for(const id of ids){const r=capture(id);if(!r.ok||!r.ops.length||r.ops.some(o=>o.tag==='rect'&&(o.w<=0||o.h<=0)))throw Error('missing or invalid art '+id);captured[id]=r.ops;}
- check(true,'all 61 assets emit real game-renderer drawing operations');
+ const hidden=['wall-cutaway','wall-v-cutaway','door-cutaway'];
+ for(const id of ids){const r=capture(id);if(!r.ok||(!hidden.includes(id)&&!r.ops.length)||r.ops.some(o=>o.tag==='rect'&&(o.w<=0||o.h<=0)))throw Error('missing or invalid art '+id);captured[id]=r.ops;}
+ check(true,'all visible assets emit game-renderer drawing operations');
  const sig=id=>JSON.stringify(captured[id]);
  check(sig('wall')!==sig('wall-corner'),'wall junction geometry differs from standalone wall');
  check(sig('wall')!==sig('wall-v'),'two wall axes have distinct geometry');
  check(sig('wall')!==sig('wall-cutaway')&&sig('wall-v')!==sig('wall-v-cutaway'),'both wall axes support cutaway geometry');
- check(captured['wall-cutaway'].some(o=>o.alpha===.24)&&captured['wall-cutaway'].some(o=>o.alpha===1),'cutaway retains opaque footing and ghosted wall');
+ check(hidden.every(id=>captured[id].length===0),'cutaway walls and door emit no pixels, including foundations and shadows');
  check(sig('door-cutaway')!==sig('door-closed')&&sig('door-v')!==sig('door-closed'),'door orientation and cutaway are distinct');
  const a=game.developerInfo().architecture.scale;
  check(a.wallHeight===42&&a.doorClear>=36&&a.doorClear<a.wallHeight&&a.mattressTop===10,'native architecture proportions match character scale');

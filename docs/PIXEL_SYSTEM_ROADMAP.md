@@ -2,8 +2,8 @@
 
 最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象　[8bb11d3](https://github.com/takenoko-kun/grit-land_pixel/commit/8bb11d3a9beb9754c4555d0c47e08a21ffc25c3e)。v0.34 上で Node.js 2,186項目、ブラウザ確認80項目に合格。<br>
-現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。住民が優先度で分担。伐採・植苗・採掘・野生の果実を反映。全10章の実践チュートリアルとWikiも更新。**<br>
+確認対象　[e7335e9](https://github.com/takenoko-kun/grit-land_pixel/commit/e7335e9796d0f37c0f77e9a26710df34abfe8455)。v0.36 上で Node.js 2,191項目、ブラウザ確認88項目に合格。<br>
+現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。人物の手前の壁・扉は完全透過。住民が優先度で分担。伐採・植苗・採掘・野生の果実を反映。全10章の実践チュートリアルとWikiも更新。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) ｜ [M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)
@@ -79,6 +79,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-010** 伐採時に木が倒れ、切り終えた跡地は通行と建築に使用可能。建物（B）→「苗木 水1」で、緑の印は野外の木1本を120秒で育成、金の印は既存の植林と同様に集落の森を600秒後に最大12回復。植えた後は経路と占有状態を更新。
   - 野外の岩は24個から8個ずつ縮小。採り尽くした岩と集落の石材採集地は消滅し再生しない。野生の果実は空いた草地に時差をつけて芽吹き、開花後に赤く熟す。食料6個を収穫後100〜240秒で再び実る。住民はこれまで通り固定採集地を担当。採水と食料採集地の回復量は維持。
   - ゲームv19／集落v21のまま採掘残量と生育期限を保持。旧セーブに残っている翌日回復待ちの木・岩は採集済みの更地に移行。旧仕様ですでに回復し履歴が消えた分は判別できない。
+
+- [x] **SYS-011** 主人公・住民の手前にある完成済みの壁と扉を完全透過。判定を左右各48px・手前24px広げ、建築計画と通行判定は維持。透過中は地面のマスだけを選択できる。[描画仕様](ART_SCALE.md)
 
 ### M1 — 移動・時間・保存
 
@@ -158,7 +160,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ### QA — 安定性・性能・公開品質
 
-- [x] **SYS-Q00** 2026-12-12、全2,186項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
+- [x] **SYS-Q00** 2026-12-12、全2,191項目合格。第8波までの実生成地形、20人の居住、4日統合・40日自然自律試験を含む。
 - [x] **SYS-Q01** 今回の変更の正常・異常・競合・取消・保存往復の試験を追加。以後も各変更で追加する。
 - [ ] **SYS-Q02** Windows Chrome実機で起動、入力・描画・音声、全主要機能のプレイ確認。
 - [ ] **SYS-Q03** Linux Chromium で通常59.70 FPS、負荷時59.80 FPS。20人の模擬戦闘・農場・動物を別途計測。Windows 実機での長時間の描画とメモリは未測定。
@@ -179,7 +181,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-12（JST）　[8bb11d3](https://github.com/takenoko-kun/grit-land_pixel/commit/8bb11d3a9beb9754c4555d0c47e08a21ffc25c3e) で検証。
+2026-12-12（JST）　[e7335e9](https://github.com/takenoko-kun/grit-land_pixel/commit/e7335e9796d0f37c0f77e9a26710df34abfe8455) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
@@ -187,7 +189,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | hero-smoke | 31 |
 | bestiary-smoke | 1 |
 | visual-smoke | 44 |
-| developer-smoke | 197 |
+| developer-smoke | 199 |
 | wiki-smoke（記事・検索・状況別の案内・データベース・材料見積もり） | 138 |
 | system-long-run | 15 |
 | farming-smoke | 26 |
@@ -206,13 +208,13 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | raid-medical-smoke | 38 |
 | world-smoke | 102 |
 | life-smoke --population | 95 |
-| siege-smoke | 73 |
+| siege-smoke | 76 |
 | environment-smoke | 48 |
 | path-smoke（1,200地図を含む） | 5 |
 | population-smoke | 33 |
-| **合計** | **2,186/2,186** |
+| **合計** | **2,191/2,191** |
 
-Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の80項目と [Wiki全84記事と初期199件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の88項目と [Wiki全84記事と初期199件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
 [管理メニューのブラウザ試験](../tests/management-browser.py) で開発版と単一HTML版のボタン、キー、文明画面からの切替、通知、手動保存、音量復元、開発用操作の分離を確認。48人のページ送り試験で見つかった左下の住民一覧のクリック漏れと、横画面の家畜一覧の高さ超過を修正して再試験。実機でのタップのしやすさと備蓄警告のタイミングは引き続き確認する。
 
@@ -221,6 +223,8 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 [建物のブラウザ試験](../tests/building-browser.py)で下部一覧、障害物、重複防止、単独・連続配置、拡大時の斜めと逆方向、Escとメニュー上での中止、保存復元を確認。木材0から住民だけで4マスの木壁と製粉台を完成。開発版と単一HTML版の両方でマウス操作とタッチのドラッグを検証。Windows・スマホ実機での操作感は未確認。
 
 [採集・再生のブラウザ試験](../tests/resources-browser.py)で、野外の木と岩の消滅・通行、採掘跡の木床設計図、果実の再生、植苗・植林と二重消費防止、旧形式の移行・異常値拒否を開発版と単一HTML版で確認。標準の初回襲撃で時間が止まるため、植林は難易度「穏やか」で最初の襲撃前に開始し、回復の直前・直後を検証。Windows・スマホ実機の動作は未確認。
+
+[透過のブラウザ試験](../tests/cutaway-browser.py)で開発版と単一HTML版を検証。200%で壁を建てる前と透過中の人物周辺の画素が一致。扉の開閉と通行、100・150・200%でのクリック範囲、移動後の再表示を確認。Windows・スマートフォン実機での確認は未実施。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -286,6 +290,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-008 | 主人公の直接作業・移動・積載、中央追従、住民の移動半減・自動分担。Wikiとチュートリアルを更新。Node.js 2,186項目、Chromium 80項目、開発版と単一HTML版の直接作業・全10章を確認。[1adee57](https://github.com/takenoko-kun/grit-land_pixel/commit/1adee578d85f093853aecfa0d86247a033736e47) |
 | 2026-12-12 | SYS-009 | 建物（B）の一覧と木壁の連続配置。施工（N）に名称を整理。Wiki・チュートリアルを更新。Node.js 2,186項目、Chromium 80項目、2版で住民による自動施工とタッチ操作を確認。[168f9c1](https://github.com/takenoko-kun/grit-land_pixel/commit/168f9c1e245e2ac0532da5727c0d1db83a8f2144) |
 | 2026-12-12 | SYS-010 | 伐採と植苗、岩の縮小と枯渇、野生の果実の生育、保存・経路の連携を実装。Wiki更新。Node.js 2,186項目、Chromium 80項目と2版の採集・再生試験に合格。[8bb11d3](https://github.com/takenoko-kun/grit-land_pixel/commit/8bb11d3a9beb9754c4555d0c47e08a21ffc25c3e) |
+| 2026-12-12 | SYS-011 | 壁と扉の完全透過・範囲拡大・クリック判定を反映。Node.js 2,191項目、Chromium 88項目と2版の透過試験に合格。[e7335e9](https://github.com/takenoko-kun/grit-land_pixel/commit/e7335e9796d0f37c0f77e9a26710df34abfe8455) |
 
 次回記録テンプレート:
 
