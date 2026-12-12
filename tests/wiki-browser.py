@@ -66,7 +66,7 @@ def check_wiki(browser, url):
     page.locator("[data-pin]").click()
     page.locator("article .wk-jump").first.click()
     keys.press("Escape")
-    assert "研究を始める" in page.locator("article h2").inner_text()
+    assert "技術ツリーの使い方" in page.locator("article h2").inner_text()
     keys.press("Escape")
     assert search.input_value() == "研究　進まない"
     search.fill('<b>不存在</b>')

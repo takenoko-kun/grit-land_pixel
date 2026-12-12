@@ -43,10 +43,10 @@ function runBodyTests(html,log=console.log){
   for(let i=0;i<180;i++)c.update(1/60);
   check(JSON.stringify(p(c).body)===frozen&&p(c).food===food&&raw(copy(c))===raw(c),'dead body and needs remain stable on later ticks and restore');
   const r=make(),rs=r.snapshot();rs.plots[0].status='built';rs.plots[0].progress=12;rs.inventory.created.wood+=6;rs.inventory.consumed.wood+=6;
-  check(r.restore(rs)&&r.setResearch('build')&&r.setWorkPriority(id,'research',1)&&until(r,()=>p(r).job?.type==='research'&&p(r).job.phase==='working'),'actual research job owns mill');
-  check(damage(r,'leftLeg',100)&&damage(r,'rightLeg',100)&&hp(r).body.status==='down'&&!p(r).job&&!r.state().reservations.some(q=>q.pawnId===id),'bilateral loss cancels real research reservation');
-  const points=r.developmentState().researchEarned.build;for(let i=0;i<120;i++)r.update(1/60);
-  check(r.developmentState().researchEarned.build===points&&r.setWorkPriority('settler-2','research',1)&&until(r,()=>r.pawns[1].job?.type==='research'),'no phantom progress and another resident can claim released station');
+  check(r.restore(rs)&&r.editFarm(true,10,10,10,10,'herb').accepted&&r.setWorkPriority(id,'farm',1)&&until(r,()=>p(r).job?.type==='sow'&&p(r).job.phase==='working'),'actual cultivation job owns a field');
+  check(damage(r,'leftLeg',100)&&damage(r,'rightLeg',100)&&hp(r).body.status==='down'&&!p(r).job&&!r.state().reservations.some(q=>q.pawnId===id),'bilateral loss cancels real cultivation reservation');
+  const points=r.developmentState().workEarned.medical;for(let i=0;i<120;i++)r.update(1/60);
+  check(r.developmentState().workEarned.medical===points&&r.setWorkPriority('settler-2','farm',1)&&until(r,()=>r.pawns[1].job?.type==='sow'),'no phantom progress and another resident can claim released field');
   const good=raw(c);
   for(const mutate of [b=>delete b.parts.leftLeg,b=>b.parts.head.missing=true,b=>b.parts.leftArm.wound=-1,b=>b.parts.leftArm.scar=31,b=>b.deathTick=null,b=>b.deathTick=1e12]){
     const bad=JSON.parse(good);mutate(bad.pawns[0].body);check(!c.restore(bad)&&raw(c)===good,'invalid body save rejected atomically');

@@ -3,7 +3,7 @@
 'use strict';
 const categories={
   start:['はじめに・操作','crest'],explore:['移動・探索','map'],
-  work:['仕事・建築・物流','build'],craft:['研究・農業・生産','grain'],
+  work:['仕事・建築・物流','build'],craft:['技術・農業・生産','grain'],
   health:['健康・医療・心情','heart'],life:['家族・家畜・交流','food'],
   world:['遠征・交易・農場','wood'],env:['環境・水・火災','water'],
   defense:['襲撃・防衛・クリア','shield'],save:['セーブ・開発タブ','save']

@@ -4,7 +4,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,lo
   // Fixture: earlier feature regressions assume their technologies are learned.
   // Seed only initial knowledge/paid points in the test source. The separate
   // development-smoke suite tests the unmodified, initially locked game.
-  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
+  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies).slice(0,3)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
   let passed=0;
   const check=(condition,label)=>{if(!condition)throw Error('FAIL '+label);passed++;log('PASS: '+label);};
   function compileModule(source){const m={exports:{}};new Function('module','require',source)(m,()=>{throw Error('unexpected require');});return m.exports;}

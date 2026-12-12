@@ -6,7 +6,7 @@ function runTests(html,log,artSource=''){
   // Fixture: earlier feature regressions assume their technologies are learned.
   // Seed only initial knowledge/paid points in the test source. The separate
   // development-smoke suite tests the unmodified, initially locked game.
-  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
+  html=html.replace('const development=emptyDevelopment();',"const development=emptyDevelopment();for(const [id,t] of Object.entries(technologies).slice(0,3)){development.unlocked.push(id);development.workEarned[t.category]=t.cost;development.spent[t.category]=t.cost;}");
   const source=html.split('<script>')[1].split('</script>')[0];
   let count=0;
   function check(ok,label){if(!ok)throw Error('FAIL: '+label);count++;log('PASS: '+label);}
@@ -18,7 +18,7 @@ function runTests(html,log,artSource=''){
   // Fixture-only editing helpers: update the physical ledger and its checked
   // projections together. Runtime has no arbitrary stock injection command.
   function fixtureProfile(p,role){
-    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,research:0,doctor:0};
+    p.priorities={build:0,haul:0,wood:0,stone:0,food:0,water:0,farm:0,production:0,doctor:0};
     if(role!=='off'){p.priorities.build=2;p.priorities.haul=3;if(['wood','stone','food','water'].includes(role))p.priorities[role]=4;}
   }
   function fixtureStock(s,kind,n){
@@ -467,9 +467,9 @@ function runTests(html,log,artSource=''){
     if(!f.g.restore(s)||!f.g.planBuild('wall-1'))throw Error('work fixture setup');
     return f;
   }
-  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','research','doctor'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
+  function setProfile(g,id,values){for(const kind of ['build','haul','wood','stone','food','water','farm','production','doctor'])if(!g.setWorkPriority(id,kind,values[kind]||0))throw Error('set profile');}
   let wf=workFixture(),wg=wf.g,worker=wg.pawns[0];
-  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,research,doctor','work matrix defines one stable column order');
+  check(wg.workState().columns.map(c=>c.id).join(',')==='build,haul,wood,stone,food,water,clean,farm,production,doctor','work matrix defines one stable column order');
   setProfile(wg,id1,{build:2,haul:1,wood:3});wg.update(1/60);
   check(worker.job?.type==='haulPickup'&&wg.workState().residents[0].activeWork==='haul','priority 1 hauling outranks priority 2 construction despite column order');
   const haulJob=worker.job.jobId,haulStack=worker.job.stackId;
@@ -513,7 +513,7 @@ function runTests(html,log,artSource=''){
 
   wf=workFixture(false,false);wg=wf.g;let ws=wg.snapshot();ws.workEnabled=false;
   ws.pawns[0].food=20;ws.pawns[1].thirst=20;ws.pawns[2].rest=15;
-  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,research:1,doctor:1};p.retry=0;});
+  ws.pawns.forEach(p=>{p.priorities={build:1,haul:1,wood:1,stone:1,food:1,water:1,farm:1,production:1,doctor:1};p.retry=0;});
   check(wg.restore(ws),'prepare hungry, thirsty and tired residents with global work OFF');
   wg.update(1/60);
   check(wg.pawns[0].job?.type==='eat'&&wg.pawns[1].job?.type==='drink'&&wg.pawns[2].job?.type==='rest','global work OFF permits food, drinking and rest jobs');
@@ -1469,7 +1469,7 @@ function runTests(html,log,artSource=''){
   check(farmReload.save()&&store.get(saveKey)===farmRaw,'root save restores farmland and worker priorities exactly');
   const corrupt=JSON.parse(farmRaw);corrupt.colony.farming.tiles[0].exposure=45;store.set(saveKey,JSON.stringify(corrupt));
   check(!farmReload.load()&&JSON.stringify(farmReload.farmingState())===frozenFarm,'full game rejects invalid farm exposure atomically');
-  fu.input('b');fu.step(0);clickFarm(913,610);fu.step(0);clickFarm(590,110);fu.step(0);
+  fu.input('b');fu.step(0);clickFarm(913,610);fu.step(0);clickFarm(695,110);fu.step(0);
   check(fu.getState().buildMode==='farm-remove','farm palette opens removal tool');
   const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
   clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
@@ -1622,8 +1622,8 @@ function runTests(html,log,artSource=''){
   {
   // The production source is unmodified here: unlocks must be earned, not
   // inherited from the preceding acquired-knowledge regression fixtures.
-  store.clear();const researchUI=boot(false),ru=researchUI.game,canvas=researchUI.doc.getElementById('game');
-  const clickResearch=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
+  store.clear();const techUI=boot(false),ru=techUI.game,canvas=techUI.doc.getElementById('game');
+  const clickTech=(x,y)=>canvas.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
   ru.setSpeed(0);
   check(ru.developmentState().unlocked.length===0&&ru.developmentState().categories.every(c=>c.balance===0),'actual new game starts with locked technology and zero points');
   const start=ru.getState().player;let mill=null;
@@ -1632,27 +1632,28 @@ function runTests(html,log,artSource=''){
     if(ru.canPlaceBuild('mill',x,y).accepted)mill={x,y};
   }
   check(!!mill&&ru.canPlaceBuild('bed',mill.x,mill.y).reason==='TECH_REQUIRED','actual placement gate rejects a new bed');
-  ru.input('b');ru.step(0);clickResearch(693,550);ru.step(0);
-  check(ru.getState().buildMode==='bed'&&!ru.canPlaceBuild('bed',mill.x,mill.y).accepted,'starter bed retains its fixed location before furniture research');
-  clickResearch(913,610);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
+  ru.input('b');ru.step(0);clickTech(693,550);ru.step(0);
+  check(ru.getState().buildMode==='bed'&&!ru.canPlaceBuild('bed',mill.x,mill.y).accepted,'starter bed retains its fixed location before furniture unlock');
+  clickTech(945,610);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
   ru.input('escape');
   const planned=ru.placeBuild('mill',mill.x,mill.y);check(planned.accepted&&ru.save(),'unlocked mill blueprint saves');
   const fixture=JSON.parse(store.get(saveKey)),plot=fixture.colony.plots.find(p=>p.id===planned.id);
   plot.status='built';plot.progress=12;fixture.colony.inventory.created.wood+=6;fixture.colony.inventory.consumed.wood+=6;
   fixture.colony.pawns.forEach(p=>{for(const k of Object.keys(p.priorities))p.priorities[k]=0;p.cleanEnabled=false;});
   store.set(saveKey,JSON.stringify(fixture));check(ru.load(),'paid mill fixture without any earned research points');
-  ru.input('c');ru.step(0);clickResearch(810,292);ru.step(0);clickResearch(702,675);ru.step(0);
-  check(ru.getState().developmentTab,'actual person tab opens development and research screen');
-  clickResearch(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
-  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory==='build','actual category research start');
-  clickResearch(206,675);ru.step(0);clickResearch(1125,327);ru.step(0);
-  check(ru.workState().residents[0].priorities.research===1,'actual tenth work cell enables research');
-  clickResearch(702,675);ru.step(0);check(ru.getState().developmentTab,'work screen opens development');
-  ru.setSpeed(6);for(let i=0;i<25&&!ru.developmentState().technologies[0].affordable;i++)ru.step(60);
-  ru.setSpeed(0);check(ru.developmentState().technologies[0].affordable&&ru.developmentState().researchEarned.build>=8,'real research job earns enough building points');
-  clickResearch(880,294);ru.step(0);
+  ru.input('c');ru.step(0);clickTech(810,292);ru.step(0);clickTech(702,675);ru.step(0);
+  check(ru.getState().developmentTab,'actual person tab opens skill tree');
+  clickTech(880,294);ru.step(0);check(ru.developmentState().unlocked.length===0,'insufficient-point technology button stays locked');
+  check(!ru.workState().columns.some(c=>c.id==='research')&&!ru.setResearch,'no workstation command or priority column');
+  ru.setSpeed(6);ru.step(300);ru.setSpeed(0);
+  check(!ru.developmentState().workEarned.build,'idle mill provides no credit');
+  ru.save();const funded=JSON.parse(store.get(saveKey));funded.colony.development.workEarned.build=8;
+  store.set(saveKey,JSON.stringify(funded));check(ru.load(),'credit fixture for the spend control');
+  if(!ru.getState().developmentTab)ru.input('t');
+  ru.step(0);clickTech(693,294);ru.step(0);
+  check(!ru.developmentState().unlocked.length,'selecting a node alone does not spend points');
+  clickTech(440,420);ru.step(0);
   check(ru.developmentState().unlocked.includes('furniture')&&ru.developmentState().spent.build===8,'actual unlock button spends points and enables furniture');
-  clickResearch(1010,294);ru.step(0);check(ru.developmentState().researchCategory===null&&!ru.developmentState().workers.length,'actual research stop releases the workstation');
   check(ru.save(),'development and technology save');
   const raw=store.get(saveKey),loaded=boot(false).game;
   check(loaded.save()&&store.get(saveKey)===raw&&loaded.developmentState().unlocked.includes('furniture'),'unmodified game restores earned technology and ledger');
@@ -1676,8 +1677,8 @@ function runTests(html,log,artSource=''){
     clickMed(630,452);mg.step(0);
     check(mg.medicalState().people[0].order?.mode==='prosthetic'&&mg.medicalState().people[0].order?.part==='leftLeg','actual prosthesis button queues selected limb');
     clickMed(375,518);mg.step(0);check(mg.medicalState().people[0].resting,'actual recuperation button stops ordinary work');
-    clickMed(206,675);mg.step(0);clickMed(1202,386);mg.step(0);
-    check(mg.workState().residents[1].priorities.doctor===1,'actual eleventh work cell enables doctor');
+    clickMed(206,675);mg.step(0);clickMed(1125,386);mg.step(0);
+    check(mg.workState().residents[1].priorities.doctor===1,'actual tenth work cell enables doctor');
     clickMed(826,675);mg.step(0);check(mg.getState().medicalTab,'work screen opens medical management');
     const pause=JSON.stringify(mg.medicalState());mg.step(60);check(JSON.stringify(mg.medicalState())===pause,'paused medical view never advances treatment');
     mg.setSpeed(6);for(let i=0;i<30&&mg.medicalState().prostheses===0;i++)mg.step(60);

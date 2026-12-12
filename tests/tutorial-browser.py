@@ -77,7 +77,7 @@ def play(browser, url, touch, realtime):
     assert page.evaluate("""() => {
       const g=__game, s=g.colonyState();
       return ['bed','mill'].every(k=>s.plots.some(p=>p.kind===k&&p.status==='built')) &&
-        g.developmentState().unlocked.includes('wheat_cultivation') && !g.developmentState().researchCategory &&
+        g.developmentState().unlocked.includes('wheat_cultivation') && g.developmentState().workEarned.medical>=7.999999 && !g.setResearch &&
         g.farmingState().tiles.length>0 && s.stock.grain>=6 && g.campaignState().waves===0 &&
         JSON.parse(localStorage.getItem('grit-land-pixel-save-v19')).lesson==='done';
     }""")
