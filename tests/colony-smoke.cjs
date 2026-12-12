@@ -1325,8 +1325,8 @@ function runTests(html,log,artSource=''){
   const clickBuild=(x,y,button=0)=>bc.handlers.pointerdown({button,clientX:x,clientY:y,shiftKey:false});
   bu.setSpeed(0);bu.input('c');bu.step(0);clickBuild(454,675);bu.step(0);
   clickBuild(330,675);bu.step(0);
-  check(bu.getState().buildMode==='wall'&&!bu.getState().colonyOpen,'free-building button opens world placement palette');
-  clickBuild(589,112);bu.step(0);
+  check(bu.getState().buildMode==='catalog'&&!bu.getState().colonyOpen,'free-building button opens world placement palette');
+  clickBuild(578,545);bu.step(0);
   check(bu.getState().buildMode==='floor','world palette selects floor tool');
   const wp=bu.getState().player;
   const candidateTiles=[];
@@ -1343,7 +1343,7 @@ function runTests(html,log,artSource=''){
   check(bu.save(),'full game saves arbitrary building position');
   const freeRaw=store.get(saveKey),freeReload=boot().game;
   check(freeReload.save()&&store.get(saveKey)===freeRaw&&freeReload.colonyState().plots.some(p=>p.id===fp.id),'arbitrary blueprint survives full game save and reload');
-  clickBuild(813,112);bu.step(0);clickBuild(ft.p.x,ft.p.y);bu.step(0);
+  clickBuild(1040,530);bu.step(0);clickBuild(ft.p.x,ft.p.y);bu.step(0);
   check(bu.getState().buildMode==='remove'&&!bu.colonyState().plots.some(p=>p.id===fp.id),'world removal tool cancels chosen blueprint');
   clickBuild(ft.p.x,ft.p.y,2);
   check(bu.getState().buildMode===null&&bu.getState().player.pathLength===0,'right click exits build mode without issuing traveller movement');
@@ -1352,7 +1352,7 @@ function runTests(html,log,artSource=''){
   // Stockpile tools are actual map input, with a two-corner preview and removal.
   store.clear();const stockUI=boot(),su=stockUI.game,sc=stockUI.doc.getElementById('game');
   const clickStock=(x,y)=>sc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  su.setSpeed(0);su.input('b');su.step(0);clickStock(380,148);su.step(0);
+  su.setSpeed(0);su.input('b');su.step(0);clickStock(348,610);su.step(0);
   check(su.getState().buildMode==='stockpile','stockpile designation tool is available in building palette');
   let pair=null;const pos=su.getState().player;
   for(let y=Math.floor(pos.y)-7;y<=Math.floor(pos.y)+7&&!pair;y++)for(let x=Math.floor(pos.x)-7;x<=Math.floor(pos.x)+6&&!pair;x++){
@@ -1368,7 +1368,7 @@ function runTests(html,log,artSource=''){
   check(su.save(),'full game can save designated stockpile');
   const zoneGameRaw=store.get(saveKey),zoneReload=boot().game;
   check(zoneReload.save()&&store.get(saveKey)===zoneGameRaw&&zoneReload.stockpileState().cells.length===2,'full-game stockpile saves and reloads exactly');
-  clickStock(540,148);su.step(0);clickStock(pair.a.x,pair.a.y);
+  clickStock(465,610);su.step(0);clickStock(pair.a.x,pair.a.y);
   check(su.stockpileState().zones.length===0,'map removal tool deletes selected stockpile area');
   su.input('escape');check(su.getState().buildMode===null&&su.getState().zoneAnchor===null,'exit cancels any in-progress corner preview');
   // Full-game save, pause, health HUD and recovery progression.
@@ -1392,7 +1392,7 @@ function runTests(html,log,artSource=''){
   // priority editing, highlighting and exact save.
   store.clear();const dirtUI=boot(),du=dirtUI.game,dc=dirtUI.doc.getElementById('game');
   const clickDirt=(x,y)=>dc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  du.setSpeed(0);du.input('b');du.step(0);clickDirt(820,148);du.step(0);
+  du.setSpeed(0);du.input('b');du.step(0);clickDirt(790,610);du.step(0);
   check(du.getState().buildMode==='clean-a','building palette opens cleaning area tool');
   let areaPair=null;const dp=du.getState().player;
   for(let y=Math.floor(dp.y)-7;y<=Math.floor(dp.y)+7&&!areaPair;y++)for(let x=Math.floor(dp.x)-7;x<=Math.floor(dp.x)+6&&!areaPair;x++){
@@ -1428,7 +1428,7 @@ function runTests(html,log,artSource=''){
   check(du.getState().workTab,'work matrix is open for cleaning permission');
   clickDirt(894,368);du.step(0);
   check(!du.workState().residents[1].cleanEnabled&&du.workState().residents[0].cleanEnabled,'independent cleaning ON/OFF button changes only chosen resident');
-  du.input('c');du.input('b');du.step(0);clickDirt(820,148);du.step(0);clickDirt(880,110);du.step(0);
+  du.input('c');du.input('b');du.step(0);clickDirt(790,610);du.step(0);clickDirt(880,110);du.step(0);
   check(du.getState().buildMode==='clean-manual','cleaning palette opens single tile manual tool');
   check(!du.getState().cleanWorkerId,'cleaning palette cannot issue forced jobs to residents');
   clickDirt(areaPair.a.x,areaPair.a.y);du.step(0);
@@ -1444,7 +1444,7 @@ function runTests(html,log,artSource=''){
   // Actual game UI: farm rectangle, independent priority, pause and reload.
   store.clear();const farmUI=boot(),fu=farmUI.game,fc=farmUI.doc.getElementById('game');
   const clickFarm=(x,y)=>fc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  fu.setSpeed(0);fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);
+  fu.setSpeed(0);fu.input('b');fu.step(0);clickFarm(913,610);fu.step(0);
   check(fu.getState().buildMode==='farm-add','building palette opens wheat field tool');
   let farmPair=null;const fp=fu.getState().player;
   for(let y=Math.floor(fp.y)-7;y<=Math.floor(fp.y)+7&&!farmPair;y++)for(let x=Math.floor(fp.x)-7;x<=Math.floor(fp.x)+6&&!farmPair;x++){
@@ -1469,7 +1469,7 @@ function runTests(html,log,artSource=''){
   check(farmReload.save()&&store.get(saveKey)===farmRaw,'root save restores farmland and worker priorities exactly');
   const corrupt=JSON.parse(farmRaw);corrupt.colony.farming.tiles[0].exposure=45;store.set(saveKey,JSON.stringify(corrupt));
   check(!farmReload.load()&&JSON.stringify(farmReload.farmingState())===frozenFarm,'full game rejects invalid farm exposure atomically');
-  fu.input('b');fu.step(0);clickFarm(990,148);fu.step(0);clickFarm(590,110);fu.step(0);
+  fu.input('b');fu.step(0);clickFarm(913,610);fu.step(0);clickFarm(590,110);fu.step(0);
   check(fu.getState().buildMode==='farm-remove','farm palette opens removal tool');
   const ra=fu.worldToScreen(farmPair.x+.5,farmPair.y+.5),rb=fu.worldToScreen(farmPair.x+1.5,farmPair.y+.5);
   clickFarm(ra.x,ra.y);clickFarm(rb.x,rb.y);fu.step(0);
@@ -1480,7 +1480,7 @@ function runTests(html,log,artSource=''){
   // Real palette, order clicks, personal production priority, and root save.
   store.clear();const productionUI=boot(),pu=productionUI.game,pc=productionUI.doc.getElementById('game');
   const clickProd=(x,y)=>pc.handlers.pointerdown({button:0,clientX:x,clientY:y,shiftKey:false});
-  pu.setSpeed(0);pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  pu.setSpeed(0);pu.input('b');pu.step(0);clickProd(1030,610);pu.step(0);
   check(pu.getState().buildMode==='prod-menu','construction palette opens food production tools');
   const pp=pu.getState().player,cells=[];
   for(let y=Math.floor(pp.y)-7;y<=Math.floor(pp.y)+7&&cells.length<2;y++)for(let x=Math.floor(pp.x)-7;x<=Math.floor(pp.x)+7&&cells.length<2;x++){
@@ -1489,13 +1489,13 @@ function runTests(html,log,artSource=''){
   }
   check(cells.length===2,'two visible legal production locations');
   clickProd(360,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
-  clickProd(473,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
+  clickProd(927,550);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
   check(pu.productionState().stations.length===2&&pu.productionState().stations.every(p=>p.status==='planned'),'actual map places two construction blueprints');
   check(pu.save(),'production blueprint save');
   const ps=JSON.parse(store.get(saveKey));fixtureStock(ps.colony,'grain',8);fixtureStock(ps.colony,'wood',10);
   for(const p of ps.colony.plots.filter(p=>['mill','oven'].includes(p.kind))){const cost=p.kind==='mill'?6:8;p.status='built';p.progress=p.kind==='mill'?12:16;ps.colony.inventory.created.wood+=cost;ps.colony.inventory.consumed.wood+=cost;}
   store.set(saveKey,JSON.stringify(ps));check(pu.load(),'built station fixture uses paid construction ledger');
-  pu.input('b');pu.step(0);clickProd(380,178);pu.step(0);
+  pu.input('b');pu.step(0);clickProd(1030,610);pu.step(0);
   clickProd(580,111);pu.step(0);clickProd(cells[0].p.x,cells[0].p.y);pu.step(0);
   clickProd(690,111);pu.step(0);clickProd(cells[1].p.x,cells[1].p.y);pu.step(0);
   check(pu.productionState().batches.length===2&&pu.productionState().batches.map(b=>b.recipe).join(',')==='mill,bake','actual map queues one batch at each station');
@@ -1632,9 +1632,9 @@ function runTests(html,log,artSource=''){
     if(ru.canPlaceBuild('mill',x,y).accepted)mill={x,y};
   }
   check(!!mill&&ru.canPlaceBuild('bed',mill.x,mill.y).reason==='TECH_REQUIRED','actual placement gate rejects a new bed');
-  ru.input('b');ru.step(0);clickResearch(480,111);ru.step(0);
-  check(ru.getState().buildMode!=='bed','locked bed palette does not enter placement mode');
-  clickResearch(990,148);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
+  ru.input('b');ru.step(0);clickResearch(693,550);ru.step(0);
+  check(ru.getState().buildMode==='bed'&&!ru.canPlaceBuild('bed',mill.x,mill.y).accepted,'starter bed retains its fixed location before furniture research');
+  clickResearch(913,610);ru.step(0);check(ru.getState().buildMode!=='farm-add','locked wheat palette does not enter field mode');
   ru.input('escape');
   const planned=ru.placeBuild('mill',mill.x,mill.y);check(planned.accepted&&ru.save(),'unlocked mill blueprint saves');
   const fixture=JSON.parse(store.get(saveKey)),plot=fixture.colony.plots.find(p=>p.id===planned.id);

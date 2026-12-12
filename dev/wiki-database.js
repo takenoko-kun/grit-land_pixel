@@ -54,12 +54,12 @@ function make(game,state,dev,articles,wardrobe){
     ['品目','座標','残量','上限','住民1回','主人公1回'],dev.sites.map(s=>row([labels[s.kind],Math.floor(s.x)+', '+Math.floor(s.y),s.amount,s.max,
       gather.find(v=>v[0]===(s.kind==='water'?'採水':labels[s.kind]))[2],s.kind==='food'?6:8],materials[s.kind][2],materials[s.kind][3],'item:'+s.kind)));
   const structures={
-    wall:['部屋の囲い・防衛','B → 木壁。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
+    wall:['部屋の囲い・防衛','B → 木壁。地面をドラッグして離すと連続配置できます。赤い×は除外されます。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
     door:['部屋の出入口','B → 木扉。開いていても部屋の境界になります。閉めるには扉のマスと移動予約を空けます。','work-doors'],
     floor:['清掃しやすい床','設備とは別の層に置けます。設備を残すときは「床のみ撤去」を選びます。','work-demolish'],
-    bed:['休息・救助','最初の固定枠は 建物（N）から指示可能。自由配置には建築の「家具作り」が必要です。','work-bed'],
-    mill:['研究・製粉','B → 食品生産。製粉と研究は同じ台を共用します。研究停止で台を空けるか、2台目を建てましょう。','work-research'],
-    oven:['乾燥パン','B → 食品生産。建てるだけなら未習得でも可能です。使用には生産の「製パン」が必要です。','work-bread']
+    bed:['休息・救助','最初の固定枠は 施工（N）から指示可能。自由配置には建築の「家具作り」が必要です。','work-bed'],
+    mill:['研究・製粉','B → 製粉台。製粉と研究は同じ台を共用します。研究停止で台を空けるか、2台目を建てましょう。','work-research'],
+    oven:['乾燥パン','B → かまど。建てるだけなら未習得でも可能です。使用には生産の「製パン」が必要です。','work-bread']
   };
   sheet(base,'buildings','建築物','build','木材と基準作業時間を比較できます。移動・運搬時間は含みません。行を開くと複数棟の材料を計算できます。',
     ['建築物','木材','施工','解体','完成数','用途'],Object.entries(dev.defs).map(([k,b])=>{
@@ -230,7 +230,7 @@ function make(game,state,dev,articles,wardrobe){
   }
   const route=[
     ['備蓄を回す','初日','仕事（Z）で食料・採水と運搬を確認。食料と飲水が備蓄に戻るまで、研究や大きな工事は控えます。','食料 '+c.stock.food+' ／ 飲水 '+c.stock.water,'work-priority','items'],
-    ['最初の寝床を作る','初日','木材6が集まったら 建物（N）。最初の固定枠は家具作りを習得する前から使えます。','使用できる寝床 '+built('bed')+'台','work-bed','buildings'],
+    ['最初の寝床を作る','初日','木材6が集まったら 施工（N）。最初の固定枠は家具作りを習得する前から使えます。','使用できる寝床 '+built('bed')+'台','work-bed','buildings'],
     ['製粉台で農業を研究','生産','木材6で製粉台を作り、1人の研究優先度を1に。農業8 ptで小麦栽培を習得します。','製粉台 '+built('mill')+'台 ／ 小麦栽培 '+(learned('wheat_cultivation')?'習得済み':'未習得'),'work-research','tech'],
     ['小麦をパンに変える','生産','農業担当で小麦を育てます。製パンを習得し、かまどを建て、研究を止めて製粉を開始します。小麦2と木材1から食料4が目安です。','小麦畑 '+c.farmingView.tiles.length+'マス ／ 製パン '+(learned('baking')?'習得済み':'未習得'),'work-bread','recipes'],
     ['最初の襲撃に備える','防衛','襲撃が来たら、どの段階でも防衛を優先。時間が止まっている間に住民の配置を決め、撃退後は徴兵を解除して治療を確認します。','襲撃 '+run.waves+'回 ／ 住民 '+run.living+'人','fight-pause','difficulty'],
