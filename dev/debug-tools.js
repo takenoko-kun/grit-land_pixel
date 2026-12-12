@@ -219,7 +219,18 @@ function createAnimalArt(doc){
 const ITEM_STUDIES=Object.freeze([
  ['axe','斧','作業道具','chop-0','woodmetal'],['pick','つるはし','作業道具','mine-1','woodmetal'],['hammer','金槌','作業道具','hammer-2','woodmetal'],['broom','ほうき','作業道具','sweep-3','straw'],['sickle','鎌','作業道具','harvest-4','woodmetal'],['cup','飲用杯','作業道具','drink-4','cup'],
  ['club','棍棒','装備試作',null,'leather'],['sword','剣','装備試作',null,'woodmetal'],['bow','弓','装備試作',null,'leather'],['shield','木の盾','装備試作',null,'leather'],['helmet','鉄兜','装備試作','wardrobe:linen/helmet','metal'],['plate','鉄の胸甲','装備試作','wardrobe:linen/none/plate/none','metal'],
- ['bread','パン','食品試作',null,'bread'],['meat','肉','食品試作',null,'meat'],['wool','羊毛','素材試作',null,'wool'],['leather','革','素材試作',null,'leather'],['ore','鉱石','素材試作',null,'ore']
+ ['bread','パン','食品試作',null,'bread'],['meat','肉','食品試作',null,'meat'],['wool','羊毛','素材試作',null,'wool'],['leather','革','素材試作',null,'leather'],['ore','鉱石','素材試作',null,'ore'],
+ ['seed-pouch','種袋','作業道具','sow-2','straw'],
+ ['cloth-bolt','布地','素材試作',null,'wool'],['iron-ingot','鉄インゴット','素材試作',null,'metal'],
+ ['linen-vest','亜麻の作業着','衣服試作','wardrobe:linen/none','wardrobe:linen'],
+ ['wool-coat','羊毛の上着','衣服試作','wardrobe:wool/none','wardrobe:wool'],
+ ['leather-vest','革の胴衣','衣服試作','wardrobe:leather/none','wardrobe:leather'],
+ ['mail-shirt','鎖帷子','防具試作','wardrobe:mail/none','wardrobe:mail'],
+ ['cloth-cap','布の頭巾','頭部試作','wardrobe:linen/cap','wardrobe:cap'],
+ ['wide-hat','つば広の帽子','頭部試作','wardrobe:linen/brim','wardrobe:brim'],
+ ['quilt-armor','布の胸当て','防具試作','wardrobe:linen/none/quilt/none','wardrobe:quilt'],
+ ['mantle','短い肩掛け','外套試作','wardrobe:linen/none/none/mantle','wardrobe:mantle'],
+ ['travel-cloak','旅の外套','外套試作','wardrobe:linen/none/none/travel','wardrobe:travel']
 ].map(Object.freeze));
 const ITEM_STUDY_INKS=Object.freeze({
  woodmetal:['#49392f','#694b38','#b38355','#e0dfc4','#b4bdb5','#7b8682'],
@@ -256,9 +267,36 @@ function studyMask(id){
  else if(id==='wool'){for(const [x,y] of [[5,6],[9,5],[11,8],[5,10],[9,11]])oval(x,y,4,3,'m');for(const [x,y] of [[4,4],[8,3],[10,7],[4,8],[8,9]])line(x,y,x+2,y,'h');}
  else if(id==='leather'){for(let y=3;y<14;y++){const w=y<6||y>11?12:8;rect(8-Math.floor(w/2),y,w,1,'o');rect(9-Math.floor(w/2),y,w-2,1,y%3?'m':'h');}rect(6,3,4,2,'.');rect(6,12,4,2,'.');}
  else if(id==='ore'){oval(8,8,6,5,'m');line(5,5,10,5,'h');rect(5,7,2,2,'a');rect(10,9,2,2,'a');dot(6,7,'b');dot(11,9,'b');}
+
+ else if(id==='seed-pouch'){rect(6,2,4,2,'h');rect(5,4,6,2,'s');oval(8,10,5,5,'m');line(5,7,5,12,'h');rect(7,8,2,2,'a');dot(9,11,'h');}
+ else if(id==='cloth-bolt'){rect(2,4,12,9,'o');rect(3,5,10,7,'m');rect(3,5,8,2,'h');rect(11,5,3,7,'s');rect(12,6,2,5,'h');rect(12,7,1,3,'o');}
+ else if(id==='iron-ingot'){for(let y=6;y<12;y++){const x=y<8?9-y:1,w=16-2*x;rect(x,y,w,1,'o');if(w>2)rect(x+1,y,w-2,1,y<8?'h':y<10?'m':'s');}line(3,7,11,7,'h');}
+ else if(['linen-vest','wool-coat','leather-vest','mail-shirt','quilt-armor'].includes(id)){
+  const sleeve=id==='linen-vest'||id==='wool-coat'||id==='mail-shirt';
+  rect(5,2,6,3,'o');rect(6,2,4,2,'.');
+  rect(3,4,10,4,'o');rect(4,5,8,3,'h');
+  if(sleeve){rect(1,4,3,5,'o');rect(2,5,2,3,'m');rect(12,4,3,5,'o');rect(12,5,2,3,'s');}
+  rect(4,7,8,7,'o');rect(5,7,6,6,'m');
+  if(id==='linen-vest'){rect(6,8,4,5,'a');rect(6,8,1,5,'b');}
+  else if(id==='wool-coat'){line(7,7,7,12,'s');for(let y=8;y<13;y+=2)dot(8,y,'a');}
+  else if(id==='leather-vest'){line(5,8,10,12,'h');rect(5,11,6,2,'s');}
+  else if(id==='mail-shirt'){for(let y=7;y<13;y++)for(let x=5;x<11;x++)if((x+y)%2===0)dot(x,y,'h');rect(5,11,6,1,'a');}
+  else{for(let y=7;y<13;y++)for(let x=5;x<11;x++)if((x-y)%3===0||(x+y)%3===0)dot(x,y,'s');rect(5,12,6,1,'a');}
+ }
+ else if(id==='cloth-cap'){oval(8,7,6,5,'m');rect(3,8,10,4,'m');rect(5,9,6,3,'.');rect(3,9,2,4,'s');rect(11,9,2,4,'s');line(4,5,8,3,'h');}
+ else if(id==='wide-hat'){oval(8,6,4,4,'m');line(6,3,9,3,'h');rect(4,7,8,2,'a');oval(8,10,7,2,'m');line(2,10,12,10,'h');}
+ else if(id==='mantle'||id==='travel-cloak'){
+  const end=id==='mantle'?10:15;
+  for(let y=2;y<end;y++){const w=y<5?4+(y-2)*3:y<9?11:id==='mantle'?12:Math.min(14,10+Math.floor((y-8)/2)),x=8-Math.floor(w/2);rect(x,y,w,1,'o');if(w>2)rect(x+1,y,w-2,1,y<5?'h':'m');if(y>4&&y<end-1){dot(8,y,'s');if(y%3===0)dot(x+2,y,'h');}}
+  rect(6,2,4,2,'.');dot(8,5,'a');if(id==='travel-cloak')rect(7,13,2,2,'.');
+ }
  return Array.from({length:16},(_,i)=>px.slice(i*16,i*16+16).join('')).join(' ');
 }
-function itemStudies(runtime){return ITEM_STUDIES.map(([id,name,category,pose,palette])=>({id,name,category,pose,spec:runtime.itemSpec(id,name,ITEM_STUDY_INKS[palette],studyMask(id))}));}
+function itemStudies(runtime){return ITEM_STUDIES.map(([id,name,category,pose,palette])=>{
+ const wardrobe=palette.startsWith('wardrobe:')?[...WARDROBE_BODIES,...WARDROBE_HEADS,...WARDROBE_ARMORS,...WARDROBE_CLOAKS].find(s=>s.id===palette.slice(9)):null;
+ const ink=wardrobe?[...wardrobe.palette,'#a4825b','#6f503a']:ITEM_STUDY_INKS[palette];
+ return {id,name,category,pose,spec:runtime.itemSpec(id,name,ink,studyMask(id))};
+});}
 
 const WARDROBE_BODIES=Object.freeze([
  {id:'none',name:'元の服',detail:'採用済みの服・外見'},
@@ -544,7 +582,7 @@ const css=[
  '.dev-individual-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.dev-individual-visual{height:184px;display:flex;align-items:center;justify-content:center;gap:5px;background:#2c4534;border-radius:4px}.dev-individual-visual canvas{width:144px;height:168px;image-rendering:pixelated;cursor:default}.dev-motion-grid{display:grid;grid-template-columns:repeat(8,minmax(64px,1fr));gap:6px;margin:8px 0;overflow:auto}.dev-motion-grid figure{margin:0;text-align:center;background:#263c2e;border:1px solid #4b6651;border-radius:4px;padding:5px 0}.dev-motion-grid canvas{display:block;width:96px;height:112px;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:auto;cursor:default}.dev-motion-grid figcaption{font-size:11px;color:#d9e0cd}',
  '.dev-animal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.dev-animal-card canvas{display:block;width:144px;height:128px;max-width:100%;object-fit:contain;margin:auto;background:#2b4131;border-radius:4px;image-rendering:pixelated;cursor:default}.dev-animal-card h3{font-size:14px}.dev-animal-card p{font-size:12px}.dev-animal-card button{width:100%}.dev-animal-compare{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.dev-animal-compare figure{margin:0;text-align:center}.dev-animal-compare canvas{width:216px;height:192px;max-width:100%;image-rendering:pixelated;background:#2b4131;cursor:default}.dev-animal-compare figcaption{font-size:12px;color:#c5d2bd}.dev-animal-motion canvas{width:144px;height:128px}',
  '.dev-wardrobe-compare{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;background:#263d30;border:1px solid #4b6651;border-radius:5px;padding:8px}.dev-wardrobe-compare figure{margin:0;text-align:center}.dev-wardrobe-compare canvas{display:block;width:144px;height:168px;image-rendering:pixelated;max-width:100%;margin:auto}.dev-wardrobe-compare figcaption{font-size:12px;color:#d9e0cd}.dev-wardrobe-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px}.dev-wardrobe-card canvas{display:block;width:96px;height:112px;max-width:100%;image-rendering:pixelated;margin:auto;background:#304536;border-radius:4px}.dev-wardrobe-card p{font-size:12px}#wardrobe-studies select,#wardrobe-studies button{min-height:44px}',
- '.dev-item-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px}.dev-item-pair{display:flex;align-items:center;justify-content:space-around;gap:5px;flex-wrap:wrap}.dev-item-pair figure{margin:0;text-align:center}.dev-item-pair canvas{display:block;image-rendering:pixelated;background:#2b4131;border-radius:4px;margin:auto;cursor:default}.dev-item-pair canvas[data-item-icon],.dev-item-pair canvas[data-item-study]{width:64px;height:64px}.dev-item-pair canvas[data-item-stack]{width:96px;height:auto}.dev-item-pair canvas[data-item-carry],.dev-item-pair canvas[data-item-pose]{width:72px;height:84px}.dev-item-pair figcaption{font-size:11px;color:#c7d5bf}',
+ '.dev-item-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px}.dev-item-pair{display:flex;align-items:center;justify-content:space-around;gap:5px;flex-wrap:wrap}.dev-item-pair figure{margin:0;text-align:center}.dev-item-pair canvas{display:block;image-rendering:pixelated;background:#2b4131;border-radius:4px;margin:auto;cursor:default}.dev-item-pair canvas[data-item-icon],.dev-item-pair canvas[data-item-study]{width:64px;height:64px}.dev-item-pair canvas[data-item-stack]{width:96px;height:auto}.dev-item-pair canvas[data-item-study-ground]{width:64px;height:48px}.dev-item-pair canvas[data-item-carry],.dev-item-pair canvas[data-item-pose]{width:72px;height:84px}.dev-item-pair figcaption{font-size:11px;color:#c7d5bf}',
  '.dev-light-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.dev-light-pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}.dev-light-pair figure{margin:0;text-align:center}.dev-light-pair canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#182b35;border:1px solid #41564b}.dev-light-pair figcaption{font-size:11px;color:#a8baad}.dev-season-card canvas{display:block;width:220px;height:auto;max-width:100%;margin:auto;image-rendering:pixelated;background:#273c2e;border:1px solid #455e4b}',
  '.dev-interior-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.dev-interior-room canvas{display:block;width:360px;height:auto;max-width:100%;image-rendering:pixelated;background:#304536;border:1px solid #455e4b;margin:auto}.dev-interior-room p{font-size:12px;color:#b7c9b7}',
  '.dev-building-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.dev-building-card canvas{width:168px;height:156px;max-width:100%;object-fit:contain;background:#273c2e;border:1px solid #455e4b;border-radius:4px;image-rendering:pixelated;cursor:default;margin:0 auto 8px}.dev-building-card h3{font-size:14px}.dev-building-card p{font-size:11px;margin:3px 0}',
@@ -662,7 +700,7 @@ function createWorkspace(game,doc,win){
   }
   function itemHTML(){
     const cell=(attr,id,w,h,label)=>'<canvas width="'+w+'" height="'+h+'" '+attr+'="'+esc(id)+'" aria-label="'+esc(label)+'"></canvas>';
-    return '<section class="dev-section" id="item-studies"><h2>物資・道具・装備の統一グラフィック</h2><p class="dev-muted">実物資6種はHUD・地面・在庫・運搬で共通の16×16px原画を使用。作業道具は既存の作業モーションと比較するアイコン案。装備・食品・素材の追加案はゲーム未連動です。</p><div class="dev-item-grid">'+runtime.ITEM_ART.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+' · 実物資</h3><div class="dev-item-pair"><figure>'+cell('data-item-icon',s.id,16,16,s.name+' アイコン')+'<figcaption>アイコン</figcaption></figure><figure>'+cell('data-item-stack',s.id,72,64,s.name+' 地面')+'<figcaption>地面（数量6）</figcaption></figure><figure>'+cell('data-item-carry',s.id,48,56,s.name+' 運搬')+'<figcaption>運搬</figcaption></figure></div></article>').join('')+'</div><h3>作業道具・装備・食品・素材の候補</h3><div class="dev-item-grid">'+itemCatalog.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+'</h3><p>'+esc(s.category)+' · '+(s.category==='作業道具'?'アイコン案／作業描画あり':'未実装')+'</p><div class="dev-item-pair"><figure>'+cell('data-item-study',s.id,16,16,s.name+' 試作アイコン')+'<figcaption>4倍表示</figcaption></figure>'+(s.pose?'<figure>'+cell('data-item-pose',s.id,48,56,s.name+' 描画比較')+'<figcaption>人物表示</figcaption></figure>':'')+'</div></article>').join('')+'</div></section>';
+    return '<section class="dev-section" id="item-studies"><h2>物資・道具・装備の統一グラフィック</h2><p class="dev-muted">実物資6種はHUD・地面・在庫・運搬で共通の16×16px原画を使用。作業道具は既存の作業モーションと比較するアイコン案。装備・食品・素材の追加案はゲーム未連動です。</p><div class="dev-item-grid">'+runtime.ITEM_ART.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+' · 実物資</h3><div class="dev-item-pair"><figure>'+cell('data-item-icon',s.id,16,16,s.name+' アイコン')+'<figcaption>アイコン</figcaption></figure><figure>'+cell('data-item-stack',s.id,72,64,s.name+' 地面')+'<figcaption>地面（数量6）</figcaption></figure><figure>'+cell('data-item-carry',s.id,48,56,s.name+' 運搬')+'<figcaption>運搬</figcaption></figure></div></article>').join('')+'</div><h3>作業道具・装備・食品・素材の候補</h3><div class="dev-item-grid">'+itemCatalog.map(s=>'<article class="dev-card"><h3>'+esc(s.name)+'</h3><p>'+esc(s.category)+' · '+(s.category==='作業道具'?'アイコン案／作業描画あり':'未実装')+'</p><div class="dev-item-pair"><figure>'+cell('data-item-study',s.id,16,16,s.name+' 試作アイコン')+'<figcaption>アイコン4倍</figcaption></figure><figure>'+cell('data-item-study-ground',s.id,32,24,s.name+' 現物試作')+'<figcaption>現物試作</figcaption></figure>'+(s.pose?'<figure>'+cell('data-item-pose',s.id,48,56,s.name+' 描画比較')+'<figcaption>人物表示</figcaption></figure>':'')+'</div></article>').join('')+'</div></section>';
   }
   function drawItemStudies(){
     if(active!=='buildings')return;
@@ -671,6 +709,7 @@ function createWorkspace(game,doc,win){
     for(const c of panel.querySelectorAll('canvas[data-item-stack]'))game.renderDeveloperBuilding(c.dataset.itemStack+'-stack',c);
     for(const c of panel.querySelectorAll('canvas[data-item-carry]')){const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);art.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right','carry-2','#f4efd7',c.dataset.itemCarry,p.bodyId,p);}
     for(const c of panel.querySelectorAll('canvas[data-item-study]')){const s=itemCatalog.find(s=>s.id===c.dataset.itemStudy),g=c.getContext('2d');g.clearRect(0,0,16,16);runtime.paintItem(g,s.spec);}
+    for(const c of panel.querySelectorAll('canvas[data-item-study-ground]')){const s=itemCatalog.find(s=>s.id===c.dataset.itemStudyGround),g=c.getContext('2d');g.clearRect(0,0,32,24);runtime.paintItem(g,s.spec,8,4);}
     for(const c of panel.querySelectorAll('canvas[data-item-pose]')){const s=itemCatalog.find(s=>s.id===c.dataset.itemPose),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
       if(s.pose.startsWith('wardrobe:'))wardrobeArt.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right','idle','#f4efd7',null,p.bodyId,p,s.pose.slice(9));
       else art.draw(g,p.faceId,ANCHOR_X,ANCHOR_Y,'front-right',s.pose,'#f4efd7',null,p.bodyId,p);

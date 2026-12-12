@@ -3219,6 +3219,7 @@ function drawFarmCrop(f,now){
   }
 }
 function drawFlourSack(x,y){
+  if(itemArt?.draw(ctx,'flour',x-8,y-15,characterLightTone(activeLight)))return;
   const shade=mixHex(color(C.wood2),color(C.stone2),.5),cloth=mixHex(color(C.wood3),color(C.white),.57),hi=mixHex(cloth,color(C.white),.36);
   poly([[x-3,y-12],[x+3,y-12],[x+2,y-9],[x+5,y-5],[x+5,y-1],[x+2,y+1],[x-4,y],[x-6,y-4],[x-3,y-9]],shade,color(C.wood0));
   poly([[x-2,y-9],[x+1,y-9],[x+3,y-5],[x+2,y-1],[x-3,y-1],[x-4,y-4]],cloth);

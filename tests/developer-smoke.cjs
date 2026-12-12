@@ -390,8 +390,8 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   {
     const kinds=runtime.ITEM_ART.map(s=>s.id),itemArt=runtime.createItemArt(a.doc),studies=dev.itemStudies(runtime),before=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
     check(kinds.length===6&&kinds.every(k=>Object.hasOwn(g.colonyState().stock,k)),'six shared resource icons match actual stock types');
-    check(studies.length===17&&new Set([...runtime.ITEM_ART,...studies.map(s=>s.spec)].map(s=>runtime.itemPixels(s).join('|'))).size===23,'23 distinct resource and prototype item masks');
-    check(panel.querySelectorAll('canvas[data-item-icon]').length===6&&panel.querySelectorAll('canvas[data-item-stack]').length===6&&panel.querySelectorAll('canvas[data-item-carry]').length===6&&panel.querySelectorAll('canvas[data-item-study]').length===17&&panel.querySelectorAll('canvas[data-item-pose]').length===8,'actual resource context previews and separate tool and equipment catalog');
+    check(studies.length===29&&new Set([...runtime.ITEM_ART,...studies.map(s=>s.spec)].map(s=>runtime.itemPixels(s).join('|'))).size===35,'35 distinct resource and prototype item masks');
+    check(panel.querySelectorAll('canvas[data-item-icon]').length===6&&panel.querySelectorAll('canvas[data-item-stack]').length===6&&panel.querySelectorAll('canvas[data-item-carry]').length===6&&panel.querySelectorAll('canvas[data-item-study]').length===29&&panel.querySelectorAll('canvas[data-item-pose]').length===18,'actual resource context previews and separate tool and equipment catalog');
     check(kinds.every(k=>{const sprite=itemArt.frame(k);return sprite.width===16&&sprite.height===16&&sprite.ops.every(o=>o.k!=='fillRect'||o.args[0]>=0&&o.args[1]>=0&&o.args[0]+o.args[2]<=16&&o.args[1]+o.args[3]<=16)&&pixelMap(sprite).some(Boolean);}), 'all native item sprites remain inside 16px cells');
     check(itemArt.frame('wood')===itemArt.frame('wood')&&itemArt.frame('wood','#8599b5')!==itemArt.frame('wood')&&itemArt.frame('sword')===null,'resource cache is light-specific and rejects prototype IDs');
     let total=0;
@@ -407,7 +407,12 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
     check(total===1536,'1536 actual resource carrying frames retain all six distinctions and foot anchors');
     const stackCards=panel.querySelectorAll('canvas[data-item-stack]');
     check(stackCards.every(c=>c.ops.some(o=>o.k==='drawImage'&&o.args[0]?.width===16&&o.args[0]?.height===16)),'actual ground previews use common item sprites');
-    check(studies.every(s=>!Object.hasOwn(g.colonyState().stock,s.id)),'prototype items do not become inventory kinds');
+    const loose=panel.querySelectorAll('canvas[data-item-study-ground]');
+    check(loose.length===29&&loose.every(c=>{const spec=studies.find(s=>s.id===c.dataset.itemStudyGround).spec,icon=panel.querySelectorAll('canvas[data-item-study]').find(d=>d.dataset.itemStudy===c.dataset.itemStudyGround),original=pixelMap(icon),px=pixelMap(c);return original.every((v,i)=>px[(Math.floor(i/16)+4)*32+8+i%16]===v)&&runtime.itemPixels(spec).some(Boolean);}), 'all 29 prototype loose items reuse exactly the same icon pixels');
+    check(studies.filter(s=>s.pose?.startsWith('wardrobe:')).length===11,'all eleven wardrobe designs have separate item icons and actual worn previews');
+    const oven=a.doc.createElement('canvas');oven.width=168;oven.height=156;
+    check(g.renderDeveloperBuilding('oven-ready',oven)&&oven.ops.some(o=>o.k==='drawImage'&&o.args[0]?.width===16&&o.args[0]?.height===16),'production station flour sack uses shared item sprite');
+    check(studies.every(s=>!Object.hasOwn(g.colonyState().stock,s.id)&&!itemArt.has(s.id)),'prototype items do not become inventory kinds');
     check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'item catalog leaves colony and time unchanged');
   }
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');

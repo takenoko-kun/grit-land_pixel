@@ -293,10 +293,12 @@ def review(browser, url, out):
               items.locator("canvas[data-item-stack]").count() == 6 and
               items.locator("canvas[data-item-carry]").count() == 6,
               "six real resources have icon, stack and carry comparisons")
-        check(items.locator("canvas[data-item-study]").count() == 17, "separate 17 provisional item graphics")
+        check(items.locator("canvas[data-item-study]").count() == 29 and
+              items.locator("canvas[data-item-study-ground]").count() == 29 and
+              items.locator("canvas[data-item-pose]").count() == 18, "29 provisional item graphics with loose and worn/work previews")
         check(items.locator("canvas[data-item-icon],canvas[data-item-study]").evaluate_all(
-              "(els)=>els.length===23&&new Set(els.map(c=>c.toDataURL())).size===23&&els.every(c=>c.width===16&&c.height===16)"),
-              "23 distinct native item images in Chromium")
+              "(els)=>els.length===35&&new Set(els.map(c=>c.toDataURL())).size===35&&els.every(c=>c.width===16&&c.height===16)"),
+              "35 distinct native item images in Chromium")
         check(items.locator("canvas[data-item-carry]").evaluate_all(
               "(els)=>new Set(els.map(c=>c.toDataURL())).size===6"),
               "actual six carrying previews have distinct pixels")
@@ -304,6 +306,8 @@ def review(browser, url, out):
         screenshot(page, "30-resource-item-comparison")
         items.locator("[data-item-study=shield]").scroll_into_view_if_needed()
         screenshot(page, "31-prototype-item-icons")
+        items.locator("[data-item-study=mail-shirt]").scroll_into_view_if_needed()
+        screenshot(page, "32-wardrobe-item-icons")
         check(page.locator("canvas[data-light-preview]").count() == 10, "five real lighting comparisons")
         check(page.locator("canvas[data-season-study]").count() == 4, "four developer-only seasonal design studies")
         page.locator("canvas[data-season-study=autumn]").scroll_into_view_if_needed()
