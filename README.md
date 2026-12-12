@@ -6,6 +6,12 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 ## ブラウザで遊ぶ
 
+[GitHub Pages で起動](https://takenoko-kun.github.io/grit-land_pixel/) ／ [文明の進め方と検証結果](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+
+開始時に難易度を選び、住民3人の集落を運営します。**J** または右の「文明」で世界・交易、暮らし、環境、攻城戦を開けます。**C** は集落管理、**B** は建築です。住民が増えたら PageUp / PageDown で一覧を切り替えられます。
+
+襲撃が起きると時間が止まります。住民を選んで **V** で徴兵し、右クリックで配置して Space で再開します。4回ごとの大規模戦闘に初めて勝つとクリアです。その後も続けられます。全拠点と遠征隊の住民を失ったら「入居者を待つ」で同じ世界に再出発できます。
+
 `node scripts/build-release.cjs` を実行し、生成された `dist/index.html` をブラウザで開くと、開発用タブのない単体版で遊べます。操作方法はタイトル画面で確認できます。セーブは同じブラウザ、同じ場所での再開を想定しています。
 
 [v0.16の画面比較と描画性能](docs/DESIGN_V016.md) ／ [デザインの進捗](docs/DESIGN_PROGRESS.md)
@@ -45,9 +51,12 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 - 開発版の負傷試験API `window.__game.demoInjury('settler-1','leftLeg',100)` で義肢対象の欠損を確認可能。
 - 住民をクリックまたは左ドラッグで選択し、Vキーで徴兵・解除。地面を右クリックして防衛位置を指定し、左端で装備と未徴兵時の対応（反撃・逃走・無視）を切り替えます。
 - 開発版の「試験襲撃」で敵が1人現れて自動停止します。赤い「敵」を右クリックすると自動徴兵して目標を指定します。Spaceで1倍再開。撃退後は「仕事に戻る」で解除します。試験中の負傷・死亡も保存されます。自動襲撃は次の工程です。
-- 保存はv18／集落v20。v17以前の記録を別スロットに残し、新規開始します。
+- 保存はv19／集落v21。v18以前の記録は別スロットに残ります。旧版からは新規開始となります。
 
 ## ドキュメント
+
+- [文明の進行・保存と再出発](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md) ／ [遠征・交易・農場](docs/PIXEL_SYSTEM_M6_PROGRESS.md) ／ [家族・家畜・交流](docs/PIXEL_SYSTEM_M7_PROGRESS.md)
+- [暦・水・部屋・防火](docs/PIXEL_SYSTEM_ENV_PROGRESS.md) ／ [城壁と攻城戦](docs/PIXEL_SYSTEM_M8_SIEGE_PROGRESS.md) ／ [多数の住民と通知](docs/PIXEL_SYSTEM_POPULATION_QA.md)
 
 - [M5 徴兵・防衛実装記録](docs/PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md) — 操作、試験襲撃、医療との連動、保存、検証結果。
 

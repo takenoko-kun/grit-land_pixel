@@ -19,6 +19,14 @@ on:
       - 'tests/body-smoke.cjs'
       - 'tests/medical-smoke.cjs'
       - 'tests/defense-smoke.cjs'
+      - 'tests/path-smoke.cjs'
+      - 'tests/population-smoke.cjs'
+      - 'tests/campaign-smoke.cjs'
+      - 'tests/raid-medical-smoke.cjs'
+      - 'tests/siege-smoke.cjs'
+      - 'tests/world-smoke.cjs'
+      - 'tests/life-smoke.cjs'
+      - 'tests/environment-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
   pull_request:
@@ -38,6 +46,14 @@ on:
       - 'tests/body-smoke.cjs'
       - 'tests/medical-smoke.cjs'
       - 'tests/defense-smoke.cjs'
+      - 'tests/path-smoke.cjs'
+      - 'tests/population-smoke.cjs'
+      - 'tests/campaign-smoke.cjs'
+      - 'tests/raid-medical-smoke.cjs'
+      - 'tests/siege-smoke.cjs'
+      - 'tests/world-smoke.cjs'
+      - 'tests/life-smoke.cjs'
+      - 'tests/environment-smoke.cjs'
       - 'tests/colony-smoke.cjs'
       - '.github/workflows/system-long-run.yml'
 
@@ -71,14 +87,33 @@ jobs:
         run: node tests/medical-smoke.cjs
       - name: Run defense and combat regression
         run: node tests/defense-smoke.cjs
-      - name: Run colony regression
-        run: node tests/colony-smoke.cjs
+      - name: Run colony regression and eight scheduled waves
+        run: node tests/colony-smoke.cjs --campaign
       - name: Run M4 research interruption and autonomy boundary
         run: node tests/m4-transitions.cjs
       - name: Run four-day M4 integration
         run: node tests/m4-integration.cjs
       - name: Run deterministic multi-day simulation
         run: node tests/system-long-run.cjs
+
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check campaigns, paths, populations and shared ownership
+        run: |
+          node tests/path-smoke.cjs
+          node tests/population-smoke.cjs
+          node tests/campaign-smoke.cjs
+          node tests/raid-medical-smoke.cjs
+          node tests/siege-smoke.cjs
+          node tests/world-smoke.cjs
+          node tests/life-smoke.cjs --population
+          node tests/environment-smoke.cjs
 
   natural-autonomy-year:
     runs-on: ubuntu-latest
