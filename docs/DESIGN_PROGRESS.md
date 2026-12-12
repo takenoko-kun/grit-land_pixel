@@ -391,3 +391,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-014](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で木と岩の接地点を奥の角寄りからマス中央へ移動。集落の森と採石場も接地範囲を調整。[採集マスの実画面](images/system/resource-centers.png)では右クリックの対象を金色で表示。Linux Chromiumの開発版・単一HTML版で3段階のズームと採掘後の選択を検証。Windows・スマートフォン実機は未確認。[5a38a6a](https://github.com/takenoko-kun/grit-land_pixel/commit/5a38a6ac592172aecf8d2fd7d28d6480a80671f6)
 
 [SYS-015](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で下部の「研究」を「技術」（T）に変更。技術ツリーは分野タブ、効果と費用、2列の習得経路を表示。[医療の実画面](images/system/practice-tree.png)。建物（B）に薬草畑を追加し、畑の描画で緑の葉と薄紫の花を区別。仕事の研究列を廃止。キャラクター・敵の描画素材に変更なし。Linux Chromiumで開発版・単一HTML版を検証。
+
+[SYS-016](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で「施工」を廃止し、下部を9項目に変更。建物（B）に指示件数を表示。[マップ上の建築操作](images/system/map-construction.png)では設計図の進捗と停止理由、右下に現場別の操作を表示。木扉は左クリックで開閉。キャラクターや建物の絵は変更なし。開発版と単一HTML版でマウスとタッチ操作を Linux Chromium で確認。Windows・スマートフォン実機は未確認。[19d7491](https://github.com/takenoko-kun/grit-land_pixel/commit/19d749128f07a337f13c2769ea85dbcd36f2d7a4)

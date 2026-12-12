@@ -25,12 +25,12 @@ def check(page, url, release):
         page.keyboard.press(key)
         return state()["menu"]
 
-    menus = ["集落", "仕事管理", "building", "建築管理", "在庫管理",
+    menus = ["集落", "仕事管理", "building", "在庫管理",
              "development", "medical", "地図", "記録", "settings"]
-    keys = [*"czbnkthmi", "Escape"]
+    keys = [*"czbkthmi", "Escape"]
     assert state()["badges"]["集落"][0] == 3
     for index, menu in enumerate(menus):
-        assert click(82 + index * 124, 675)["menu"] == menu, menu
+        assert click(89 + index * 1240/9, 675)["menu"] == menu, menu
     assert click(1198, 675)["menu"] == ""
     for key, menu in zip(keys, menus):
         assert press(key) == menu, key
@@ -39,7 +39,7 @@ def check(page, url, release):
     grid = state()["showGrid"]
     assert click(1190, 344)["showGrid"] != grid
     assert press("Escape") == ""
-    print("PASS: direct switching, all ten shortcuts, toggle, build grid")
+    print("PASS: direct switching, all nine shortcuts, toggle, build grid")
 
     for name, selector in (("world", "#journey"), ("relations", "[data-command=shop]"),
                            ("barn", ".barn-grid"), ("log", "#civil-lines"), ("civil", "#civil-title")):
@@ -57,9 +57,15 @@ def check(page, url, release):
     assert press("z") == "仕事管理"
     assert click(905, 183)["badges"]["仕事管理"][0] == "!"
     assert "仕事管理" not in click(905, 183)["badges"]
-    assert press("n") == "建築管理"
-    assert click(1140, 330)["badges"]["建築管理"][0] == 1
-    assert "建築管理" not in click(1140, 330)["badges"]
+    assert press("n") == "仕事管理"
+    assert press("b") == "building"
+    click(692,550)
+    assert click(745,500)["badges"]["building"][0] == 1
+    page.evaluate("__game.step(0)")
+    bed = next(p for p in state()['colony']['plots'] if p['kind']=='bed')
+    q = page.evaluate("p=>__game.worldToScreen(p.x,p.y)", bed)
+    assert bed['id'] in click(q['x'],q['y'])['selected']
+    assert 'building' not in click(1010,605)['badges']
     if not release:
         assert page.evaluate("__game.demoInjury('settler-1','leftLeg',10)")
         assert state()["badges"]["medical"][0] == 1
