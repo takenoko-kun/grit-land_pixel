@@ -6,9 +6,11 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 ## ブラウザで遊ぶ
 
-[GitHub Pages で起動](https://takenoko-kun.github.io/grit-land_pixel/) ／ **[Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki)** ／ [データベース](https://takenoko-kun.github.io/grit-land_pixel/#wiki-db) ／ [攻略チャート](https://takenoko-kun.github.io/grit-land_pixel/#wiki-chart) ／ [文明の進め方と検証結果](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+[GitHub Pages で起動](https://takenoko-kun.github.io/grit-land_pixel/) ／ **[チュートリアル](https://takenoko-kun.github.io/grit-land_pixel/#tutorial)** ／ **[Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki)** ／ [データベース](https://takenoko-kun.github.io/grit-land_pixel/#wiki-db) ／ [攻略チャート](https://takenoko-kun.github.io/grit-land_pixel/#wiki-chart) ／ [文明の進め方と検証結果](docs/PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
 
-初めてなら、上部の **Wiki → 最初の1日でやること** から始めてください。行き詰まったら「住民が働かない」「水が足りない」「研究 進まない」などを検索できます。ゲーム中にWikiを開くと時間が止まり、ホームの「いまの集落」に発生中の問題に応じた対処法が出ます。**ゲームへ戻る** で元の速度に戻ります。
+初めてなら、難易度「穏やか」を選んで **チュートリアルで始める** を押してください。金色の枠とひし形が次の操作を示します。寝床や製粉台を建て、農業の研究、小麦の収穫、保存まで進められます。途中からはゲーム画面右の「チュートリアル」「案内を再開」でも開けます。[全10章の進め方と検証結果](docs/PIXEL_TUTORIAL.md)
+
+上部の **Wiki → 最初の1日でやること** でも手順を読めます。行き詰まったら「住民が働かない」「水が足りない」「研究 進まない」などを検索できます。ゲーム中にWikiを開くと時間が止まり、ホームの「いまの集落」に発生中の問題に応じた対処法が出ます。**ゲームへ戻る** で元の速度に戻ります。
 
 **Wiki → データベース** では建築物・加工レシピ・研究・住民・動物などを比較できます。例えば「製粉台」を開いて建築数を3にすると、木材18に対してあと何個必要かが分かります。**攻略チャート** には初日から初回クリアまでの進め方を8段階でまとめました。
 

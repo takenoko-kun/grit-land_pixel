@@ -355,3 +355,5 @@ SYS-503〜803・ENV・SYS-111（2026-12-12）で開始時の難易度、右側�
 SYS-004（2026-12-12）で「各種情報」の右に「Wiki」を追加。タイトル背景とアイコンは既存の描画を参照。ゲーム本体の絵・HUD、人物の試着、建物見本は変更なし。[ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f) で Chromium の画面・操作61項目と全84記事の表示、幅320〜1280pxでの検索・タッチ操作を確認。Windows とスマホの実機は未確認。[操作と検証記録](PIXEL_WIKI.md)
 
 SYS-005（2026-12-12）で[Wiki](PIXEL_WIKI.md)内にデータベース・攻略マップ・攻略チャートを追加。既存の建物・人物・衣装・家畜・品目の描画を参照。アートとゲーム本体の描画は変更なし。[d09da95](https://github.com/takenoko-kun/grit-land_pixel/commit/d09da952e75a8a70ec083060bcd2ef9beb0c4bde) で Chromium の画面・操作63項目、全84記事と初期199件を確認。
+
+SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリアル](PIXEL_TUTORIAL.md)を追加。案内枠はマップで下、管理画面で左、縦画面では余白に表示。背景・人物・建物の描画は変更なし。[aaabb94](https://github.com/takenoko-kun/grit-land_pixel/commit/aaabb948ea4453653236d8d2eb59dab675fac219) で Chromium の画面・操作67項目とチュートリアル全10章を確認。Windows とスマホの実機は未確認。

@@ -138,6 +138,73 @@
   #civil-panel .weather-page #civil-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
   #civil-panel .weather-page #civil-actions button{padding:3px 5px}
   #civil-panel .atlas #civil-actions button[data-command="trade"]{color:#ffd996}
+  /* SYS-006. Keep the lesson outside the art and the simulation. */
+  #boot #title-menu {top:108px}
+  #boot #title-menu .sub {margin-bottom:32px}
+  #boot #lesson-start {height:63px;min-width:336px;font-size:22px;color:#35281d;letter-spacing:2px;
+    border-color:#ffe6a5;background:linear-gradient(#ffe198,#e8b358);box-shadow:0 0 0 3px #302825,0 6px #563926,inset 0 0 0 3px #aa7438}
+  #boot #lesson-start::before,#boot #lesson-start::after{background:#865127}
+  #boot #start,#boot #how-to {height:53px;min-width:336px;font-size:20px;letter-spacing:3px}
+  #boot #start {color:#ffebbc;background:#142d32ed;border-color:#be9459;box-shadow:0 0 0 3px #101d24,0 6px #091a20,inset 0 0 0 3px #263d3a}
+  #boot #start::before,#boot #start::after{background:#c9a56b}
+  #lesson [hidden],#lesson[hidden]{display:none}
+  #lesson {position:absolute;inset:0;pointer-events:none;z-index:3;font:16px/1.5 "Yu Gothic",Meiryo,sans-serif;color:#f7f2d9}
+  #lesson button {font:inherit;font-weight:700;color:#e3ead4;background:#213f3e;border:1px solid #627d6b;padding:5px 12px;cursor:pointer;min-height:36px}
+  #lesson button:is(:hover,:focus-visible) {outline:2px solid #ffe4a2;outline-offset:1px;color:#fff3c0;background:#34564a}
+  #lesson #lesson-open {position:absolute;pointer-events:auto;right:16px;top:465px;width:144px;height:44px;background:#152e32;color:#efd398;padding:0;border-color:#89784e;box-shadow:inset 0 0 0 2px #101c1e,inset 0 0 0 3px #435c55}
+  #lesson-card {position:absolute;pointer-events:auto;left:336px;bottom:87px;width:608px;padding:13px 19px;
+    background:linear-gradient(110deg,#183733fa,#0e2427fc);border:2px solid #cfaa68;box-shadow:0 0 0 3px #0a191b,inset 0 0 0 3px #30483d,0 7px 12px #07151469}
+  #lesson-card header,#lesson-card footer {display:flex;gap:10px;align-items:center}
+  #lesson-card header {color:#f6d586;font-size:15px;font-weight:700;letter-spacing:.05em}
+  #lesson-meter {display:flex;flex:1;gap:4px}
+  #lesson-meter i {height:6px;flex:1;background:#3e5850}
+  #lesson-meter .past {background:#87c29b}
+  #lesson-meter .now {background:#f8ce75}
+  #lesson-card h2 {margin:5px 0 2px;color:#fff0bf;font-size:22px;line-height:1.4}
+  #lesson-card p {margin:0 0 10px;font-size:17px;line-height:1.48;overflow-wrap:anywhere}
+  #lesson-card footer {gap:7px;font-size:15px}
+  #lesson-status {margin-right:auto;color:#afd7c3;font-size:15px;font-weight:bold}
+  #lesson #lesson-primary {background:#f0c579;color:#2c2720;border-color:#ffe4a4}
+  #lesson-card.side {left:14px;top:145px;bottom:auto;width:231px;padding:16px}
+  #lesson-card.side header,#lesson-card.side footer {flex-wrap:wrap}
+  #lesson-card.side :is(#lesson-meter,#lesson-status){flex-basis:100%}
+  #lesson-card.side h2 {font-size:20px;margin:14px 0 8px}
+  #lesson-card.side p {margin-bottom:14px;line-height:1.7}
+  #lesson-card.side #lesson-primary {width:100%}
+  #lesson-card.menu {bottom:135px}
+  #lesson-list {display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:13px}
+  #lesson-list button{text-align:left}
+  #lesson-list [aria-current] {color:#ffdc93;border-color:#efc276}
+  #lesson-marker {position:absolute;outline:3px solid #ffe083;outline-offset:2px;box-shadow:0 0 0 7px #281c12,0 0 16px 7px #ffca4d77;pointer-events:none}
+  #lesson-marker::before {content:"";position:absolute;left:calc(50% - 9px);bottom:calc(100% + 10px);border:9px solid transparent;border-top:13px solid #ffe083;border-bottom:0;filter:drop-shadow(0 2px 1px #261f16)}
+  #lesson-marker.below::before {bottom:auto;top:calc(100% + 10px);transform:rotate(180deg)}
+  #lesson-marker.tile {outline:0;box-shadow:none}
+  #lesson-marker.tile::after {content:"";position:absolute;inset:1px 0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:#fff6ae}
+  #lesson-marker.tile i {position:absolute;inset:4px 7px;z-index:1;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:#af7420}
+  #lesson-marker.tile i::after{content:"";position:absolute;inset:3px 6px;clip-path:inherit;background:#fff1a6}
+  #lesson-marker.tile::before {bottom:calc(100% + 4px);border-width:12px 12px 0;left:calc(50% - 12px)}
+  #lesson-strip {position:absolute;top:3px;left:0;width:100%;text-align:center;color:#fff2c6;font:bold 18px/36px "Yu Gothic",Meiryo,sans-serif;text-shadow:0 1px 3px black;background:#0d2527f7}
+  #civil-launch.lesson-target,#civil-panel .lesson-target {outline:3px solid #ffe083;outline-offset:2px}
+  #stage.small-screen #lesson-card:not(.side) {width:720px;left:280px}
+  #stage.small-screen #lesson-card:not(.side) p {font-size:20px}
+  #stage.small-screen #lesson-card:not(.side) :is(header,footer,#lesson-status){font-size:18px}
+  /* In portrait, use the space beneath the map for full-size instructions. */
+  #stage:has(#lesson.stacked) {overflow:visible;margin-top:var(--lift)}
+  #stage #lesson.stacked #lesson-card {top:754px;bottom:auto;left:50%;width:var(--lesson-width);max-height:var(--lesson-height);
+    overflow:auto;overscroll-behavior:contain;transform-origin:top center;transform:translateX(-50%) scale(var(--readable));padding:13px 15px}
+  #stage #lesson.stacked #lesson-card header {font-size:14px;margin-bottom:6px}
+  #stage #lesson.stacked #lesson-card h2 {margin:4px 0;font-size:19px}
+  #stage #lesson.stacked #lesson-card p {font-size:16px;line-height:1.5}
+  #stage #lesson.stacked #lesson-card footer {flex-wrap:wrap;font-size:15px}
+  #stage #lesson.stacked #lesson-status {flex-basis:100%;font-size:14px}
+  #stage #lesson.stacked #lesson-primary {width:auto;padding:5px 10px}
+  #stage #lesson.stacked #lesson-list {grid-template-columns:1fr}
+  #stage.small-screen #lesson-card:not(.side,.menu) {bottom:87px}
+  #stage.small-screen #lesson-primary {font-size:17px}
+  #stage.small-screen #lesson-strip {top:0;font-size:18px;line-height:30px}
+  #stage.small-screen #civil-panel:has(.lesson-target) section {top:35px}
+  #lesson.stacked #lesson-strip {left:50%;width:var(--lesson-width);top:754px;transform:translateX(-50%) scale(var(--readable));transform-origin:top center;
+    padding:12px 14px;border:2px solid #cfaa68;font-size:16px;line-height:1.55}
 </style>
 </head>
 <body>
@@ -167,6 +234,22 @@
       </footer>
     </section>
   </div>
+  <aside id="lesson" hidden aria-label="チュートリアル">
+    <button id="lesson-open" hidden>チュートリアル</button>
+    <div id="lesson-marker" hidden aria-hidden="true"><i></i></div>
+    <div id="lesson-strip" hidden role="status"></div>
+    <section id="lesson-card" hidden>
+      <header><span id="lesson-index"></span><span id="lesson-meter" aria-hidden="true"></span></header>
+      <div aria-live="polite" aria-atomic="true"><h2 id="lesson-title"></h2><p id="lesson-text"></p></div>
+      <div id="lesson-list" hidden></div>
+      <footer>
+        <span id="lesson-status"></span>
+        <button id="lesson-primary" hidden></button>
+        <button id="lesson-chapters">目次</button>
+        <button id="lesson-hide">中断</button>
+      </footer>
+    </section>
+  </aside>
   <div id="boot">
     <canvas id="vista" width="640" height="360" aria-hidden="true"></canvas>
     <i class="spark" aria-hidden="true"></i><i class="spark" aria-hidden="true"></i><i class="spark" aria-hidden="true"></i>
@@ -175,6 +258,7 @@
       <h1>GRIT-LAND</h1>
       <div class="sub">森の遺跡と小さな集落</div>
       <label>難易度<select id="civil-difficulty"><option value="easy">穏やか</option><option value="normal" selected>標準</option><option value="hard">厳しい</option></select></label>
+      <button id="lesson-start">チュートリアルで始める</button>
       <button id="start">冒険を始める</button>
       <button id="how-to" aria-controls="guide">操作方法</button>
     </section>
@@ -213,6 +297,7 @@ const characterArt=window.GritCharacterArt?.createCharacterArt(document)||null;
 function characterAppearance(id){return characterArt?.appearanceFor(id)||null;}
 function actorAppearance(actor){return characterAppearance(actor===player?'player':actor.id);}
 let scale=1,uiScale=2;
+let lessonProgress='',lesson=null;
 function resizeStage(){
   const header=DEVELOPER_TOOLS?developerHeaderHeight:0;
   const w=document.documentElement?.clientWidth||innerWidth,h=document.documentElement?.clientHeight||innerHeight;
@@ -221,6 +306,7 @@ function resizeStage(){
   const ratio=scale*(window.devicePixelRatio||1)<.8?1:2;
   if(uiScale!==ratio){uiScale=ratio;uiCanvas.width=W*ratio;uiCanvas.height=H*ratio;}
   stage.classList?.toggle?.('small-screen',scale<.8);
+  lesson?.layout();
   stage.style.top=header?'calc(50% + '+header/2+'px)':'50%';
   stage.style.transform=`translate(-50%, -50%) scale(${scale})`;
 }
@@ -8813,7 +8899,7 @@ const SAVE_KEY='grit-land-pixel-save-v19',LEGACY_SAVE_KEYS=['grit-land-pixel-sav
 const SAVE_MAX_CHARS=2000000;
 let autoSaveSuspended=false,lastSaveError='',legacySaveFound=false;
 function makeSaveData(){
-  return {version:19,seed,player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
+  return {version:19,seed,...(lessonProgress?{lesson:lessonProgress}:{}),player:{x:player.x,y:player.y,path:player.path.map(t=>({...t})),dir:player.dir,step:player.step,walking:player.walking,running:player.running,footstepTimer:player.footstepTimer},
     runToggle,collection:{...collection},discovered:[...discovered],taken:pickups.filter(p=>p.taken).map(p=>p.id),explored:encodeBytes(explored),
     dayClock,timeMode,weather,weatherTimer,weatherRandomState,simSpeed,lastSpeed,simTick,moveOrderSequence,colony:colony.snapshot()};
 }
@@ -8869,6 +8955,7 @@ function prepareGameSave(d,exploredBytes=null){
   const playerCopy={...a,path:a.path.map(t=>({...t}))},found=d.discovered.slice();
   return {apply(){
     colonyCandidate.apply();
+    lessonProgress=typeof d.lesson==='string'&&/^[a-z]{1,16}$/.test(d.lesson)?d.lesson:'';
     Object.assign(player,playerCopy);
     // Presentation effects are transient; the gameplay path and clocks are exact.
     player.clothL={x:-8,y:-27,px:-8,py:-27};player.clothR={x:8,y:-27,px:8,py:-27};
@@ -8894,7 +8981,7 @@ function writeSave(manual){
     if(manual&&autoSaveSuspended){const old=localStorage.getItem(SAVE_KEY);if(old!==null)localStorage.setItem(REJECTED_SAVE_KEY,old);}
     localStorage.setItem(SAVE_KEY,raw);
     autoSaveSuspended=false;lastSaveError='';legacySaveFound=false;saveTimer=0;
-    if(manual)notify('旅の記録を保存しました');
+    if(manual){notify('旅の記録を保存しました');lesson?.saved();}
     return true;
   }catch(e){lastSaveError='WRITE_FAILED';if(manual)notify('保存できませんでした');return false;}
 }
@@ -9367,6 +9454,7 @@ function render(force=true,now=0){
   ctx=worldCtx;ctx.imageSmoothingEnabled=false;drawWorld(elapsed);
   paintHud(force,now);
   syncCivilUI(mapOpen||inventoryOpen||colonyOpen);
+  lesson?.sync(force,now);
 }
 let warmScene=false,last=performance.now(),acc=0,fpsFrames=0,fpsTime=0;
 function loop(now){
@@ -9986,6 +10074,377 @@ function syncCivilUI(modal=false){
     find('title').textContent+='　↓ スクロールで続き';
 }
 
+// SYS-006. Only lesson IDs are saved. Every prompt, target and count is derived
+// from the real UI and simulation, including when returning from a saved world.
+function createTutorial(){
+  const root=document.getElementById('lesson');
+  if(!root?.querySelector?.('#lesson-card'))return null;
+  const get=id=>document.getElementById('lesson-'+id);
+  const card=get('card'),launch=get('open'),marker=get('marker'),strip=get('strip'),start=get('start');
+  const menu=get('list'),primary=get('primary'),chapters=get('chapters'),hide=get('hide');
+  const course=[
+    ['home','集落を知る'],['jobs','仕事と備蓄'],['bed','初めての寝床'],['walk','旅人と地図'],
+    ['mill','製粉台を建てる'],['study','農業の研究'],['field','小麦畑を作る'],
+    ['harvest','初めての収穫'],['journal','襲撃に備える'],['save','旅を保存する']
+  ];
+  const stages={home:0,jobs:1,wood:1,bed:2,walk:3,map:3,return:3,mill:4,study:5,field:6,harvest:7,journal:8,save:9,done:10};
+  let active=false,listing=false,manualSaved=false,dirty=false,origin=null,goal=null,action=null;
+  let previous='',nextCheck=0,wasCivil=false,highlight=null;
+  const valid=id=>typeof id==='string'&&Object.hasOwn(stages,id);
+  const index=()=>stages[lessonProgress];
+  const put=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
+  const number=i=>String(i+1).padStart(2,'0');
+  const plot=k=>colony.plots.find(p=>p.kind===k&&p.status==='built'&&!p.demolish)||
+    colony.plots.find(p=>p.kind===k&&p.status==='planned');
+  const button=a=>hitTargets.findLast(h=>h.action===a);
+  function change(id){
+    if(!valid(id))return;
+    lessonProgress=id;goal=null;origin={x:player.x,y:player.y};manualSaved=false;dirty=true;
+    setSimSpeed(0);
+    if(id==='walk'||id==='mill'||id==='field')focusWorld(id==='walk'?player:colony.camp);
+  }
+  function focusWorld(p){
+    cam.follow=p===player;cam.x=p.x;cam.y=p.y;setZoom(1);hudRevision++;
+  }
+  function layout(){
+    const space=innerHeight-developerHeaderHeight-H*scale;
+    const stacked=active&&scale<.8&&space>=214;
+    root.classList.toggle('stacked',stacked);
+    if(stacked){
+      stage.style.setProperty('--lift',(12-space/2)+'px');
+      root.style.setProperty('--readable',1/scale);
+      root.style.setProperty('--lesson-width',Math.min(500,W*scale-24)+'px');
+      root.style.setProperty('--lesson-height',(space-34-34*scale)+'px');
+    }
+  }
+  function begin(){
+    listing=false;active=true;layout();
+    change(valid(lessonProgress)&&lessonProgress!=='done'?lessonProgress:'home');
+    sync(true);
+  }
+  function stop(){
+    listing=false;active=false;layout();
+    if(!simSpeed)notify('時間停止中　右上の「1倍」か Space で再開できます');
+    writeSave(false);sync(true);
+  }
+  function showList(open){
+    listing=open;
+    if(open){
+      setSimSpeed(0);
+      [...menu.children].forEach((b,i)=>{
+        if(i===index())b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+      });
+    }
+    sync(true);
+  }
+  function jump(id){
+    listing=false;change(id);sync(true);
+  }
+  for(const [i,[id,name]] of course.entries()){
+    const b=document.createElement('button');b.textContent=number(i)+'　'+name;
+    b.addEventListener('click',()=>jump(id));menu.append(b);
+    get('meter').append(document.createElement('i'));
+  }
+  const ongoing=valid(lessonProgress)&&lessonProgress!=='done';
+  start.textContent=ongoing?'チュートリアル再開　'+number(index())+'/10':resumedGame?'チュートリアルで続ける':'チュートリアルで始める';
+  start.addEventListener('click',()=>{document.getElementById('start').click();begin();});
+  if(window.location.hash==='#tutorial')start.focus({preventScroll:true});
+  launch.addEventListener('click',begin);
+  hide.addEventListener('click',stop);
+  chapters.addEventListener('click',()=>showList(!listing));
+  primary.addEventListener('click',()=>{const fn=action;if(fn){fn();sync(true);}});
+  root.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key===' ')e.stopPropagation();
+    if(e.key==='Escape'&&listing){e.stopPropagation();showList(false);}
+  });
+  // Canvas controls register their hit regions as they are painted. Looking
+  // them up by action keeps the lesson aligned across zoom, pages and layouts.
+  const hint=(target,title,body,status='',label='',run=null)=>({target,title,body,status,label,run});
+  const close=()=>mapOpen?hint('地図を閉じる','地図から戻ろう','「地図を閉じる」を押します。Esc でも戻れます。'):
+    inventoryOpen?hint('閉じる','記録を閉じよう','「閉じる」を押して集落に戻ります。'):
+    colonyOpen?hint(button('集落を閉じる')?'集落を閉じる':'集落','集落管理を閉じよう','「集落を閉じる」か C キーでもとの地図へ戻ります。'):
+    buildMode?hint('build-mode:exit','建築を終了しよう','「終了」か B キーで建築モードを抜けます。続けて押すと別の設計図が置かれるので注意。'):null;
+  const home=(title,text)=>hint('集落',title,text);
+  function panel(tab){
+    if(!colonyOpen){
+      const step=lessonProgress;
+      if(step==='bed'&&!plot('bed'))return home('寝床を作ろう','住民が休む場所を作ります。左下の「集落」を押して、建築管理に進みましょう。');
+      if(step==='study')return home('製粉台で農業を研究しよう','研究には担当者が必要です。左下の「集落」を押し、「仕事管理」へ進みましょう。');
+      return home('集落管理を開こう','左下の「集落」を押します。C キーでも開けます。');
+    }
+    if(tab==='study'&&developmentTab||tab==='work'&&workTab||tab==='build'&&buildTab)return null;
+    if(tab==='study'&&workTab)return hint('development','発展・研究を開こう','上の「発展・研究」を押します。研究と製粉には同じ製粉台を使います。');
+    if(tab==='build'&&button('建築管理'))return hint('建築管理','建築管理を開こう','下の「建築管理」を押します。最初の寝床は技術を習得する前でも作れます。');
+    if(tab!=='build'&&button('仕事管理'))return hint('仕事管理','仕事の分担を見よう','食料 '+colony.stock.food+'・飲水 '+colony.stock.water+' が今の備蓄です。下の「仕事管理」を押します。');
+    return button('住民管理')?hint('住民管理','住民管理へ戻ろう','「住民管理」を押してメニューへ戻ります。'):close();
+  }
+  function wait(title,body,status,rate=6){
+    return simSpeed?hint('',title,body,status):hint('speed:'+rate,'右上の「'+rate+'倍」で再開',body+'　Space でも再開できます。',status);
+  }
+  function worker(kind,priority=false){
+    const people=colony.pawns.filter(p=>!colony.controlReason(p)&&!p.combat.drafted);
+    const help=colony.labels[kind];
+    if(!colony.workRunning())return panel('work')||hint('work-toggle','仕事を再開しよう','「通常仕事 ON」を押します。停止中は住民が採集や建築を始められません。');
+    if(people.some(p=>priority?p.priorities[kind]===1:p.priorities[kind]>0))return null;
+    if(!people.length)return hint('','仕事ができる住民を確認','徴兵中なら住民を選んで V で解除。負傷・不調・遠征中の場合は、回復や帰還を待ちます。','中断して後で再開できます');
+    const view=panel('work');if(view)return view;
+    const p=people.find(v=>v.id==='settler-2')||people[0],key='work-cell:'+p.id+':'+kind;
+    if(!button(key))return hint('residents:'+(colony.pawns.indexOf(p)<residentPage*residentsPerPage?-1:1),p.name+'を探そう','下のページ切替で担当者を表示します。');
+    const value=p.priorities[kind];
+    return hint(key,help+'を担当させよう',p.name+'の行、上に「'+help+'」と書かれた列の枠を「1」になるまで押します。1 が最優先、OFF は担当なしです。',p.name+'　'+help+'　'+(value||'OFF')+' → 1');
+  }
+  function construction(kind){
+    const p=plot(kind),def=colony.defs[kind];
+    if(p?.status==='built')return null;
+    if(!p&&kind==='bed'){
+      const bed=colony.plots.find(v=>v.kind==='bed');
+      if(!bed)return hint('','寝床の場所を確認','目次から次の章を選べます。');
+      const view=panel('build');if(view)return view;
+      const page=Math.floor(colony.plots.indexOf(bed)/2);
+      if(page!==buildPage)return hint('build-page:'+(page>buildPage?1:-1),'寝床を探そう','ページを切り替えて「寝床」を表示します。');
+      if(bed.demolish)return hint('demolish-cancel:'+bed.id,'寝床を残そう','寝床を使う場合は「解体取消」を押します。');
+      if(colony.placementReason(kind,bed.x,bed.y))return wait('寝床の場所を空けよう','住民や物資が移動するまで待ちます。別の設備がある場合は目次から次の章へ進めます。','建築場所が使用中',1);
+      return hint('plan:'+bed.id,'寝床の建築を指示','「寝床」の行で「建築指示」を押します。住民が木材を運び、休む場所を作ります。','木材 '+colony.stock.wood+' ／ 必要 '+def.wood);
+    }
+    if(!p)return place('mill');
+    const back=close();
+    const fix=worker('build')||(p.materials<def.wood&&(worker('haul')||worker('wood')));if(fix)return fix;
+    if(back)return {...back,title:def.label+'の建築を指示しました'};
+    if(p.materials<def.wood&&!colony.sites.some(s=>s.kind==='wood'&&s.amount)&&
+       colony.inventorySummary().find(r=>r.kind==='wood').total<def.wood)
+      return hint('civil-launch','木材の調達が必要です','右の「文明」から「環境」で植林するか、「世界・交易」で木材を調達しましょう。','倉庫の木材 '+colony.stock.wood);
+    const status='搬入 '+p.materials+'/'+def.wood+'　施工 '+Math.floor(p.progress/def.seconds*100)+'%';
+    return wait(def.label+'を建築中','必要な木材を運んだ後で施工が始まります。住民の仕事が終わると自動で止まります。',status);
+  }
+  function tileOK(kind,x,y){
+    if(kind==='walk')return walkable(x,y)&&segmentClear(player.x,player.y,x+.5,y+.5,walkable);
+    if(kind==='mill')return !colony.placementReason('mill',x,y);
+    return !colony.farmPlacementReason(x,y)&&!colony.farmAt(x,y);
+  }
+  function suggest(kind){
+    const base=kind==='walk'?player:colony.camp;
+    if(kind==='field'&&zoneAnchor){
+      for(const [dx,dy] of [[1,1],[-1,1],[1,-1],[-1,-1],[0,1],[1,0],[0,0]]){
+        if([[0,0],[dx,0],[0,dy],[dx,dy]].every(([x,y])=>tileOK(kind,zoneAnchor.x+x,zoneAnchor.y+y)))
+          return {x:zoneAnchor.x+dx,y:zoneAnchor.y+dy};
+      }
+      return null;
+    }
+    if(goal&&goal.kind===kind&&tileOK(kind,goal.x,goal.y))return goal;
+    for(let r=3;r<=9;r++)for(let dy=-r;dy<=r;dy++)for(let dx=r;dx>=-r;dx--){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      const x=Math.floor(base.x)+dx,y=Math.floor(base.y)+dy;
+      if(!tileOK(kind,x,y)||kind==='field'&&![[1,0],[0,1],[1,1]].every(([a,b])=>tileOK(kind,x+a,y+b)))continue;
+      if(kind!=='walk'&&!segmentClear(base.x,base.y,x+.5,y+.5,walkable))continue;
+      return goal={x,y,kind};
+    }
+    return null;
+  }
+  function tile(kind,title,body){
+    const p=suggest(kind);
+    if(!p)return hint('',title,'近くに候補がありません。別の空き地を探すか、目次からほかの章に進めます。','', '視点を戻す',()=>focusWorld(kind==='walk'?player:colony.camp));
+    const q=viewPoint(screenPos(p.x+.5,p.y+.5));
+    if(inHud(q.x,q.y)||q.x<290||q.x>1050||q.y<245||q.y>426)
+      return hint('','目印を画面に戻そう','「目印へ」を押すと視点を合わせます。','', '目印へ',()=>focusWorld({x:p.x+.5,y:p.y+.5}));
+    const w=48*cam.zoom,h=24*cam.zoom;
+    return hint({x:q.x-w/2,y:q.y-h/2,w,h},title,body,'目印 '+p.x+', '+p.y);
+  }
+  function place(kind){
+    if(colonyOpen||mapOpen||inventoryOpen)return close();
+    const mill=kind==='mill',mode=mill?'mill':'farm-add';
+    if(!buildMode)return hint('build-mode:wall','建築メニューを開こう',(mill?'次は研究に使う製粉台を建てます。':'小麦栽培を習得しました。畑には種が要りません。')+'下の「建築」か B キーを押します。');
+    if(buildMode===mode){
+      if(mill)return tile(kind,'製粉台を置こう','金色のひし形を左クリックします。ここは建築できる空き地です。タップでも置けます。');
+      return zoneAnchor?tile(kind,'畑の反対側の角を選ぼう','新しいひし形をもう一度押して、畑の範囲を決めます。'):
+        tile(kind,'畑の最初の角を選ぼう','金色のひし形を押します。畑は角を2か所選んで四角く囲みます。');
+    }
+    if(mill&&button('build-mode:mill'))return hint('build-mode:mill','製粉台を選ぼう','左端の「製粉台 6」を押します。数字は必要な木材の数です。');
+    if(mill&&button('build-mode:prod-menu'))return hint('build-mode:prod-menu','食品生産を開こう','上の建築メニューで、左下の「食品生産」を押します。');
+    if(!mill&&button('build-mode:farm-add'))return hint('build-mode:farm-add','小麦畑を選ぼう','建築メニューの2段目、右端の「小麦畑」を押します。');
+    return close();
+  }
+  function study(){
+    const v=colony.developmentState(),tech=v.technologies.find(t=>t.id==='wheat_cultivation');
+    if(tech.unlocked){
+      if(v.researchCategory==='farm')return panel('study')||hint('research-stop','研究を止めよう','小麦栽培を習得しました。「研究停止」を押して製粉台を空けます。','小麦栽培　習得済み');
+      return null;
+    }
+    if(tech.affordable){
+      if(simSpeed)setSimSpeed(0);
+      return panel('study')||hint('unlock-tech:'+tech.id,'小麦栽培を習得しよう','農業の「習得」を押します。ポイントを使うと小麦畑を作れるようになります。',tech.cost+' pt 達成');
+    }
+    if(plot('mill')?.status!=='built'){change('mill');return null;}
+    const fix=worker('research',true);if(fix)return fix;
+    const status='農業 '+Math.floor(v.categories.find(c=>c.id==='farm').balance*10)/10+' / '+tech.cost+' pt';
+    if(v.researchCategory!=='farm')return panel('study')||hint('research:farm','農業の研究を始めよう','上から2行目、「農業」の「研究開始」を押します。担当者が製粉台で研究します。',status);
+    return wait('研究ポイントを集めよう','研究1回で4 pt。担当者が今の仕事を終え、製粉台が空くと始めます。',status);
+  }
+  function crops(){
+    const v=colony.farmState();
+    // Each harvest yields six. A single delivery carries at most four.
+    const received=colony.stock.grain;
+    if(received>=6)return null;
+    if(!v.tiles.length)return place('field');
+    const fix=worker('farm',true)||worker('haul');if(fix)return fix;
+    const back=close();if(back)return {...back,title:'畑を指定しました'};
+    const grain=colony.inventorySummary().find(r=>r.kind==='grain');
+    if(grain.ground||grain.cargo)return wait('収穫した小麦を運搬中','小麦は1マスから6個とれます。一度に運べるのは4個まで。倉庫に6個届くまで待ちましょう。','小麦 '+received+' / 6　運搬中 '+grain.cargo);
+    const pct=Math.max(...v.tiles.map(t=>t.percent));
+    const status=v.counts.mature?'成熟 '+v.counts.mature+'マス':v.counts.growing?'生育 '+pct+'%　'+v.temperature+'℃':'種まき待ち　'+v.temperature+'℃';
+    if(v.temperature<2||v.temperature>35)return hint('','適温を待とう','小麦が育つのは 2〜35℃。寒暑が続くと枯れるので、目次から「襲撃に備える」へ進んでも構いません。',status);
+    return wait('小麦の収穫を見届けよう','種まきから適温で120秒、6倍速なら約20秒で成熟します。運搬担当が小麦6個を倉庫に届けるまで待ちます。',status);
+  }
+  function guide(){
+    const c=colony.campaignState(),stock=colony.stock,id=lessonProgress;
+    if(c.phase==='attack'||c.phase==='farm'||colony.enemies.length){
+      return hint('','襲撃中です。先に集落を守ろう',c.phase==='farm'?'「文明」→「世界・交易」で川辺の農場の状況を確認します。':'住民をドラッグで囲み、V で徴兵。右クリックで配置し、Space で再開します。撃退後は V で解除します。','平時に案内を再開');
+    }
+    if(c.phase==='waiting')return wait('新しい住民を待とう','入居者が来たら集落づくりを再開できます。','再出発',1);
+    if(inventoryOpen||mapOpen&&!['map','return'].includes(id))return close();
+    switch(id){
+      case 'home':
+        if(!colonyOpen)return home('まずは「集落」を開こう','あなたは旅人です。住民に仕事を任せて集落を育てます。時間は停止中。左下の金枠の「集落」を押すか、C キーを押しましょう。');
+        change('jobs');break;
+      case 'jobs':
+        if(!colonyOpen||!workTab)return panel('work');
+        if(!colony.workRunning())return worker('wood');
+        change('wood');break;
+      case 'wood':{
+        if(plot('bed')||stock.wood>=colony.defs.bed.wood){change('bed');break;}
+        const fix=worker('wood')||worker('haul');if(fix)return fix;
+        const back=close();
+        if(back)return {...back,title:'仕事の数字を見よう',body:'1 が最優先、4 が最低。木材と運搬の列に数字があれば準備完了。「集落を閉じる」を押します。'};
+        const wood=colony.sites.find(s=>s.kind==='wood');
+        if(wood&&!wood.amount&&colony.inventorySummary().find(r=>r.kind==='wood').total<colony.defs.bed.wood)
+          return hint('','木材が不足しています','「文明」→「環境」で植林するか、「世界・交易」で木材を調達しましょう。','木材 '+stock.wood);
+        return wait('採集と運搬を見よう','住民が木材を集め、倉庫に運ぶと上の備蓄が増えます。寝床に必要な分がそろうと自動で止まります。','木材 '+stock.wood+' / '+colony.defs.bed.wood);
+      }
+      case 'bed':{
+        const prompt=construction('bed');if(prompt)return prompt;
+        change('walk');break;
+      }
+      case 'walk':{
+        const back=close();if(back)return back;
+        if(!player.path.length&&Math.hypot(player.x-origin.x,player.y-origin.y)>.15){change('map');break;}
+        if(player.path.length)return wait('旅人が移動中です','移動先を指定できました。時間を動かすと旅人が歩き、到着時に時間が止まります。','移動先を指定済み',1);
+        if(selectedResidents().length)return hint('','住民の選択を外そう','空いている地面を左クリックしてください。住民を選んだままだと、住民への移動指示になります。','','選択を解除',()=>{selected=[];});
+        if(navigator.maxTouchPoints&&!touchMoveMode)return hint('touch-mode','タップで移動できるようにしよう','右の「タップ：選択」を押して「タップ：移動」に切り替えます。');
+        return tile('walk','旅人を動かそう','金色のひし形を右クリックします。タッチなら「タップ：移動」にして目印を押します。WASD は視点の移動です。');
+      }
+      case 'map':
+        if(!mapOpen)return hint('地図','探索地図を開こう','旅人が歩くと周りの地形が分かります。下の「地図」か M キーを押して現在地を確認します。');
+        change('return');break;
+      case 'return':
+        if(mapOpen)return hint('地図を閉じる','白い十字が現在地','金色は発見した名所です。旅人が近づくと地図に記録されます。「地図を閉じる」で野営地に戻りましょう。');
+        change('mill');break;
+      case 'mill':{
+        const prompt=construction('mill');if(prompt)return prompt;
+        change('study');break;
+      }
+      case 'study':{
+        const prompt=study();if(prompt)return prompt;
+        if(lessonProgress==='study')change('field');
+        break;
+      }
+      case 'field':{
+        if(!colony.hasTechnology('wheat_cultivation')){change('study');break;}
+        if(colony.farmTiles().length){change('harvest');break;}
+        const fix=worker('farm',true);if(fix)return fix;
+        return place('field');
+      }
+      case 'harvest':{
+        if(!colony.hasTechnology('wheat_cultivation')){change('study');break;}
+        const prompt=crops();if(prompt)return prompt;
+        change('journal');break;
+      }
+      case 'journal':
+        return close()||hint('civil-launch','次の襲撃を確認しよう','右の「文明」か J キーで記録を開きます。襲撃時は自動停止します。4回ごとの大規模戦闘で初めて勝つとクリアです。','小麦の備蓄 '+stock.grain);
+      case 'save':
+        if(!manualSaved)return close()||hint('保存','ここまでの開拓を保存しよう',lastSaveError?'ブラウザの保存容量と権限を確認し、もう一度「保存」を押してください。':'下の「保存」を押します。通常は自動保存されます。次に遊ぶときはタイトルからこの集落の続きを開けます。',lastSaveError?'保存できていません':'手動で保存');
+        change('done');break;
+      case 'done':
+        return hint('','チュートリアル完了','次は製粉台で小麦を粉にしましょう。「仕事管理」で生産を1にし、建築 → 食品生産 → 製粉指示で完成した台を選びます。','保存しました','1倍で続ける',()=>{setSimSpeed(1);stop();});
+    }
+    return null;
+  }
+  // Small screens also offer the same single input through a larger button.
+  // Use the normal hit test, including placement checks and right-click rules.
+  function touchAction(target){
+    if(!target)return null;
+    if(target==='civil-launch')return ()=>civilLaunch.click();
+    const tile=typeof target==='object',h=tile?target:button(target);
+    if(!h)return null;
+    return ()=>{
+      selectOrMove({x:h.x+h.w/2,y:h.y+h.h/2},tile&&lessonProgress==='walk'?2:0);
+      paintHud(true,performance.now());
+    };
+  }
+  function point(target){
+    const tile=typeof target==='object',box=tile?target:button(target);
+    marker.hidden=!box;
+    if(!box)return;
+    marker.className=tile?'tile':box.y<38?'below':'';
+    marker.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.w+'px;height:'+box.h+'px';
+  }
+  function sync(force=false,now=performance.now()){
+    if(!gameStarted||developerTab!=='game')return;
+    if(active&&!valid(lessonProgress)){active=false;layout();}
+    const modal=colonyOpen||mapOpen||inventoryOpen,civil=!civilPanel.hidden;
+    if(root.hidden)root.hidden=false;
+    const hideButton=active||modal||civil||!!buildMode;
+    if(launch.hidden!==hideButton)launch.hidden=hideButton;
+    if(!active){
+      if(!card.hidden)card.hidden=true;
+      if(!marker.hidden)marker.hidden=true;
+      if(!strip.hidden)strip.hidden=true;
+      if(highlight){highlight.classList.remove('lesson-target');highlight=null;}
+      if(!hideButton)put(launch,valid(lessonProgress)&&lessonProgress!=='done'?'案内を再開':'チュートリアル');
+      return;
+    }
+    // Refresh immediately after user input. Limit polling while waiting on jobs.
+    const stamp=[scale,hudRevision,simSpeed,modal,buildMode,civil,civilPage,cam.zoom,cam.x,cam.y,zoneAnchor?.x,zoneAnchor?.y,selected.join()].join('/');
+    if(!force&&previous===stamp&&now<nextCheck)return;
+    previous=stamp;nextCheck=now+120;
+    if(highlight){highlight.classList.remove('lesson-target');highlight=null;}
+    root.style.zIndex=civil?'5':'3';
+    strip.hidden=!civil;card.hidden=civil;marker.hidden=true;
+    if(civil){
+      const journal=lessonProgress==='journal',record=civilPage==='campaign';
+      const defeat=colony.campaignState().phase==='defeat';
+      if(journal&&record&&!defeat)wasCivil=true;
+      put(strip,defeat?'全滅しました。「入居者を待つ」で再出発できます。':journal&&record?'襲撃時は住民を囲んで V で徴兵、Space で再開。確認したら「閉じる」を押します。':journal?'左上の「記録」を押して襲撃の状況を確認しよう。':'「閉じる」か Esc でチュートリアルに戻れます。');
+      if(!defeat){
+        highlight=civilPanel.querySelector(journal&&!record?'[data-view="campaign"]':'#civil-close');
+        highlight.classList.add('lesson-target');
+      }
+      return;
+    }
+    if(wasCivil&&lessonProgress==='journal')change('save');
+    wasCivil=false;
+    let h=listing?hint('','チュートリアルの目次','好きな章から再開できます。建物や備蓄はそのままです。必要な準備があれば先に案内します。'):null;
+    for(let i=0;!h&&i<course.length+3;i++)h=guide();
+    if(!h)h=hint('','目次から章を選んでください','現在の集落で練習したい項目を選べます。');
+    if(dirty){dirty=false;writeSave(false);}
+    if(card.dataset.stage!==lessonProgress||menu.hidden===listing||card.dataset.target!==h.target)card.scrollTop=0;
+    card.className=listing?'menu':modal?'side':'';
+    card.dataset.stage=lessonProgress;
+    card.dataset.target=typeof h.target==='string'?h.target:'tile';
+    put(get('index'),listing?'開拓の手引き':index()===course.length?'開拓の手引き　完了':number(index())+' / '+course.length+'　'+course[index()][1]);
+    [...get('meter').children].forEach((el,i)=>el.className=i<index()?'past':i===index()?'now':'');
+    put(get('title'),h.title);put(get('text'),h.body);
+    put(get('status'),h.status||(listing?'':simSpeed?simSpeed+'倍で進行中':'時間停止中'));
+    const assist=scale<.8&&!h.run?touchAction(h.target):null;
+    action=h.run||assist;primary.hidden=!action;
+    put(primary,assist?(typeof h.target==='object'?'目印を選択':'金枠を押す'):h.label);
+    menu.hidden=!listing;put(chapters,listing?'戻る':'目次');
+    put(hide,lessonProgress==='done'?'閉じる':'中断');
+    if(h.target==='civil-launch'){
+      highlight=civilLaunch;highlight.classList.add('lesson-target');
+    }else if(h.target)point(h.target);
+  }
+  return {layout,sync,saved(){if(active&&!listing&&lessonProgress==='save')manualSaved=true;}};
+}
+
 // Restore before first render, then validate the handcrafted routes.
 const resumedGame=loadGame();
 const reachable=validateLandmarks();
@@ -10020,7 +10479,7 @@ window.__game={
 };
 
 document.getElementById('start').addEventListener('click',()=>{gameStarted=true;document.getElementById('boot').style.display='none';startAudio();if(autoSaveSuspended)notify('保存データ不正：自動保存を停止中',5);else if(legacySaveFound)notify('旧版の記録は保管済み。新規ゲームです',5);else notify(resumedGame?'前回の旅の記録を読み込みました':'森の古道へようこそ');});
-updatePalette();reveal();setupTitle(resumedGame);requestAnimationFrame(loop);
+updatePalette();reveal();setupTitle(resumedGame);lesson=createTutorial();requestAnimationFrame(loop);
 })();
 </script>
 <link rel="stylesheet" href="dev/wiki.css" data-dev-only>
