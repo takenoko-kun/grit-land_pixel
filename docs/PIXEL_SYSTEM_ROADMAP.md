@@ -2,8 +2,8 @@
 
 最終更新: **2026-12-12（JST）**  
 担当: **システム実装**  
-確認対象　[aaabb94](https://github.com/takenoko-kun/grit-land_pixel/commit/aaabb948ea4453653236d8d2eb59dab675fac219)。v0.27 上で Node.js 2,153項目、ブラウザ確認67項目に合格。<br>
-現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。ゲーム本体に全10章の実践チュートリアルを追加。**<br>
+確認対象　[21f93b8](https://github.com/takenoko-kun/grit-land_pixel/commit/21f93b8fd78fe096183c777fe42b37e1314e1708)。v0.27 上で Node.js 2,153項目、ブラウザ確認67項目に合格。<br>
+現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。全10章の実践チュートリアルとWikiを下部の管理メニューに対応。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
 [ゲームをプレイ](https://takenoko-kun.github.io/grit-land_pixel/) ｜ [Wikiを開く](https://takenoko-kun.github.io/grit-land_pixel/#wiki) ｜ [ゲーム本体](../index.html) ｜ [M2実装記録](PIXEL_SYSTEM_M2_PROGRESS.md) ｜ [M1停止位置・移動実装記録](PIXEL_SYSTEM_M1_STOP_PROGRESS.md) ｜ [M1経路・壁・通知実装記録](PIXEL_SYSTEM_M1_PATH_PROGRESS.md) ｜ [M1安全な保存実装記録](PIXEL_SYSTEM_M1_SAVE_PROGRESS.md) ｜ [M2共通在庫・物流実装記録](PIXEL_SYSTEM_M2_INVENTORY_PROGRESS.md) ｜ [M2仕事管理実装記録](PIXEL_SYSTEM_M2_WORK_PROGRESS.md) ｜ [M2自由建築・解体実装記録](PIXEL_SYSTEM_M2_BUILD_PROGRESS.md) ｜ [M2備蓄区域・建築レイヤー実装記録](PIXEL_SYSTEM_M2_STOCKPILE_PROGRESS.md) ｜ [M2生活・健康実装記録](PIXEL_SYSTEM_M2_HEALTH_PROGRESS.md) ｜ [M2長時間統合検証](PIXEL_SYSTEM_M2_LONG_RUN_PROGRESS.md) ｜ [M3汚れ・清掃区域](PIXEL_SYSTEM_M3_DIRT_PROGRESS.md) ｜ [M3清掃Job](PIXEL_SYSTEM_M3_CLEANING_PROGRESS.md) ｜ [M3小麦農業](PIXEL_SYSTEM_M3_FARM_PROGRESS.md) ｜ [M3食品生産](PIXEL_SYSTEM_M3_PRODUCTION_PROGRESS.md) ｜ [M4個性・技能](PIXEL_SYSTEM_M4_PERSON_PROGRESS.md) ｜ [M4心情・関係](PIXEL_SYSTEM_M4_MOOD_PROGRESS.md) ｜ [M4加入・自律](PIXEL_SYSTEM_M4_ACCESSION_PROGRESS.md) ｜ [M4文明発展・研究](PIXEL_SYSTEM_M4_DEVELOPMENT_PROGRESS.md) ｜ [M4統合検証](PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) ｜ [M5身体・負傷](PIXEL_SYSTEM_M5_BODY_PROGRESS.md) ｜ [M5医療・救助](PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) ｜ [M5徴兵・防衛](PIXEL_SYSTEM_M5_DEFENSE_PROGRESS.md)
@@ -65,6 +65,9 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-004** 開発タブのゲーム内Wiki。操作、各機能の条件、詰まったときの対処法、検索としおり。全10分類・84記事。[確認手順](PIXEL_WIKI.md)
 - [x] **SYS-005** Wikiに攻略チャートと分野別データベースを追加。既存の攻略記事と検索を維持。
 - [x] **SYS-006** 集落経営と探索を実際の操作で覚えるチュートリアル。全10章、途中再開、目次、配置と作業進捗の案内。[手順と検証](PIXEL_TUTORIAL.md)
+- [x] **SYS-007** 下部から住民 C・仕事 Z・建築 B・建物 N・在庫 K・研究 T・医療 H・地図 M・記録 I・設定 Esc を直接開く。右には文明、世界・交易、家畜、外交、通知履歴、チュートリアル。Xは既存の指示取消を維持。
+  - 開いた画面は同じボタンか Esc で閉じる。設定に保存・音量と操作早見表、開発版「各種情報」に時間帯・天候のテストを移動。音量とミュートはブラウザに別保存。ゲーム保存は v19／集落 v21 を維持。
+  - 通知は在籍人数、通常仕事の停止、施工・解体件数、備蓄不足、習得可能技術数、治療対象者、保存異常。備蓄不足は食料か飲水が在籍者1人あたり1個を下回った時点を暫定基準とする。
 
 ### M1 — 移動・時間・保存
 
@@ -165,7 +168,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-12（JST）　[aaabb94](https://github.com/takenoko-kun/grit-land_pixel/commit/aaabb948ea4453653236d8d2eb59dab675fac219) で検証。
+2026-12-12（JST）　[21f93b8](https://github.com/takenoko-kun/grit-land_pixel/commit/21f93b8fd78fe096183c777fe42b37e1314e1708) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
@@ -197,6 +200,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 | **合計** | **2,153/2,153** |
 
 Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項目、Linux Chromium 158 で browser-review.py の67項目と [Wiki全84記事と初期199件の操作試験](PIXEL_WIKI.md)、[チュートリアル](PIXEL_TUTORIAL.md)と campaign-browser.py の開発版・単一HTML版を確認。[試験範囲・再現手順・実機未確認事項](PIXEL_SYSTEM_CAMPAIGN_PROGRESS.md)
+
+[管理メニューのブラウザ試験](../tests/management-browser.py) で開発版と単一HTML版のボタン、キー、文明画面からの切替、通知、手動保存、音量復元、開発用操作の分離を確認。48人のページ送り試験で見つかった左下の住民一覧のクリック漏れと、横画面の家畜一覧の高さ超過を修正して再試験。実機でのタップのしやすさと備蓄警告のタイミングは引き続き確認する。
 
 ## 7. 各作業での更新手順（担当共通の参照用）
 
@@ -258,6 +263,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-12 | SYS-004 | 開発タブに[検索付きWiki](PIXEL_WIKI.md)を追加。10分類・84記事、セーブと独立したしおり、集落の状況と地図に合わせた案内。全2,149項目、Chromium 61項目、Wiki全記事とゲーム復帰を確認。 | [ac3d631](https://github.com/takenoko-kun/grit-land_pixel/commit/ac3d631a54ee4c75e0d7c8e12514197d2640154f) |
 | 2026-12-12 | SYS-005 | [Wiki](PIXEL_WIKI.md)に34分野・初期199件、比較・検索、建築と加工の材料計算、攻略マップ、初日から初回クリアまでの8段階を追加。全84記事を維持。全2,153項目とChromium の63項目に合格。[d09da95](https://github.com/takenoko-kun/grit-land_pixel/commit/d09da952e75a8a70ec083060bcd2ef9beb0c4bde) |
 | 2026-12-12 | SYS-006 | [実践チュートリアル](PIXEL_TUTORIAL.md)をタイトルとゲーム画面に追加。小麦6個の搬入と手動保存までの10章、途中再開、タッチ補助。全2,153項目とChromium の67項目、開発版と単一HTML版で10章の通し操作を確認。[aaabb94](https://github.com/takenoko-kun/grit-land_pixel/commit/aaabb948ea4453653236d8d2eb59dab675fac219) |
+| 2026-12-12 | SYS-007 | 下部10項目と右側の直接操作、通知、設定、仕事表11列、チュートリアル・Wiki連携を実装。Node.js 2,153項目、Chromium 67項目、開発版と単一HTML版の管理操作・10章を確認。[21f93b8](https://github.com/takenoko-kun/grit-land_pixel/commit/21f93b8fd78fe096183c777fe42b37e1314e1708) |
 
 次回記録テンプレート:
 

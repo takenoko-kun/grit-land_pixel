@@ -357,3 +357,5 @@ SYS-004（2026-12-12）で「各種情報」の右に「Wiki」を追加。タ�
 SYS-005（2026-12-12）で[Wiki](PIXEL_WIKI.md)内にデータベース・攻略マップ・攻略チャートを追加。既存の建物・人物・衣装・家畜・品目の描画を参照。アートとゲーム本体の描画は変更なし。[d09da95](https://github.com/takenoko-kun/grit-land_pixel/commit/d09da952e75a8a70ec083060bcd2ef9beb0c4bde) で Chromium の画面・操作63項目、全84記事と初期199件を確認。
 
 SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリアル](PIXEL_TUTORIAL.md)を追加。案内枠はマップで下、管理画面で左、縦画面では余白に表示。背景・人物・建物の描画は変更なし。[aaabb94](https://github.com/takenoko-kun/grit-land_pixel/commit/aaabb948ea4453653236d8d2eb59dab675fac219) で Chromium の画面・操作67項目とチュートリアル全10章を確認。Windows とスマホの実機は未確認。
+
+[SYS-007](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で集落を経由していた管理操作を下部10項目に整理。現在の画面を金色で示し、通知を各ボタンに表示。右側の文明関連操作と、ミニマップ下の視点・格子を整理。管理画面の位置と仕事表の列幅を統一し、家畜一覧の横画面での見切れを修正。アート素材の変更なし。[21f93b8](https://github.com/takenoko-kun/grit-land_pixel/commit/21f93b8fd78fe096183c777fe42b37e1314e1708) で Chromium の67項目、管理操作、全10章を確認。Windows とスマホ実機の操作感は未確認。
