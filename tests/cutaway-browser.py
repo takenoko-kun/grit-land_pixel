@@ -13,7 +13,7 @@ def check(page, url):
     # Prepare an isolated save at the starting clearing. Keep the wood ledger balanced.
     result = page.evaluate("""()=>{
       const g=__game, key='grit-land-pixel-save-v19';
-      const pixels=()=>document.querySelector('#game').getContext('2d').getImageData(548,255,165,215).data;
+      const pixels=(y,h)=>document.querySelector('#game').getContext('2d').getImageData(548,y,165,h).data;
       function load(){
         if(!g.load())throw Error('invalid fixture');
         g.setSpeed(0);g.setZoom(2);g.step(0);
@@ -41,24 +41,31 @@ def check(page, url):
       Object.assign(initial.player,{x:128.5,y:132.5});
       localStorage[key]=JSON.stringify(initial);
       load();
-      const bare=pixels();
+      // At 200% the nearest base is at y=384. Its highest corner stays below y=345.
+      const upper=()=>pixels(255,90),lower=()=>pixels(345,125);
+      const bare=upper(),ground=lower();
       const front=finish([[127,134,'wall'],[128,134,'wall'],[129,134,'door'],[130,134,'wall'],[129,133,'wall']]);
-      const changed=pixels().reduce((n,b,i)=>n+(b!==bare[i]),0);
+      const closedBase=lower();
+      const changed=upper().reduce((n,b,i)=>n+(b!==bare[i]),0);
       const blocked=front.every(id=>{const p=g.colonyState().plots.find(p=>p.id===id);return !g.isWalkable(p.x,p.y);});
       const opens=g.setDoorClosed(front[2],false)&&g.isWalkable(129.5,134.5);
       g.step(0);
-      const openChanged=pixels().reduce((n,b,i)=>n+(b!==bare[i]),0);
+      const openBase=lower();
+      const openChanged=upper().reduce((n,b,i)=>n+(b!==bare[i]),0);
       const closes=g.setDoorClosed(front[2],true)&&!g.isWalkable(129.5,134.5);
       finish([[126,134,'wall'],[128,131,'wall']]);
       const zooms=[1,1.5,2].map(z=>{g.setZoom(z);g.step(0);return g.developerInfo()?.architecture.cutaways;});
-      return {front,changed,openChanged,blocked,opens,closes,zooms};
+      return {front,changed,openChanged,blocked,opens,closes,zooms,
+        baseVisible:closedBase.some((v,i)=>v!==ground[i])&&openBase.some((v,i)=>v!==ground[i]),
+        doorChanged:openBase.some((v,i)=>v!==closedBase[i])};
     }""")
     assert result['changed'] == result['openChanged'] == 0, result
+    assert result['baseVisible'] and result['doorChanged'], result
     assert result['blocked'] and result['opens'] and result['closes'], result
     if result['zooms'][0] is not None:  # Release builds omit developer diagnostics.
         assert all(ids == result['front'] for ids in result['zooms']), result
         print('PASS: rear and distant walls remain visible at three zooms')
-    print('PASS: identical pixels with hidden walls and open/closed door at 200%, collision preserved')
+    print('PASS: upper panels absent at 200%, bases and door state visible, collision preserved')
     box = page.locator('#game').bounding_box()
 
     def select(dy):
@@ -69,8 +76,9 @@ def check(page, url):
     for zoom in (1, 1.5, 2):
         page.evaluate('z=>{__game.setZoom(z);__game.step(0)}', zoom)
         assert wall in select(0)
+        assert wall in select(-14*zoom)
         assert wall not in select(-30*zoom)
-    print('PASS: only the ground tile selects the hidden wall')
+    print('PASS: the base and its tile select the wall, clicks above pass through')
     restored = page.evaluate("""()=>{
       const g=__game;g.input('d');g.setSpeed(1);g.step(50);g.input('');g.setSpeed(0);g.step(0);
       return g.developerInfo()?.architecture.cutaways;
