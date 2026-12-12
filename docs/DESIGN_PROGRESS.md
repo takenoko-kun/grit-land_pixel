@@ -373,3 +373,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-008](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で中央追従と右クリックによる主人公の作業を実装。画面下に作業・荷物・中止操作を表示。ミニマップ下は「走る R」、建築中は「格子 G」。アート素材の変更なし。[1adee57](https://github.com/takenoko-kun/grit-land_pixel/commit/1adee578d85f093853aecfa0d86247a033736e47) で Chromium の80項目と主人公の操作、マウスとタッチを模擬した全10章を確認。Windows とスマホ実機の操作感は未確認。
 
 [SYS-009](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で下部の建物（B）の上に6種の一覧と木材数を表示。施工状況は施工（N）に整理。配置前の半透明表示、木壁のドラッグ、赤い×による除外マスの表示を追加。建物の描画を再利用し、v0.34 のアート素材は変更なし。[168f9c1](https://github.com/takenoko-kun/grit-land_pixel/commit/168f9c1e245e2ac0532da5727c0d1db83a8f2144) で Chromium の80項目、2版の自動施工とタッチ入力を検証。実機の操作感は未確認。
+
+[SYS-010](PIXEL_SYSTEM_ROADMAP.md)（2026-12-12）で木が倒れる動き、苗木の成長、岩の縮小、野生の果実の発芽・開花・成熟を採集状態に接続。「建物」に苗木と植林位置の表示を追加。既存の木・岩の描画を使用し、アート素材ファイルは変更なし。[8bb11d3](https://github.com/takenoko-kun/grit-land_pixel/commit/8bb11d3a9beb9754c4555d0c47e08a21ffc25c3e) で Chromium 80項目、開発版・単一HTML版の採集・植林・保存を確認。Windows とスマホ実機は未確認。
