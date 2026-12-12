@@ -20,7 +20,7 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 `node scripts/build-release.cjs` を実行し、生成された `dist/index.html` をブラウザで開くと、開発用タブのない単体版で遊べます。操作方法はタイトル画面で確認できます。セーブは同じブラウザ、同じ場所での再開を想定しています。
 
-[v0.17の動物・衣装と描画性能](docs/DESIGN_V017.md) ／ [v0.16の画面比較と描画性能](docs/DESIGN_V016.md) ／ [デザインの進捗](docs/DESIGN_PROGRESS.md)
+[v0.27の四季・遠征地図・性能比較](docs/DESIGN_V027.md) ／ [v0.17の動物・衣装と描画性能](docs/DESIGN_V017.md) ／ [v0.16の画面比較と描画性能](docs/DESIGN_V016.md) ／ [デザインの進捗](docs/DESIGN_PROGRESS.md)
 
 ## 方針
 
@@ -68,7 +68,7 @@ Grit-Land のゲームシステムを引き継ぎ、ピクセルアート表現�
 
 - [M5 医療・救助実装記録](docs/PIXEL_SYSTEM_M5_MEDICAL_PROGRESS.md) — 医療担当、療養、治療、救助搬送、義肢と保存・回帰試験。
 
-- [デザイン開発ロードマップ](docs/DESIGN_ROADMAP.md) — 承認済みの6段階の実装順、作業チェックリスト、完了条件。
+- [デザイン開発ロードマップ](docs/DESIGN_ROADMAP.md) — 第一期6段階・第二期10段階の実装順、作業チェックリスト、完了条件。
 
 - [デザイン改善・改良進捗](docs/DESIGN_PROGRESS.md) — 問題点・改良内容・実装/目視検証状況・次の課題。表示や操作を変更した開発作業ごとに更新します。
 - [M4 統合検証記録](docs/PIXEL_SYSTEM_M4_INTEGRATION_PROGRESS.md) — 4日間の統合運営、40日自律期間、保存・発展台帳の検査と残件。
