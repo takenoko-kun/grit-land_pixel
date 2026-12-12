@@ -269,6 +269,7 @@ const guideStyle=`
 #developer-tools .enemy-tabs b{font-size:12px;margin-left:5px;color:#eac584}
 #developer-tools .enemy-tabs button[aria-pressed=true]{background:#365649;border-color:#f2c774;color:#fff2cb}
 #developer-tools .enemy-gallery{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}
+#developer-tools .enemy-gallery.flights{grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));max-width:1100px}
 #developer-tools .enemy-focus{margin:0;padding:6px;background:#142521;border:1px solid #b49a60;box-shadow:inset 0 0 0 3px #263b34}
 #developer-tools .enemy-focus figcaption{display:flex;align-items:center;gap:10px;padding:10px;flex-wrap:wrap;color:#d7c595;font-size:13px}
 #developer-tools .enemy-focus strong{font-size:20px;color:#ffdda1;margin-right:auto}
@@ -455,15 +456,50 @@ function createWorkspace(game,doc,win){
     panel.querySelector('[data-focus]').setAttribute('aria-label',b.textContent+'の拡大表示');
   }
   const catalogue=game.fieldGuide;
-  let attackSlot=0,sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
+  let span=2,attackSlot=0,sheet='people',orientation=1,enemyPose='walk',largeAnimals=false,animalPose='idle',sequence=true,night=false,walk=true;
   const dirs=['right','front-right','front','front-left','left','back-left','back','back-right'];
   const directions=['右','右下','下','左下','左','左上','上','右上'];
   function guideNav(){
     if(!catalogue)return '';
-    return '<nav class="guide-tabs" aria-label="見本の種類">'+[['people','人物'],['enemies','敵'],['wildlife','動物'],['clothes','衣服・装備'],['goods','道具と産物']].map(([id,name])=>
+    return '<nav class="guide-tabs" aria-label="見本の種類">'+[['people','人物'],['enemies','敵'],['flights','発射物'],['wildlife','動物'],['clothes','衣服・装備'],['goods','道具と産物']].map(([id,name])=>
       '<button data-sheet="'+id+'" aria-pressed="'+(sheet===id)+'">'+name+'</button>').join('')+'</nav>';
   }
+  function flightGuide(){
+    return top('発射物','本編の矢と投石をゆっくり再生します。向きや距離を変えて見比べられます。')+guideNav()+
+      '<div class="dev-controls"><label>向き <select data-setting="orientation">'+directions.map((v,i)=>'<option value="'+i+'" '+(orientation===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+      '<label>距離 <select data-setting="span">'+['近距離','中距離','遠距離'].map((v,i)=>'<option value="'+i+'" '+(span===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+      '<label>照明 <select data-setting="night"><option value="day">昼</option><option value="night" '+(night?'selected':'')+'>夜</option></select></label>'+
+      '<label><input data-setting="sequence" type="checkbox" '+(sequence?'checked':'')+'> アニメーション</label>'+
+      '<button data-action="next-frame">1コマ進む</button><span data-frame></span></div>'+
+      '<div class="enemy-gallery flights">'+['弓矢','投石'].map((v,i)=>'<figure class="enemy-focus"><canvas width="224" height="146" data-flight="'+i+'" aria-label="'+v+'"></canvas><figcaption><strong>'+v+'</strong>'+(i?'攻城戦・着地の土ぼこり':'住民・命中のきらめき')+'</figcaption></figure>').join('')+'</div>';
+  }
+  function drawFlights(phase){
+    const a=orientation*Math.PI/4,r=[30,53,77][span],dx=Math.round(r*Math.cos(a)),dy=Math.round(.27*r*Math.sin(a));
+    const x=112-dx,y=110-dy,u=112+dx,v=110+dy;
+    const info=game.developerInfo(),p=info.actors.find(q=>q.id===targetId)||info.actors[0],look=p.profile;
+    for(const c of panel.querySelectorAll('[data-flight]')){
+      const g=c.getContext('2d'),stone=+c.dataset.flight===1;
+      g.imageSmoothingEnabled=false;g.drawImage(landscape(),0,0);
+      const box=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+      for(const [cx,cy] of [[x,y],[u,v]])box(cx-11,cy-1,23,3,'#271f2255');
+      if(stone){
+        box(x-10,y-14,21,13,'#48352a');box(x-9,y-13,19,8,'#955e3d');
+        for(let j=0;j<3;j++)box(x-9,y-13+j*4,19,1,'#d6a162');
+        for(const z of [-1,1]){box(x+z*7-2,y-7,5,7,'#48352a');box(x+z*7-1,y-6,3,4,'#c58b4c');}
+        box(x-1,y-21,3,8,'#4b382f');box(x+2,y-21,6,4,'#eb7653');
+        for(let j=0;j<16;j++)box(u+Math.round(13*Math.cos(j*.393)),v+Math.round(5*Math.sin(j*.393)),2,1,'#ffdf84');
+      }else{
+        const enemy=plates.frame(0,(orientation+4)%8,phase>=21?'hit':'idle',phase>=21?Math.min(7,phase-21):phase%8,night);
+        g.drawImage(enemy,u-enemy.width/2,v-enemy.height+12);
+        art.draw(g,info.appearance[p.id]||look.faceId,x,y,dirs[orientation],phase<16?'bow-'+phase:'idle',night?'#899dc7':'#f4efd7',null,look.bodyId,look);
+      }
+      const start=stone?0:9,end=stone?25:21;
+      const hand=stone?0:orientation>=3&&orientation<=5?-10:10;
+      art.drawFlight(g,x+hand,y-(stone?18:Math.round(look.heightPx*.47)),u,v-(stone?0:16),(phase-start)/(end-start),stone,(phase-end)/7);
+    }
+  }
   function guideHTML(){
+    if(sheet==='flights')return flightGuide();
     const enemies=sheet==='enemies',dress=sheet==='clothes',items=sheet==='goods';
     const title=enemies?'敵図鑑　34種':dress?'衣服・装備':items?'道具と産物':'動物';
     const text=enemies?'絵を選ぶと拡大できます。向きと動作をそろえて比較できます。':dress?'人物・向き・動作を揃えて見比べます。衣装は表示専用で、能力には影響しません。':items?'備蓄・産物・作業道具と衣装の絵見本です。食肉・卵・乳は「食料」に合算されます。':'飼育できる5種と野生の鹿。運搬時の荷袋と荷鞍は犬とロバで確認できます。';
@@ -490,7 +526,7 @@ function createWorkspace(game,doc,win){
       card('data-flying="bluebird"',80,58,'青い小鳥','試作')+card('data-flying="butterfly"',80,58,'蝶','試作')+'</div>';
   }
   function drawGuide(){
-    const frames=sheet==='enemies'&&enemyPose==='attack'?16:8;
+    const frames=sheet==='flights'?32:sheet==='enemies'&&enemyPose==='attack'?16:8;
     const phase=animTick%frames;
     const count=panel.querySelector('[data-frame]');
     const still=sheet==='enemies'&&section===4&&enemyPose==='idle';
@@ -498,6 +534,7 @@ function createWorkspace(game,doc,win){
       count.textContent=still?'静止':(phase+1)+' / '+frames;
       panel.querySelector('[data-action="next-frame"]').disabled=still;
     }
+    if(sheet==='flights')return drawFlights(phase);
     if(sheet==='enemies'){
       const focus=panel.querySelector('[data-focus]');
       if(!focus.getAttribute('aria-label'))updateEnemy();
@@ -712,6 +749,7 @@ function createWorkspace(game,doc,win){
     if(el.dataset.setting){
       const k=el.dataset.setting;
       if(k==='orientation')orientation=+el.value;
+      if(k==='span')span=+el.value;
       if(k==='sequence')sequence=el.checked;
       if(k==='night')night=el.value==='night';
       if(k==='enemyPose'){enemyPose=el.value;animTick=0;updateMoves();}
@@ -737,7 +775,7 @@ function createWorkspace(game,doc,win){
   let halfBeat=false;
   win.setInterval(()=>{
     halfBeat=!halfBeat;
-    if(halfBeat&&!(sheet==='enemies'&&enemyPose==='attack'||sheet==='people'&&['bow','club'].includes(previewPose)))return;
+    if(halfBeat&&!(sheet==='flights'||sheet==='enemies'&&enemyPose==='attack'||sheet==='people'&&['bow','club'].includes(previewPose)))return;
     if(active==='characters'&&(sheet==='people'||sequence&&sheet!=='goods'&&!(sheet==='enemies'&&section===4&&enemyPose==='idle'))){animTick++;drawCharacters();}
   },50);
   setTab(['#wiki','#wiki-db','#wiki-chart'].includes(win.location.hash)?'wiki':'game');

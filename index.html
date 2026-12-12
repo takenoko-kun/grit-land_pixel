@@ -2242,6 +2242,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!target)return;
     if(c.weapon==='bow')target=firstHostile(p,target);
     c.lastAttack=attackEvent(p,target,c.weapon);
+    if(c.weapon==='bow')hooks.arrow?.(p,target,siege.position(p),siege.position(target));
     target.hp-=weapon.damage*bodyCapability(p,'work');
     if(target.hp>0)return;
     removeEnemy(target);
@@ -5678,6 +5679,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       return true;
     }
     function impact(event){
+      hooks.stoneLanded?.(event);
       d.impacts++;
       const hit=t=>Math.hypot(t.x-event.x,t.y-event.y)<=1.55;
       // Collect targets before changing the map or dropping occupants.
@@ -5700,9 +5702,12 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         announce('防壁が崩壊。城壁上の部隊は地上に退避しました',5);
       }
     }
-    function schedule(t,hostile){
+    const origins=new WeakMap();
+    function schedule(t,hostile,source){
       if(d.events.some(v=>v.hostile===hostile))return;
-      d.events.push({...cell(t),hostile,due:colonyTick+180});
+      const event={...cell(t),hostile,due:colonyTick+180};
+      origins.set(event,{x:source.x,y:source.y,z:source.z||0});
+      d.events.push(event);
       announce((hostile?'敵':'味方')+'の投石まで3秒。範囲内は味方も負傷します',4);
     }
     function wave(){
@@ -5728,7 +5733,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(c.mode==='engine'){
         const t=goal||homeResidents().find(p=>!down(p));
         if(!t){cancel(c.id);return;}
-        schedule(position(t),true);c.ready=colonyTick+600;
+        schedule(position(t),true,position(e));c.ready=colonyTick+600;
         if(++c.attempts>=2)cancel(c.id);
         return;
       }
@@ -5789,7 +5794,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(action==='fire'){
         if(!d.engine||!e||d.ready>colonyTick||!p||controlReason(p)||!p.combat.drafted||p.job||post(p.id)||!p.occupiedStop)return denied('徴兵して地上で待機し、敵を指定してください');
         if(!campaignSpend({stone:1}))return denied('未予約の石材が1個必要です');
-        schedule(position(e),false);d.ready=colonyTick+480;return true;
+        schedule(position(e),false,position(p));d.ready=colonyTick+480;return true;
       }
       if(action==='down'){
         const top=p&&post(p.id);
@@ -5838,7 +5843,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           if(!t||!w.access&&w.hp===100)return [];
           return [{...(w.arrival?towerPosition(t,w):{x:t.x,y:t.y}),label:w.arrival?'塔移動':w.access==='tower'?'攻城塔':w.access==='ladder'?'梯子':'損傷'}];
         }),
-        ...d.events.map(t=>({x:t.x,y:t.y,label:'着弾 '+Math.max(0,Math.ceil((t.due-colonyTick)/60))})),
+        ...d.events.map(t=>({x:t.x,y:t.y,flight:{origin:origins.get(t),left:t.due-colonyTick},label:'着弾 '+Math.max(0,Math.ceil((t.due-colonyTick)/60))})),
         ...d.crews.flatMap(c=>{
           const e=position(man(c.id));
           return e?[{x:e.x,y:e.y,label:({engine:'投石機',tower:'攻城塔',ladder:'梯子'})[c.mode]}]:[];
@@ -6410,10 +6415,14 @@ function makeSettlementLayout(){
   ],plots:[{id:'wall-1',kind:'wall',...point(136,141)},{id:'bed-1',kind:'bed',...point(134,142)}]};
 }
 const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
-  enemyFell(e,p,tick){
+  arrow:startArrow,
+  stoneLanded(p){queueFlight({stone:true,tx:p.x,ty:p.y,tz:0,start:motionClock,end:motionClock});},
+  enemyFell(e,p){
     if(!raidArt)return;
     if(fallen.length>=8)fallen.shift();
-    fallen.push({p:{x:p.x,y:p.y,z:p.z||0},tick,i:raidLook(e),d:raidViews.get(e)?.d??2});
+    const f=arrowHits.get(e);
+    if(f){f.tx=p.x;f.ty=p.y;f.tz=p.z||0;}
+    fallen.push({p:{x:p.x,y:p.y,z:p.z||0},start:Math.max(motionClock,f?.end||0),i:raidLook(e),d:raidViews.get(e)?.d??2});
   },
   avatar:player,berrySpace,node:id=>naturalNodes.get(id),
   nodeBlock(o,on){blocked[nodeIndex(o)]=on?1:0;routeCache.clear();meadowSignature='';},
@@ -8967,8 +8976,8 @@ function drawWorld(now){
     drawables.push({kind:'raider',e,p:h,depth:h.x+h.y+(h.z?1:.002)});
   }
   for(let j=fallen.length-1;j>=0;j--){
-    const a=fallen[j],age=colony.visualTick()-a.tick;
-    if(age<0||age>=40){fallen.splice(j,1);continue;}
+    const a=fallen[j],age=motionClock-a.start;
+    if(age>=40){fallen.splice(j,1);continue;}
     drawables.push({kind:'fallen',depth:a.p.x+a.p.y-.005,a,p:a.p,phase:Math.floor(age/5)});
   }
   if(onScreen(screenPos(player.x,player.y),56))drawables.push({depth:player.x+player.y,kind:'player'});
@@ -8979,7 +8988,7 @@ function drawWorld(now){
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
     if(d.kind==='siegeArt')drawSiegeArt(d.p);
-    else if(d.kind==='fallen')paintRaid(d.p,d.a.i,d.a.d,'death',d.phase);
+    else if(d.kind==='fallen')paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
     else if(d.kind==='raider')drawRaider(d.e,d.p);
     else if(d.kind==='fauna')drawAnimal(d.p);
     else if(d.kind==='player')drawPlayer(now);
@@ -8999,6 +9008,7 @@ function drawWorld(now){
     }};
     if(d.known===false)paint();else withWorldLight(lightPoint,paint);
   }
+  paintFlights(siegeArt);
   drawRoofs();
   const fires=colony.environment.markers();paintBlaze(fires);
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
@@ -9660,7 +9670,7 @@ function validateGameSave(d,exploredBytes,nodes){
     player.clothL={x:-8,y:-27,px:-8,py:-27};player.clothR={x:8,y:-27,px:8,py:-27};
     particles.length=0;moveNotices.clear();moveOrderSequence=d.moveOrderSequence;
     runToggle=d.runToggle;Object.assign(collection,counts);discovered.clear();for(const id of found)discovered.add(id);
-    nextHerdTick=-1;meadowSignature='';lastFlames.clear();soot.clear();fallen.length=0;
+    nextHerdTick=-1;meadowSignature='';lastFlames.clear();soot.clear();fallen.length=0;flights.length=0;
     pickups.forEach(p=>p.taken=taken.has(p.id));explored.set(bytes);restoreSight();exploredCount=count;mapDirty=true;
     simTick=d.simTick;frame=simTick;elapsed=simTick/60;footprints.length=0;trailSamples.clear();dayClock=d.dayClock;timeMode=d.timeMode;weather=d.weather;
     weatherTimer=d.weatherTimer;weatherRandomState=d.weatherRandomState;lastSpeed=d.lastSpeed;simSpeed=d.simSpeed;
@@ -9880,6 +9890,44 @@ function raiderFrame(variant,dir,phase){
   for(let i=0;i<=variant*2;i++)r(-4-i,-36-i,2,5,'#f2ad53');
   g.restore();raiderFrames.set(key,c);return c;
 }
+// Pending flights stay out of saves. Keep a snapshot of the release position,
+// including tower elevation, and follow the actual intercepted enemy until contact.
+const flights=[],arrowHits=new WeakMap();
+function queueFlight(f){
+  if(flights.length>=64)flights.shift();
+  flights.push(f);
+}
+function startArrow(actor,target,from,to){
+  const event=actor.combat.lastAttack,m=attackView(actor,event,108);
+  if(!m)return;
+  const start=motionClock+Math.ceil(m.duration*9/16);
+  const end=start+Math.min(15,Math.round(5+1.5*Math.hypot(from.x-to.x,from.y-to.y)));
+  const f={x:from.x,y:from.y,z:(from.z||0)+Math.round((actorAppearance(actor)?.heightPx||32)*.47),
+    dir:combatDirection(event),target,tx:to.x,ty:to.y,tz:to.z||0,start,end};
+  arrowHits.set(target,f);
+  queueFlight(f);
+}
+function paintFlights(markers){
+  for(const m of markers)if(m.flight){
+    const {origin,left}=m.flight;
+    const to=screenPos(m.x,m.y),from=origin?screenPos(origin.x,origin.y,origin.z+18):{x:to.x,y:to.y-90};
+    characterArt?.drawFlight(ctx,from.x,from.y,to.x,to.y,1-left/180,true);
+  }
+  for(let i=flights.length-1;i>=0;i--){
+    const f=flights[i],age=motionClock-f.end,life=f.stone?15:8;
+    if(age>=life){flights.splice(i,1);continue;}
+    if(motionClock<f.start)continue;
+    if(f.target&&f.target.hp>0&&age<=0){
+      const q=colony.siege.position(f.target);
+      f.tx=q.x;f.ty=q.y;f.tz=q.z||0;
+    }
+    const b=screenPos(f.tx,f.ty,f.tz+(f.stone?0:16));
+    if(age>=0){characterArt?.drawFlight(ctx,0,0,b.x,b.y,1,!!f.stone,age/life);continue;}
+    const a=screenPos(f.x,f.y,f.z);
+    const hand=f.dir>=3&&f.dir<=5?-10:10;
+    characterArt?.drawFlight(ctx,a.x+hand,a.y,b.x,b.y,(motionClock-f.start)/(f.end-f.start));
+  }
+}
 // One presentation tick per fixed frame, independent of simulation acceleration.
 let motionClock=0;
 const attacksSeen=new WeakMap();
@@ -9921,10 +9969,10 @@ function drawRaider(e,high){
     const tick=colony.visualTick();
     let view=raidViews.get(e);
     if(!view){view={hp:e.hp,hit:-100,d};raidViews.set(e,view);}
-    if(e.hp<view.hp)view.hit=tick;
+    if(e.hp<view.hp)view.hit=Math.max(motionClock,arrowHits.get(e)?.end||0);
     view.hp=e.hp;view.d=d;
-    const hurt=tick-view.hit;
-    const pose=motion?'attack':hurt<16?'hit':next?'walk':'idle';
+    const hurt=motionClock-view.hit;
+    const pose=motion?'attack':hurt>=0&&hurt<16?'hit':next?'walk':'idle';
     const phase=pose==='hit'?hurt>>1:motion?motion.phase:(Math.floor(tick/(next?6:12))+v)%8;
     paintRaid(high,raidLook(e),d,pose,phase,motion?.variant);
   }else{

@@ -36,12 +36,21 @@ if __name__ == '__main__':
     parser.add_argument('--root', type=Path, default=Path('dist'))
     parser.set_defaults(output=None, warmup=2)
     parser.add_argument('--attacks', action='store_true')
+    parser.add_argument('--projectiles', action='store_true', help='Draw eight extra arrows per volley')
     args = parser.parse_args()
     source = with_raiders(probe['populated_html'](args.root))
     if args.attacks:
         source = source.replace('    e.x = 129 +', '''    const now=colony.visualTick();
     if(!e.lastAttack||now-e.lastAttack.tick>=120)
       e.lastAttack={tick:now,weapon:'club',dx:Math.sign(Math.cos(elapsed)),dy:0};
+    e.x = 129 +''')
+    if args.projectiles:
+        marker = '    e.x = 129 +'
+        assert source.count(marker) == 1
+        source = source.replace(marker, '''    if(!e.volley||motionClock>=e.volley){
+      e.volley=motionClock+18;
+      queueFlight({x:e.x-4,y:e.y+2,z:16,dir:0,tx:e.x,ty:e.y,tz:0,start:motionClock,end:motionClock+13});
+    }
     e.x = 129 +''')
     with ThreadingHTTPServer(('127.0.0.1', 0), probe['base']['QuietHandler']) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()

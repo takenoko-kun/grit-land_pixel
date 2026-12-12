@@ -90,6 +90,9 @@ check(battle.setDraft(c,true)&&battle.setWeapon(c,'club')&&cmd(battle,'engine'),
 const id=battle.spawnEnemy(5,4);
 check(id&&cmd(battle,'fire',c,'r1',id)&&!cmd(battle,'fire',c,'r1',id)&&battle.stock.stone===8,'one charge and no repeats during cooldown');
 check(state(battle).events.length===1&&battle.siege.markers().some(m=>m.label.includes('着弾')),'area warning before resolution');
+const shot=battle.siege.markers().find(m=>m.flight).flight;
+check(shot.left===180&&shot.origin.x===battle.pawns[2].x&&shot.origin.y===battle.pawns[2].y,'friendly stone starts at assigned operator');
+check(!('origin' in state(battle).events[0]),'visual origin stays out of saved events');
 reject(battle,s=>s.events[0].x=-1,'invalid impact point');
 reject(battle,s=>s.events[0].due+=1,'invalid impact clock');
 replay(battle,180,'area event');
@@ -101,6 +104,7 @@ const assault=make();
 check(assault.spawnEnemy(9,5)&&assault.spawnEnemy(7,5)&&assault.spawnEnemy(7,6)&&assault.siege.wave(),'major assault assigns three roles');
 tick(assault,120);
 check(state(assault).events[0]?.hostile&&state(assault).posts.length===2,'hostile crews launch and occupy separate entries');
+check(assault.siege.markers().some(m=>m.flight?.origin&&m.flight.left===180),'hostile stone has a launch point');
 replay(assault,120,'enemy tower and ladder');
 check(state(assault).posts.some(r=>r.top&&r.id.startsWith('enemy-')),'hostiles occupy the upper level');
 tick(assault,60);

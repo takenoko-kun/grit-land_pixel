@@ -542,7 +542,7 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
     toolLine(x+2,y,x+1,y+z*4,'J');toolLine(x+1,y+z*4,x-2,y+z*8,'E');
     toolLine(x-2,y+z*8,arms[0].x,y,'U');
    }
-   if(beat<11){
+   if(beat<9){
     const tail=arms[0].x+Math.max(0,beat-8)*4;
     toolLine(tail,y,tail+10,y,'W');toolDot(tail+10,y,'U');
    }
@@ -793,6 +793,45 @@ function makeFrame(doc,cache,faceById,px,id,face='front',pose='idle',light='#f4e
  }
  if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
+// Pixel-aligned presentation shared by the field guide and the world.
+// t runs from release (0) to contact (1); positive burst is age after contact.
+function drawFlight(g,x0,y0,x1,y1,t,stone=false,burst=-1){
+ const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
+ const dot=(x,y,c,w=1,h=w)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h);};
+ if(burst>=0){
+  if(burst>=1)return;
+  for(let i=0;i<(stone?10:5);i++){
+   const a=i*2.4,r=(stone?22:9)*(.18+.82*burst);
+   const x=x1+r*Math.cos(a),y=y1+r*.48*Math.sin(a)-(stone?10:4)*Math.sin(Math.PI*burst);
+   const w=burst>.65?1:stone?4-i%3:2;
+   dot(x,y,stone?['#b48253','#e0b576','#ffe3a3'][i%3]:i%2?'#ffbc54':'#fff5bd',w);
+  }
+  return;
+ }
+ if(t<0||t>=1)return;
+ const arc=stone?Math.min(118,38+len*.23):Math.min(20,len*.1);
+ const x=x0+dx*t,y=y0+dy*t-4*arc*t*(1-t);
+ const vy=dy+4*arc*(2*t-1),n=Math.hypot(dx,vy)||1,ux=dx/n,uy=vy/n;
+ const ink='#49392e',sun='#fff6c7';
+ if(stone){
+  for(let i=1;i<=3;i++)if(t>i*.024)dot(x-ux*i*5,y-uy*i*5+i%2,'#eed8a88c',4-i);
+  dot(x-5,y-3,ink,11,7);dot(x-3,y-5,ink,7,11);
+  dot(x-4,y-2,'#706968',9,5);dot(x-2,y-4,'#a19c86',5,7);
+  dot(x-3,y-2,'#beb69b',5,3);dot(x-2,y-3,sun,3,1);
+  dot(x+Math.cos(14*t)*2,y+Math.sin(14*t)*2,'#635653',2);
+  return;
+ }
+ const tip=Math.min(1,len/26);
+ const mark=(u,v,c,w=1)=>dot(x+ux*u*tip-uy*v,y+uy*u*tip+ux*v,c,w);
+ for(let i=0;i<4&&len*t>14+i*3;i++)mark(-14-i*3,0,'#ffed9d88',i?1:2);
+ for(let i=-11;i<=0;i++)mark(i,0,ink,2);
+ for(let i=-10;i<=0;i++)mark(i,0,'#ffce73');
+ for(const z of [-1,1]){
+  mark(-11,2*z,'#e67342',2);mark(-10,z,sun);
+  mark(-2,z,'#a2c4cc',2);
+ }
+ mark(0,0,sun,2);
+}
 function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
  const cache=new Map(),faceById=Object.create(null),scratch=new Array(FW*FH).fill(null);
  for(const f of faceDesigns){
@@ -802,7 +841,7 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
  const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,outfit=null)=>makeFrame(doc,cache,faceById,scratch,id,face,pose,light,cargo,bodyId,profile,outfit);
- return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
+ return {drawFlight,designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
   getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
   bounds(id,bodyId='A',profile=null,pose='idle'){
    const d=getDesign(id);if(!d)return null;
