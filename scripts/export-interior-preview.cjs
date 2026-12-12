@@ -4,7 +4,7 @@
 'use strict';
 function exportPreview(review,developer,runtime){
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- const W=1280,H=1000,out=['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img"><title>Grit-Land v0.14 building and interior studies</title><desc>Actual runtime building geometry above; developer-only mock furniture and roof below. Not game screenshots.</desc>','<rect width="'+W+'" height="'+H+'" fill="#172720"/>'];
+ const W=1280,H=1000,out=['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img"><title>Grit-Land building and interior studies</title><desc>Actual runtime building geometry above; developer-only mock furniture and room layouts below. Not game screenshots.</desc>','<rect width="'+W+'" height="'+H+'" fill="#172720"/>'];
  const label=(x,y,s,size=13,color='#e9e4cc',align='start')=>out.push('<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" font-family="Noto Sans JP, Yu Gothic, Meiryo, sans-serif" font-size="'+size+'" fill="'+color+'">'+esc(s)+'</text>');
  const box=(x,y,w,h)=>out.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="5" fill="#263c30" stroke="#536b53"/>');
  function emit(o){
@@ -43,7 +43,7 @@ function exportPreview(review,developer,runtime){
   out.push('<svg x="'+(x+9)+'" y="'+(y+31)+'" width="181" height="141" viewBox="44 72 80 78" overflow="hidden"><rect x="44" y="72" width="80" height="78" fill="#405d43"/><g shape-rendering="crispEdges">'+asset(id)+'</g></svg>');
  }
  label(24,294,'DESIGN STUDIES / 開発専用・未実装',19);
- label(24,315,'Furniture, window and roof shown for design review only; not placeable game objects.',13,'#b9c8b3');
+ label(24,315,'Furniture and window studies are for design review only.',13,'#b9c8b3');
  for(const [i,[id,n]] of developer.INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).entries()){
   const x=24+i*309,y=330;box(x,y,301,186);label(x+150.5,y+23,n+'（試作）',14,'#e9e4cc','middle');
   out.push('<svg x="'+(x+16)+'" y="'+(y+32)+'" width="269" height="146" viewBox="44 72 80 78" overflow="hidden"><rect x="44" y="72" width="80" height="78" fill="#405d43"/><g shape-rendering="crispEdges">'+study(id,168,156)+'</g></svg>');

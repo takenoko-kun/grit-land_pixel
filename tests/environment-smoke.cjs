@@ -103,10 +103,17 @@ function runEnvironmentTests(html,log=console.log){
     }
     s.environment.roof=['14,14'];s.environment.temperatures={'14,14':15};
   });
+  check(!Object.hasOwn(house.snapshot().environment,'roof')&&house.environment.view().lines.some(l=>l.includes('室内 1マス')),
+    'legacy roof migrates to room area without saved roof state');
+  const rain=make();
+  check(rain.restore(house.snapshot()),'room restores without roof data');
+  fixture(rain,s=>s.environment.fires.push({...point(14,14),age:1},{...point(16,14),age:1}));
+  tick(rain,60,true);
+  check(rain.environment.fireAt(14.5,14.5)?.age===2&&!rain.environment.fireAt(16.5,14.5),'rain affects outdoor fires only');
   for(let i=0;i<3;i++)house.environment.command('climate');
   house.environment.command('heat');house.setWorkPriority(id,'haul',1);
-  check(house.environment.roofed(14,14)&&house.environment.view().roomCount===1&&house.environment.command('insulate'),
-    'wall and door enclosure with invisible roof and insulation');
+  check(house.environment.indoors(14,14)&&house.environment.view().roomCount===1&&house.environment.command('insulate'),
+    'wall and door enclosure with insulation');
   check(until(house,()=>house.environment.snapshot().fuel>0)&&house.stock.wood===4,'heating and insulation consume real wood');
   tick(house,1800);
   const indoor=()=>house.environment.temperatureAt(point(14,14)),beforeOpening=indoor();
@@ -117,7 +124,12 @@ function runEnvironmentTests(html,log=console.log){
   house.setWorkPriority(id,'build',1);
   for(const k of ['plot-1','plot-2','plot-4']){
     check(house.requestDemolish(k)&&until(house,()=>!house.plots.some(b=>b.id===k),2400),'wall dismantled');
-    check(house.environment.roofed(14,14)===(k!=='plot-4'),'connected roof retained until final wall is removed');
+    check(!house.environment.indoors(14,14)&&!house.environment.view().roomCount,'gap removes indoor protection immediately');
+    if(k==='plot-1'){
+      const legacy=house.snapshot();legacy.environment.roof=['14,14'];
+      check(house.restore(legacy)&&!house.environment.indoors(14,14)&&!Object.hasOwn(house.environment.snapshot(),'roof'),
+        'retained legacy roof over an open room cannot restore shelter');
+    }
   }
   const regular=create({camp:point(8,8),starts:[point(8,9),point(10,9),point(11,9)],
       sites:[{id:'water-1',kind:'water',...point(7,9)},{id:'food-1',kind:'food',...point(7,8)}],plots:[]},
@@ -129,7 +141,7 @@ function runEnvironmentTests(html,log=console.log){
     'two days of actual gathering and drinking beyond the initial water reserve');
   check(regular.restore(result),'long-run source, stock and jobs restore together');
   const before=state(small);
-  for(const corrupt of [s=>s.environment.fires.push({...point(9,9),age:63}),s=>s.environment.roof.push('6,7'),
+  for(const corrupt of [s=>s.environment.fires.push({...point(9,9),age:63}),s=>s.environment.roof=['6,7'],
       s=>s.environment.stress[id]=Infinity,s=>s.environment.fireDuty[id]=7,s=>s.inventory.stacks[0].age=-1]){
     const bad=small.snapshot();corrupt(bad);check(!small.restore(bad)&&state(small)===before,'malformed save rejected atomically');
   }

@@ -266,7 +266,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,lo
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
   check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
-  check(panel.querySelectorAll('canvas[data-interior-study]').length===6&&dev.INTERIOR_STUDIES.length===6,'six separate developer-only interior studies');
+  check(panel.querySelectorAll('canvas[data-interior-study]').length===6&&dev.INTERIOR_STUDIES.length===6&&dev.INTERIOR_STUDIES.some(([id])=>id==='room-walls')&&!dev.INTERIOR_STUDIES.some(([id])=>id==='room-roof'),'interior studies compare cutaway and normal walls without roofs');
   check(panel.querySelector('[data-architecture-live]').innerHTML.includes('42px'),'native architecture scale displayed');
   const room=panel.querySelectorAll('canvas[data-interior-study]').find(c=>c.dataset.interiorStudy==='room-cutaway');
   check(room.ops.some(o=>o.k==='drawImage'),'room study composites actual existing building assets');
@@ -352,7 +352,7 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,enemySource,lo
   const built=release.buildRelease(html,artSource,enemySource);
   check(!built.includes('dev/wiki')&&!built.includes('data-dev-only'),'standalone release omits Wiki scripts and styles');
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
-  check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
+  check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and room prototype renderer excluded from standalone release');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
