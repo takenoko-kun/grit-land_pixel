@@ -53,14 +53,14 @@ def review(page, root, output):
           const draw=()=>{__game.step(0);return document.querySelector('#game').toDataURL()};
           const base=draw(), keys=[(x+4)+','+y,(x+5)+','+y];
           c.environment.roofTiles=()=>keys;
-          const roof=draw();
+          if(base!==draw())throw Error("obsolete roof tiles must not cover the room");
           c.environment.markers=()=>[{x:x+.5,y:y+3.5,age:14,label:'火災'}];
           const fire=draw();
           c.environment.markers=()=>[];
           const smoke=draw();
           c.siege.markers=()=>[{x:x+1.5,y:y+.5,label:'攻城塔'}];
-          return new Set([base,roof,fire,smoke,draw()]).size;
-        }""") == 5
+          return new Set([base,fire,smoke,draw()]).size;
+        }""") == 4
         assert not errors, errors
 
 
@@ -76,4 +76,4 @@ if __name__ == '__main__':
         browser = pw.chromium.launch(executable_path=args.executable)
         review(browser.new_page(viewport={'width': 1280, 'height': 720}), args.root, args.output)
         browser.close()
-    print('PASS: seasonal palettes and restore, 216 frames, roof, fire, soot, siege, Web Audio startup')
+    print('PASS: seasonal palettes and restore, 216 frames, no roof layer, fire, soot, siege, Web Audio startup')

@@ -2900,7 +2900,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   function washDirt(dt,raining){
     if(!raining)return;
     for(const [k,row] of dirt){
-      if(campaign.active&&environment.roofed(row.x,row.y)||hooks.rainExposed?.(row.x+.5,row.y+.5)===false)continue;
+      if(campaign.active&&environment.indoors(row.x,row.y)||hooks.rainExposed?.(row.x+.5,row.y+.5)===false)continue;
       for(const kind of Object.keys(dirtRules)){
         const v=row.types[kind],rate=dirtRules[kind].wash;if(!v||!rate)continue;
         v.amount=Math.max(0,v.amount-dt*rate);
@@ -5220,15 +5220,16 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   const initial=()=>({climate:'north',rain:false,river:false,filter:false,boil:false,dry:false,
     heat:false,cool:false,insulated:false,fuel:0,wet:0,planted:0,spoiled:0,processed:0,extinguished:0,
-    sand:0,dig:false,fireDuty:{},stress:{},fires:[],roof:[],temperatures:{}});
+    sand:0,dig:false,fireDuty:{},stress:{},fires:[],temperatures:{}});
   const utilityLabels={fire:'消火',filter:'濾過',boil:'煮沸',dry:'乾燥',heat:'薪補充',cool:'壺の給水',sand:'砂集め'};
   const copy=v=>JSON.parse(JSON.stringify(v));
   const toggleKeys=['river','filter','boil','dry','heat','cool','dig'];
-  let env=initial(),geometry=null,roof=new Set(),cells=new Map(),rooms=[],outside=20;
+  let env=initial(),geometry=null,cells=new Map(),rooms=[],outside=20;
   const thermal=p=>env.stress[p.id]||0;
-  const roofed=(x,y)=>roof.has(envKey(x,y));
+  const indoors=(x,y)=>cells.has(envKey(x,y));
   const temperatureAt=t=>env.temperatures[cells.get(envKey(t.x,t.y))?.id]??outside;
-  function connectedRoof(keys,borders){
+  // Validate old v21 saves only. Room membership now supplies all weather protection.
+  function legacyRoofKeys(keys,borders){
     const walls=new Set(),todo=new Set(keys),kept=[];
     for(const w of borders){
       const key=envKey(w.x,w.y);todo.delete(key);
@@ -5255,8 +5256,6 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     geometry=key;
     ({rooms,cells}=enclosureMap(edges));
     env.temperatures=Object.fromEntries(rooms.map(r=>[r.id,env.temperatures[r.id]??outside]));
-    env.roof=connectedRoof([...env.roof,...cells.keys()],edges);
-    roof=new Set(env.roof);
   }
   function roomCleanliness(t){
     const room=cells.get(envKey(t.x,t.y));
@@ -5327,7 +5326,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function burn(){
     for(const f of [...env.fires]){
-      if(env.rain&&!roofed(f.x,f.y)){if(f.age<=2){quenched(f);continue;}f.age-=2;continue;}
+      if(env.rain&&!indoors(f.x,f.y)){if(f.age<=2){quenched(f);continue;}f.age-=2;continue;}
       f.age++;
       if(f.age%5===0){
         for(const p of homeResidents())if(same(f,p))injureResident(p.id,'torso',5);
@@ -5357,7 +5356,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     // A dry summer may ignite an operating oven. No automatic fire on a fresh camp.
     if(outside>=34&&!env.rain&&colonyTick%DAY_TICKS===DAY_TICKS/4&&!env.fires.length){
-      const b=plots.find(q=>q.kind==='oven'&&q.status==='built'&&!q.demolish&&!roofed(q.x,q.y));
+      const b=plots.find(q=>q.kind==='oven'&&q.status==='built'&&!q.demolish&&!indoors(q.x,q.y));
       if(b)ignite(b);
     }
   }
@@ -5514,7 +5513,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       d.year+'年 '+d.day+'日目・第'+d.period+'期 '+d.season+'　'+climateNames[env.climate]+' '+(env.rain?'雨':'降雨なし')+'　外気 '+d.temperature+'℃',
       '水源 '+supply+'　飲水 '+stock.water+'　要浄化 '+risky+'　乾燥食 '+dried+'　腐敗累計 '+env.spoiled,
       '川は補充が速く汚染あり。採水担当が濾過で軽減、煮沸で除去（薪1）',
-      '部屋 '+rooms.length+'　屋根 '+env.roof.length+'マス　寒暑の症状 '+exposed+'人　'+(env.insulated?'断熱済':'断熱なし'),
+      '部屋 '+rooms.length+'　室内 '+cells.size+'マス　寒暑の症状 '+exposed+'人　'+(env.insulated?'断熱済':'断熱なし'),
       '運搬担当が薪・水を補充。暖房 '+env.fuel+'秒　冷却壺 '+env.wet+'秒',
       '生産担当が食料を乾燥。植林 '+(env.planted?Math.max(0,env.planted-Math.floor(colonyTick/60))+'秒後':'待機'),
       '火災 '+env.fires.length+'　消火 '+env.extinguished+'　砂 '+env.sand+'　大火には砂か水を消費',
@@ -5539,6 +5538,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const count=(n,hi=1e9)=>Number.isSafeInteger(n)&&num(n,0,hi);
     const tile=t=>pointOK(t)&&t.x===cell(t).x&&t.y===cell(t).y&&hooks.inBounds?.(t.x,t.y)!==false;
     const e=initial();
+    const legacy=d&&Object.hasOwn(d,'roof');
+    if(legacy)e.roof=[];
     if(!exact(d,Object.keys(e))||!climateKeys.includes(d.climate))return null;
     for(const [k,v] of Object.entries(e)){
       if(typeof v==='boolean'&&typeof d[k]!=='boolean')return null;
@@ -5554,12 +5555,14 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
        new Set(d.fires.map(f=>envKey(f.x,f.y))).size!==d.fires.length)return null;
     const edges=s.campaign.active?envBorders(s.plots):[],map=enclosureMap(edges);
     if(!exact(d.temperatures,map.rooms.map(r=>r.id))||Object.values(d.temperatures).some(t=>!num(t,-80,80)))return null;
-    if(!Array.isArray(d.roof)||d.roof.length>65536||d.roof.some(k=>{
-      if(typeof k!=='string'||!/^(-?\d+),(-?\d+)$/.test(k))return true;
-      const [x,y]=k.split(',').map(Number);return !tile({x:x+.5,y:y+.5});
-    }))return null;
-    const expected=connectedRoof([...d.roof,...map.cells.keys()],edges);
-    if(expected.length!==d.roof.length||expected.some((k,i)=>d.roof[i]!==k))return null;
+    if(legacy){
+      if(!Array.isArray(d.roof)||d.roof.length>65536||d.roof.some(k=>{
+        if(typeof k!=='string'||!/^(-?\d+),(-?\d+)$/.test(k))return true;
+        const [x,y]=k.split(',').map(Number);return !tile({x:x+.5,y:y+.5});
+      }))return null;
+      const expected=legacyRoofKeys([...d.roof,...map.cells.keys()],edges);
+      if(expected.length!==d.roof.length||expected.some((k,i)=>d.roof[i]!==k))return null;
+    }
     const services=new Set();
     for(const p of s.pawns){
       const j=p.job;if(!j)continue;
@@ -5581,15 +5584,16 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       }else if(k!=='fire'&&k!=='sand')return null;
     }
     const next=copy(d),temperature=s.farming.temperature;
+    if(legacy)delete next.roof;
     return ()=>{
       env=next;outside=temperature;geometry=null;
-      ({rooms,cells}=map);roof=new Set(next.roof);
+      ({rooms,cells}=map);
     };
   }
   function forgetResidents(ids){
     for(const id of ids){delete env.fireDuty[id];delete env.stress[id];}
   }
-  return {plantDue:()=>env.planted,roofTiles:()=>env.roof,season:()=>environmentDate(colonyTick,env.climate,env.rain).season,outdoorTemperature:()=>outside,forgetResidents,update,command,view,snapshot,restore,markers,heroService,fireAt,assign,allowed,role,work,roofed,thermal,
+  return {plantDue:()=>env.planted,season:()=>environmentDate(colonyTick,env.climate,env.rain).season,outdoorTemperature:()=>outside,forgetResidents,update,command,view,snapshot,restore,markers,heroService,fireAt,assign,allowed,role,work,indoors,thermal,
     temperatureAt,roomCleanliness,sourceRisk,syncRooms,calendar:environmentDate};
   })();
 
@@ -6767,9 +6771,6 @@ function architectureCutaways(now=elapsed){
   }
   return ids;
 }
-// Only the simulation decides which rooms have roofs. Group connected tiles
-// once per layout change and cut away the entire roof above an occupant.
-let roofSource=null,roofGroups=[];
 // Timers are derived from the simulation clock, including while paused.
 let lastFlames=new Map();
 const soot=new Map();
@@ -6809,57 +6810,6 @@ function paintBlaze(fires){
       const u=Math.sin(i*7)*13,v=Math.cos(i*5)*6;
       rect(x+u,y+v,4,2,'#2e23288a');
       if(age<1.4)rect(x+u,y+v-age*15,3,3,'#cfe5e790');
-    }
-  }
-}
-function drawRoofs(){
-  const keys=colony.environment.roofTiles();
-  if(!keys.length){roofSource=null;roofGroups=[];return;}
-  if(keys!==roofSource){
-    roofSource=keys;roofGroups=[];
-    const left=new Set(keys);
-    for(const first of left){
-      const group={keys:new Set([first]),tiles:[]};
-      left.delete(first);
-      for(const key of group.keys){
-        const [x,y]=key.split(',').map(Number);
-        group.tiles.push({x:x+.5,y:y+.5});
-        for(const n of [x+1+','+y,x-1+','+y,x+','+(y+1),x+','+(y-1)])
-          if(left.delete(n))group.keys.add(n);
-      }
-      group.tiles.sort((a,b)=>a.x+a.y-b.x-b.y);roofGroups.push(group);
-    }
-  }
-  const actors=[player,...colony.pawns.filter(colony.atHome),...colony.enemies];
-  const mouse=unzoomPoint(pointer.x,pointer.y);
-  for(const room of roofGroups){
-    const visible=[];
-    let open=!!buildMode||actors.some(p=>room.keys.has(plotArtKey(p.x,p.y)));
-    for(const t of room.tiles){
-      const p=screenPos(t.x,t.y);
-      if(!onScreen(p,80)||!isExploredPoint(t))continue;
-      if(!open)open=Math.abs(mouse.x-p.x)<33&&Math.abs(mouse.y-p.y+30)<45||
-        actors.some(a=>{const q=screenPos(a.x,a.y);return Math.abs(q.x-p.x)<36&&Math.abs(q.y-p.y+26)<37;});
-      visible.push(p);
-    }
-    for(const p of visible){
-      const P=isoLocal(p.x,p.y);
-      if(open){
-        if(buildMode)diamond(p.x,p.y,null,'#ffe5a136');
-        continue;
-      }
-      const snow=landscapeSeason==='冬';
-      for(const side of [-1,1]){
-        for(let j=3;j>=0;j--){
-          const u=side*(j+1)*3,v=side*j*3,h=42+(3-j)*2;
-          const ink=snow?color(side<0?C.white:C.stone3):mixHex(color(side<0?C.wood2:C.wood0),side<0?'#b55339':'#753833',.40);
-          isoPoly(P,[[u,-12,h],[u,12,h],[v,12,h+2],[v,-12,h+2]],ink);
-          isoLine(P,[u,-12,h],[u,12,h],color(C.wood0));
-          for(let i=-10+j%2*4;i<12;i+=8)isoLine(P,[u,i,h],[v,i,h+2],color(C.wood1));
-        }
-      }
-      isoLine(P,[0,-12,50],[0,12,50],color(C.wood3),2);
-      isoPoly(P,[[-12,12,42],[12,12,42],[0,12,50]],color(C.wood1),color(C.wood0));
     }
   }
 }
@@ -8669,7 +8619,7 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
         line(sx-14,sy-17,sx+13,sy-13,'#e3bf80',1);
       }
     }
-    if(seasonalDress&&!rest&&!colony.environment.roofed(actor.x,actor.y)){
+    if(seasonalDress&&!rest&&!colony.environment.indoors(actor.x,actor.y)){
       const breath=(now*.53+actor.x*.07)%1;
       if(breath<.42){
         const a=ctx.globalAlpha;ctx.globalAlpha=.6-breath;
@@ -9008,7 +8958,6 @@ function drawWorld(now){
     if(d.known===false)paint();else withWorldLight(lightPoint,paint);
   }
   paintFlights(siegeArt);
-  drawRoofs();
   const fires=colony.environment.markers();paintBlaze(fires);
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
   drawLuminousDetails(now);

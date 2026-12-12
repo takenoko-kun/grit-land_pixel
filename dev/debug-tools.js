@@ -18,15 +18,15 @@ const BUILDINGS=[
  ['farm-empty','小麦畑・耕地／収穫後','農業'],['farm-sown','小麦・播種直後','農業'],['farm-sprout','小麦・発芽','農業'],['farm-growing','小麦・生育中','農業'],['farm-ripening','小麦・出穂','農業'],['farm-mature','小麦・成熟','農業'],['farm-dead','小麦・枯死','農業'],
  ['temple','古代神殿','遺跡'],['ruins','崩壊した回廊','遺跡'],['shrine','森の祠','遺跡'],['plaza','石像の広場','遺跡'],['statue','石像','遺跡'],['stone','石柱','遺跡'],['bridge','木製の橋','地物'],['crystalGarden','水晶の庭園','地物'],['waterfall','白霧の滝','地物'],['fern','シダ','植生'],['reed','葦','植生'],['lantern','ランタン','地物']
 ];
-// Developer-only design studies. No construction, room, roof, inventory or save state.
+// Developer-only design studies. No construction, room, inventory or save state.
 // Released game omits this entire renderer. Runtime assets retain their real native scale.
 const INTERIOR_STUDIES=Object.freeze([
  ['table','木製テーブル','家具試作'],['chair','木製椅子','家具試作'],['shelf','収納棚','家具試作'],
- ['window','木枠の窓','建築試作'],['room-cutaway','室内構成・屋根なし','室内試作'],['room-roof','外観・屋根あり','屋根試作']
+ ['window','木枠の窓','建築試作'],['room-cutaway','室内・手前の壁を透過','室内試作'],['room-walls','室内・壁を通常表示','室内試作']
 ]);
 function renderInteriorStudy(g,kind,w,h,drawAsset){
   if(!INTERIOR_STUDIES.some(s=>s[0]===kind))return false;
-  const ink={dark:'#493a2d',shade:'#6f5037',mid:'#986c45',light:'#be9661',edge:'#d0b281',glass:'#759b9b',glassHi:'#b4d5c9',roof:'#8e6553',roofShade:'#614a44',roofHi:'#ab8369',ground:'#304b37'};
+  const ink={dark:'#493a2d',shade:'#6f5037',mid:'#986c45',light:'#be9661',edge:'#d0b281',glass:'#759b9b',glassHi:'#b4d5c9',ground:'#304b37'};
   const P=(x,y)=>(u,v,z=0)=>[x+u-v,y+(u+v)*.5-z];
   function poly(points,fill,stroke=null){
     g.beginPath();g.moveTo(Math.round(points[0][0]),Math.round(points[0][1]));
@@ -76,7 +76,7 @@ function renderInteriorStudy(g,kind,w,h,drawAsset){
     ip(p,[[-12,-12,0],[12,-12,0],[12,12,0],[-12,12,0]],ink.ground);
     furniture(p,kind);return true;
   }
-  const roof=kind==='room-roof',cx=w/2,cy=h/2+24;
+  const cutaway=kind==='room-cutaway',cx=w/2,cy=h/2+24;
   const tile=(u,v)=>[cx+(u-v)*24,cy+(u+v-4)*12];
   for(let depth=0;depth<=8;depth++)for(let u=0;u<=4;u++){
     const v=depth-u;if(v<0||v>4)continue;drawAsset('floor',...tile(u,v));
@@ -85,12 +85,12 @@ function renderInteriorStudy(g,kind,w,h,drawAsset){
     const v=depth-u;if(v<0||v>4)continue;
     const [x,y]=tile(u,v),p=P(x,y),edge=u===0||v===0||u===4||v===4,front=u===4||v===4;
     if(edge){
-      if(v===4&&u===2){drawAsset(roof?'door-closed':'door-cutaway',x,y);continue;}
+      if(v===4&&u===2){drawAsset(cutaway?'door-cutaway':'door-closed',x,y);continue;}
       if(u===2&&v===0){furniture(p,'window');continue;}
       const id=u===0||u===4?'wall-v':'wall';
-      drawAsset(!roof&&front?id+'-cutaway':id,x,y);
+      drawAsset(cutaway&&front?id+'-cutaway':id,x,y);
       // Cosmetic corner posts, a part of this layout study only.
-      if((u===0||u===4)&&(v===0||v===4))block(p,-4,-4,4,4,0,!roof&&front?8:42,ink.mid,ink.shade,ink.dark);
+      if((u===0||u===4)&&(v===0||v===4))block(p,-4,-4,4,4,0,cutaway&&front?8:42,ink.mid,ink.shade,ink.dark);
       continue;
     }
     if(u===1&&v===1)drawAsset('bed',x,y);
@@ -100,16 +100,6 @@ function renderInteriorStudy(g,kind,w,h,drawAsset){
     else if(u===2&&v===2)furniture(p,'table');
     else if(u===2&&v===3)furniture(p,'chair');
     else if(u===2&&v===1)drawAsset('person',x,y);
-  }
-  if(roof){
-    const p=P(cx,cy),a=62,z=42,r=66;
-    ip(p,[[-a,-a,z],[0,-a,r],[a,-a,z]],ink.shade,ink.dark);
-    ip(p,[[-a,a,z],[0,a,r],[a,a,z]],ink.mid,ink.dark);
-    ip(p,[[-a,-a,z],[0,-a,r],[0,a,r],[-a,a,z]],ink.roofHi,ink.dark);
-    ip(p,[[0,-a,r],[a,-a,z],[a,a,z],[0,a,r]],ink.roofShade,ink.dark);
-    for(let u=-a+8;u<a;u+=8){const zz=r-Math.abs(u)/a*(r-z);line(p(u,-a,zz),p(u,a,zz),u<0?ink.roof:ink.dark);}
-    for(let v=-a+8;v<a;v+=11){line(p(-a,v,z),p(0,v,r),ink.roof);line(p(0,v,r),p(a,v,z),ink.roof);}
-    line(p(0,-a,r+1),p(0,a,r+1),ink.edge);
   }
   return true;
 }
@@ -579,7 +569,7 @@ function createWorkspace(game,doc,win){
   }
   function buildingHTML(){
     return top('建物','現行ゲームの描画関数をそのまま使用したグラフィック一覧。設計図・完成状態と現在の建築状況を確認できます。')+
-      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。屋根・窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
+      '<div class="dev-controls"><button data-action="refresh-buildings">グラフィックを再描画</button><span class="dev-muted">現在の時間帯パレットを使用 / カタログの画像は配置や資材を変更しません</span></div>'+environmentHTML()+'<section class="dev-section"><h2>グラフィック一覧</h2><div class="dev-building-grid">'+BUILDINGS.map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-building="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'</p></article>').join('')+'</div></section><section class="dev-section"><h2>建築の尺度・室内視認性</h2><div data-architecture-live></div></section><section class="dev-section"><h2>室内・家具のデザイン試作（ゲーム機能未実装）</h2><p class="dev-muted">比較専用の配置例です。既存設備は現在パレット、試作部品は固定昼色。窓・テーブル・椅子・収納棚は建築指示、室温、屋内判定、保管容量を持ちません。</p><div class="dev-interior-rooms">'+INTERIOR_STUDIES.filter(s=>s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-interior-room"><h3>'+esc(n)+'</h3><canvas width="360" height="264" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><p>'+esc(k)+'・5×5タイルの配置例</p></article>').join('')+'</div><div class="dev-building-grid">'+INTERIOR_STUDIES.filter(s=>!s[0].startsWith('room-')).map(([id,n,k])=>'<article class="dev-card dev-building-card"><canvas width="168" height="156" data-interior-study="'+id+'" aria-label="'+esc(n)+'"></canvas><h3>'+esc(n)+'</h3><p>'+esc(k)+'・未実装</p></article>').join('')+'</div></section><section class="dev-section"><h2>実際の建築区画・必要資材</h2><div data-building-live></div></section><section class="dev-section"><h2>農地・作物の状態</h2><div data-farm-live></div></section><section class="dev-section"><h2>食品生産・加工指示</h2><div data-production-live></div></section>';
   }
   function infoHTML(){
     return top('各種情報','時間帯と天候を切り替えて表示を確認できます。変更は今のゲームと保存データに反映されます。')+
