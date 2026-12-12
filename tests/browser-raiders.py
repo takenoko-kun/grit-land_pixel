@@ -1,4 +1,4 @@
-"""Isolate eight walking sprites from changes in combat or settlement population.
+"""Isolate eight walking or attacking sprites from changes in combat or settlement population.
 Only the in-memory benchmark adds extra depth-sorted drawables. No production hooks.
 """
 import argparse
@@ -35,8 +35,14 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=float, default=30)
     parser.add_argument('--root', type=Path, default=Path('dist'))
     parser.set_defaults(output=None, warmup=2)
+    parser.add_argument('--attacks', action='store_true')
     args = parser.parse_args()
     source = with_raiders(probe['populated_html'](args.root))
+    if args.attacks:
+        source = source.replace('    e.x = 129 +', '''    const now=colony.visualTick();
+    if(!e.lastAttack||now-e.lastAttack.tick>=120)
+      e.lastAttack={tick:now,weapon:'club',dx:Math.sign(Math.cos(elapsed)),dy:0};
+    e.x = 129 +''')
     with ThreadingHTTPServer(('127.0.0.1', 0), probe['base']['QuietHandler']) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}/'

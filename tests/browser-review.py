@@ -106,6 +106,10 @@ def review(browser, url, out):
         check(page.locator("[data-preview-pose]").input_value() == "sweep", "life animation selection")
         page.locator("[data-life-action=sweep]").scroll_into_view_if_needed()
         screenshot(page, "17-life-animations")
+        for weapon in ("bow", "club"):
+            page.locator("[data-preview-pose]").select_option(weapon)
+            check(page.locator("canvas[data-walk-frame]").evaluate_all(
+                "els=>new Set(els.map(e=>e.toDataURL())).size") >= 4, "distinct poses for "+weapon)
         page.locator("[data-preview-pose]").select_option("idle")
         check(page.evaluate("window.GritCharacterArt.FACE_DESIGNS.length") == 10, "all approved faces loaded into runtime")
         check(page.locator("[data-character-live]").inner_text().find("リナ") >= 0, "live resident data")
@@ -134,7 +138,17 @@ def review(browser, url, out):
             for _ in range(3):
                 page.locator("[data-action=next-frame]").click()
             check(first != focus.evaluate("e=>e.toDataURL()"), "boss motion: "+motion)
+        pose.select_option("attack")
+        slot = page.locator("[data-setting=attackSlot]")
+        check(slot.is_visible() and slot.locator("option").count() == 5, "five boss variants")
+        slot.select_option("4")
+        check(page.locator("[data-frame]").inner_text() == "1 / 16", "restart attack strip")
+        page.locator('[data-section="0"]').click()
+        check(slot.input_value() == "0" and slot.locator("option").count() == 3, "human variants")
+        page.locator('[data-section="3"]').click()
+        page.locator("[data-entry]").last.click()
         pose.select_option("walk")
+        check(not slot.is_visible(), "hide attack choices while walking")
         screenshot(page, "34-bosses")
         page.locator('[data-section="4"]').click()
         frames = enemies.evaluate_all("els=>els.map(e=>e.toDataURL())")

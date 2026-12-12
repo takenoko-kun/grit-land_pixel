@@ -26,23 +26,29 @@ for(const [i,digest] of Object.entries(approved)){
   for(const pose of ['idle','walk'])for(let f=0;f<8;f++)hash.update(art.frame(+i,2,pose,f).bytes);
   assert.equal(hash.digest('hex'),digest,'Village A front frames: '+book.entries[i].name);
 }
+for(const e of book.entries)assert.equal(e.attacks.length,e.group===3?5:3,e.name);
 let count=0;
 for(const e of book.entries)for(const pose in book.poses)for(let d=0;d<8;d++){
-  const hashes=new Set();
-  for(let f=0;f<8;f++){
-    const c=art.frame(e.index,d,pose,f),w=c.width,h=c.height;
-    let n=0,hash=0;
-    for(let j=3;j<c.bytes.length;j+=4)if(c.bytes[j]){
-      const x=(j>>2)%w,y=Math.floor((j>>2)/w);
-      if(x===0||x===w-1||y===0||y===h-1)assert.fail('Edge: '+[e.id,d,pose,f]);
-      n++;hash=(Math.imul(hash,31)+j+c.bytes[j-2])|0;
+  const sequences=new Set();
+  for(let v=0;v<(pose==='attack'?e.attacks.length:1);v++){
+    const hashes=new Set();
+    for(let f=0;f<(pose==='attack'?16:8);f++){
+      const c=art.frame(e.index,d,pose,f,false,v),w=c.width,h=c.height;
+      let n=0,hash=0;
+      for(let j=3;j<c.bytes.length;j+=4)if(c.bytes[j]){
+        const x=(j>>2)%w,y=Math.floor((j>>2)/w);
+        if(x===0||x===w-1||y===0||y===h-1)assert.fail('Edge: '+[e.id,d,pose,f,v]);
+        n++;hash=(Math.imul(hash,31)+j+c.bytes[j-2])|0;
+      }
+      assert(n>30,'Empty sprite: '+[e.id,d,pose,f,v]);
+      hashes.add(hash);count++;
     }
-    assert(n>30,'Empty sprite: '+[e.id,d,pose,f]);
-    hashes.add(hash);count++;
+    const key=[...hashes].join();
+    assert(!sequences.has(key),'Duplicate '+[e.id,d,v]);sequences.add(key);
+    assert(hashes.size>1,'Static motion: '+[e.id,d,pose]);
   }
-  assert(hashes.size>1,'Static motion: '+[e.id,d,pose]);
 }
 assert.equal(art.count(),art.limit);
 assert.deepEqual(original.bytes,art.frame(0,0,'idle',0).bytes);
-assert.equal(count,10880);
+assert.equal(count,23296);
 console.log('PASS: '+count+' frames, movement, clipping, night tint and cache eviction');
