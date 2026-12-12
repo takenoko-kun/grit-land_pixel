@@ -132,6 +132,128 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   check(bodyWidths[0]<bodyWidths[1]&&bodyWidths[1]<bodyWidths[2],'body builds change actual pixel width independently of face and height');
   check(panel.querySelectorAll('canvas[data-life-action]').length===15,'fifteen life and work preview cards');
   check(runtime.ACTIONS.length===15&&new Set(runtime.ACTIONS.map(a=>a.id)).size===15,'fifteen named life poses');
+
+  // v0.17.2: independently resolved body/head display layers only.
+  {
+    const before=JSON.stringify(g.colonyState()),tick=g.getState().simTick,styles=dev.createWardrobeArt(a.doc,runtime);
+    check(dev.WARDROBE_BODIES.length===5&&dev.WARDROBE_HEADS.length===4&&panel.querySelectorAll('canvas[data-wardrobe-card]').length===11,'eleven clothing, headpiece, chest and cloak candidates');
+    check(panel.querySelectorAll('canvas[data-wardrobe-main]').length===2&&panel.querySelectorAll('canvas[data-wardrobe-direction]').length===8&&panel.querySelectorAll('canvas[data-wardrobe-phase]').length===8,'wardrobe before/after, eight views and eight phases');
+    const pairs=dev.WARDROBE_BODIES.flatMap(b=>dev.WARDROBE_HEADS.map(h=>b.id+'/'+h.id));
+    const poses=['idle','walk-0','walk-3','carry-4','chop-2','sleep-3','rest-6'];
+    let frames=0,variants=new Set();
+    for(const p of profiles)for(const dir of runtime.DIRECTIONS)for(const pose of poses){
+      const base=art.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p),basePixels=pixelMap(base);
+      const none=styles.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p,'none/none');
+      if(JSON.stringify(pixelMap(none))!==JSON.stringify(basePixels))throw Error('none layer alters base pixels');
+      for(const key of pairs){
+        const spr=styles.frame(p.faceId,dir,pose,'#f4efd7','wood',p.bodyId,p,key),pix=pixelMap(spr);
+        if(spr.width!==48||spr.height!==56||!pix.some(Boolean)||spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56)))throw Error('invalid styled frame '+[p.id,dir,pose,key].join('/'));
+        if(!runtime.isReclining(pose)&&(!pix.slice(53*48,54*48).some(Boolean)||pix.slice(54*48).some(Boolean)||JSON.stringify(pix.slice(49*48))!==JSON.stringify(basePixels.slice(49*48))))throw Error('styled frame alters foot anchor '+[p.id,dir,pose,key].join('/'));
+        if(p.id==='player'&&dir==='front-right'&&pose==='idle')variants.add(pix.join('|'));
+        frames++;
+      }
+    }
+    check(frames===4480&&variants.size===20,'4480 combinations render in bounds, all 20 layer combinations distinct; original foot anchors preserved');
+    const p=profiles[0],frame=(key,dir='front',pose='idle',light='#f4efd7')=>styles.frame(p.faceId,dir,pose,light,'wood',p.bodyId,p,key);
+    const base=pixelMap(frame('none/none')),body=pixelMap(frame('mail/none')),hat=pixelMap(frame('none/helmet')),both=pixelMap(frame('mail/helmet'));
+    check(body.some((v,i)=>v!==base[i])&&hat.some((v,i)=>v!==base[i]),'body and head layers each independently alter pixels');
+    check(base.every((v,i)=>both[i]===(hat[i]!==v?hat[i]:body[i])),'head and body layers compose without unintended overlap');
+    const facePixels=pixelMap(art.portrait(p.faceId,p));
+    check(JSON.stringify(pixelMap(styles.portrait(p.faceId,p)))===JSON.stringify(facePixels),'wardrobe keeps approved portrait pixels unchanged');
+    check(frame('wool/cap')===frame('wool/cap')&&frame('wool/cap')!==frame('mail/cap')&&frame('wool/cap','front','idle','#8490aa')!==frame('wool/cap'),'wardrobe cache distinguishes layers and lighting');
+    check(frame('unknown/cap')===null&&frame('wool/unknown')===null&&frame('none/none/none')===null&&art.frame(p.faceId,'front','idle','#f4efd7',null,p.bodyId,p,'mail/helmet')===null,'unknown styles and style requests to normal renderer rejected');
+    let phases=0;
+    for(const prof of profiles)for(const dir of runtime.DIRECTIONS)for(const motion of ['walk','carry','hammer','eat','sleep','rest']){
+      const sig=new Set();
+      for(let i=0;i<8;i++){const spr=styles.frame(prof.faceId,dir,motion+'-'+i,'#f4efd7','wood',prof.bodyId,prof,'mail/helmet');sig.add(pixelMap(spr).join('|'));phases++;}
+      if((motion==='walk'||motion==='carry')&&sig.size!==8)throw Error('styled motion lost distinct phases '+prof.id+'/'+dir+'/'+motion);
+    }
+    check(phases===1536,'1536 full motion phase combinations preserve eight distinct walk and carry frames');
+    const live=panel.querySelector('canvas[data-wardrobe-main="styled"]'),fixed=panel.querySelectorAll('canvas[data-wardrobe-phase]')[4];
+    const bodySelect=panel.querySelector('[data-wardrobe-body]'),headSelect=panel.querySelector('[data-wardrobe-head]'),dirSelect=panel.querySelector('[data-wardrobe-dir]'),motionSelect=panel.querySelector('[data-wardrobe-motion]');
+    bodySelect.value='mail';root.events.change({target:bodySelect});headSelect.value='helmet';root.events.change({target:headSelect});
+    dirSelect.value='back-left';root.events.change({target:dirSelect});motionSelect.value='carry';root.events.change({target:motionSelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|mail/helmet')&&fixed.dataset.wardrobeDrawn.includes('|back-left|carry-4|'),'wardrobe selectors update native composed preview and fixed phases');
+    const staticOps=fixed.ops.length,movingOps=live.ops.length;a.intervals[1]();
+    check(staticOps===fixed.ops.length&&live.ops.length>movingOps,'fixed wardrobe phase is reused while live preview animates');
+    bodySelect.value='invalid';root.events.change({target:bodySelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|mail/helmet'),'invalid selection ignored');
+    click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='wardrobe-reset'));
+    check(bodySelect.value==='none'&&headSelect.value==='none'&&live.dataset.wardrobeDrawn.endsWith('|none/none'),'wardrobe reset returns original appearance');
+    const armorSelect=panel.querySelector('[data-wardrobe-armor]'),cloakSelect=panel.querySelector('[data-wardrobe-cloak]');
+    bodySelect.value='linen';root.events.change({target:bodySelect});armorSelect.value='plate';root.events.change({target:armorSelect});cloakSelect.value='travel';root.events.change({target:cloakSelect});
+    check(live.dataset.wardrobeDrawn.endsWith('|linen/none/plate/travel'),'independent armor and cloak controls compose on clothing');
+    let layered=0,motionFrames=0;
+    for(const prof of profiles)for(const dir of runtime.DIRECTIONS){
+      const baseline=pixelMap(styles.frame(prof.faceId,dir,'idle','#f4efd7','wood',prof.bodyId,prof,'none/none'));
+      for(const b of dev.WARDROBE_BODIES)for(const h of dev.WARDROBE_HEADS)for(const a of dev.WARDROBE_ARMORS)for(const c of dev.WARDROBE_CLOAKS){
+        const key=dev.wardrobeKey(b.id,h.id,a.id,c.id),spr=styles.frame(prof.faceId,dir,'idle','#f4efd7','wood',prof.bodyId,prof,key),pix=pixelMap(spr);
+        if(spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56))||JSON.stringify(pix.slice(49*48))!==JSON.stringify(baseline.slice(49*48)))throw Error('layered bounds/feet '+prof.id+'/'+dir+'/'+key);
+        layered++;
+      }
+      for(const motion of ['walk','carry','chop','sleep','rest'])for(let i=0;i<8;i++){
+        const pose=motion+'-'+i,base=pixelMap(styles.frame(prof.faceId,dir,pose,'#f4efd7','wood',prof.bodyId,prof,'none/none')),spr=styles.frame(prof.faceId,dir,pose,'#f4efd7','wood',prof.bodyId,prof,'linen/helmet/plate/travel'),pix=pixelMap(spr);
+        if(spr.ops.some(op=>op.k==='fillRect'&&(op.args[0]<0||op.args[1]<0||op.args[0]+op.args[2]>48||op.args[1]+op.args[3]>56))||!runtime.isReclining(pose)&&JSON.stringify(base.slice(53*48))!==JSON.stringify(pix.slice(53*48)))throw Error('layered action bounds/foot contact '+prof.id+'/'+dir+'/'+pose);
+        motionFrames++;
+      }
+    }
+    check(layered===5760,'180 four-layer selections across four profiles and eight directions retain native bounds and feet');
+    check(motionFrames===1280,'1280 stacked action frames retain bounds and foot contact');
+    const tunic=pixelMap(frame('linen/none')),plate=pixelMap(frame('linen/none/plate/none')),cloak=pixelMap(frame('linen/none/none/travel')),stacked=pixelMap(frame('linen/helmet/plate/travel'));
+    check(new Set([tunic,plate,cloak,stacked].map(v=>v.join('|'))).size===4,'armor and cloak independently change the same outfit');
+    check(frame('linen/cap/unknown/travel')===null&&frame('linen/cap/plate/unknown')===null,'unknown armor or cloak rejected');
+    click(panel.querySelectorAll('[data-action]').find(b=>b.dataset.action==='wardrobe-reset'));
+    check(armorSelect.value==='none'&&cloakSelect.value==='none'&&live.dataset.wardrobeDrawn.endsWith('|none/none'),'reset removes all four layers');
+    check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'wardrobe previews do not alter colony state or time');
+  }
+
+  // v0.17.1: strictly developer-only animal studies, native pixel geometry.
+  const animals=dev.ANIMAL_STUDIES,animalArt=dev.createAnimalArt(a.doc),animalState=JSON.stringify(g.colonyState()),animalTick=g.getState().simTick;
+  check(animals.length===10&&new Set(animals.map(s=>s.id)).size===10,'ten distinct real animal design candidates');
+  check(panel.querySelectorAll('canvas[data-animal-study]').length===10&&panel.querySelectorAll('canvas[data-animal-direction]').length===8&&panel.querySelectorAll('canvas[data-animal-phase]').length===8,'animal catalog, eight directions and eight phase previews');
+  check(panel.querySelectorAll('canvas[data-animal-live]').length===1&&panel.querySelectorAll('canvas[data-animal-scale]').length===1,'animal live preview and human scale reference');
+  let animalFrames=0;const speciesSignatures=new Set();
+  for(const s of animals){
+    const dirSignatures=new Set();
+    for(const [dir] of dev.ANIMAL_DIRECTIONS){
+      const standing=dev.animalPixels(s.id,dir,'idle',0);dirSignatures.add(standing.join('|'));
+      for(const action of s.actions){
+        const phases=new Set();
+        for(let p=0;p<8;p++){
+          const px=dev.animalPixels(s.id,dir,action,p);
+          if(px.length!==dev.ANIMAL_W*dev.ANIMAL_H||!px.some(Boolean)||px.some(c=>c!==null&&!/^#[0-9a-f]{6}$/i.test(c)))throw Error('invalid animal frame '+[s.id,dir,action,p].join('/'));
+          if(px.slice(0,dev.ANIMAL_W).some(Boolean)||px.slice(-dev.ANIMAL_W).some(Boolean))throw Error('animal reaches cell edge');
+          phases.add(px.join('|'));animalFrames++;
+        }
+        if((action==='move'||action==='fly')&&phases.size<5)throw Error('too few animated poses '+s.id+'/'+dir+'/'+action+'/'+phases.size);
+      }
+      const sprite=animalArt.frame(s.id,dir,'idle',0);
+      if(JSON.stringify(pixelMap(sprite))!==JSON.stringify(standing))throw Error('animal pixel raster diverges '+s.id+'/'+dir);
+    }
+    if(dirSignatures.size!==8)throw Error('animal directions not distinct '+s.id+'/'+dirSignatures.size);
+    speciesSignatures.add(dev.animalPixels(s.id,'front-right','idle',0).join('|'));
+  }
+  check(animalFrames===2496,'2496 valid animal species-direction-action-phase combinations');
+  check(speciesSignatures.size===10,'ten distinct animal silhouettes');
+  check(true,'all eight idle directions differ per species and native canvas matches exact pixel masks');
+  const cached=animalArt.frame('deer','front-right','move',0);
+  check(cached===animalArt.frame('deer','front-right','move',0),'animal frame cache reuses identical sprite');
+  check(animalArt.frame('unknown','front','idle',0)===null&&animalArt.frame('dog','front','fly',0)===null&&animalArt.frame('deer','bad','idle',0)===null&&animalArt.frame('deer','front','idle',8)===null,'unknown species, direction, action and phase rejected');
+  let cacheFrames=0;
+  outer:for(const s of animals)for(const [dir] of dev.ANIMAL_DIRECTIONS)for(const action of s.actions)for(let p=0;p<8;p++){
+    animalArt.frame(s.id,dir,action,p);if(++cacheFrames>animalArt.limit+20)break outer;
+  }
+  check(animalArt.size===animalArt.limit&&animalArt.limit===384,'animal preview sprite cache is bounded');
+  const animalSelect=panel.querySelector('[data-animal-choice]'),animalAction=panel.querySelector('[data-animal-action]'),animalDir=panel.querySelector('[data-animal-direction-select]');
+  animalSelect.value='butterfly';root.events.change({target:animalSelect});
+  check(animalAction.value==='fly'&&animalAction.innerHTML.includes('飛翔')&&!animalAction.innerHTML.includes('採食'),'species change only offers supported animation actions');
+  animalDir.value='back-left';root.events.change({target:animalDir});ws.drawCharacters();
+  check(panel.querySelector('canvas[data-animal-live]').dataset.animalDrawn.startsWith('butterfly|back-left|fly|'),'live animal direction and flight update');
+  animalAction.value='rest';root.events.change({target:animalAction});
+  check(panel.querySelector('canvas[data-animal-live]').dataset.animalDrawn.startsWith('butterfly|back-left|rest|'),'animal action preview changes without gameplay');
+  check(JSON.stringify(g.colonyState())===animalState&&g.getState().simTick===animalTick,'animal preview leaves simulation and save data unchanged');
+  animalSelect.value='deer';root.events.change({target:animalSelect});
+
   const jobCases=[
     ['gather','wood','chop'],['gather','stone','mine'],['gather','food','forage'],['gather','water','draw-water'],
     ['construct',null,'hammer'],['demolish',null,'demolish'],['clean',null,'sweep'],['eat',null,'eat'],['drink',null,'drink'],['rest',null,'rest'],['sow',null,'sow'],['harvest',null,'harvest'],['produce','mill','mill'],['produce','oven','bake']
@@ -264,6 +386,35 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   a.advance(100);check(g.getState().simTick>t1,'return to game resumes simulation');
   const current=JSON.stringify(g.colonyState());click(root.querySelector('#dev-tab-buildings'));
   check(panel.querySelectorAll('canvas[data-building]').length===dev.BUILDINGS.length,'actual building graphics catalog renders all supported types');
+  // v0.17.3: real inventory kinds and provisional item artwork stay separate.
+  {
+    const kinds=runtime.ITEM_ART.map(s=>s.id),itemArt=runtime.createItemArt(a.doc),studies=dev.itemStudies(runtime),before=JSON.stringify(g.colonyState()),tick=g.getState().simTick;
+    check(kinds.length===6&&kinds.every(k=>Object.hasOwn(g.colonyState().stock,k)),'six shared resource icons match actual stock types');
+    check(studies.length===29&&new Set([...runtime.ITEM_ART,...studies.map(s=>s.spec)].map(s=>runtime.itemPixels(s).join('|'))).size===35,'35 distinct resource and prototype item masks');
+    check(panel.querySelectorAll('canvas[data-item-icon]').length===6&&panel.querySelectorAll('canvas[data-item-stack]').length===6&&panel.querySelectorAll('canvas[data-item-carry]').length===6&&panel.querySelectorAll('canvas[data-item-study]').length===29&&panel.querySelectorAll('canvas[data-item-pose]').length===18,'actual resource context previews and separate tool and equipment catalog');
+    check(kinds.every(k=>{const sprite=itemArt.frame(k);return sprite.width===16&&sprite.height===16&&sprite.ops.every(o=>o.k!=='fillRect'||o.args[0]>=0&&o.args[1]>=0&&o.args[0]+o.args[2]<=16&&o.args[1]+o.args[3]<=16)&&pixelMap(sprite).some(Boolean);}), 'all native item sprites remain inside 16px cells');
+    check(itemArt.frame('wood')===itemArt.frame('wood')&&itemArt.frame('wood','#8599b5')!==itemArt.frame('wood')&&itemArt.frame('sword')===null,'resource cache is light-specific and rejects prototype IDs');
+    let total=0;
+    for(const p of profiles)for(const dir of runtime.DIRECTIONS)for(let phase=0;phase<8;phase++){
+      const distinct=new Set();
+      for(const k of kinds){
+        const sprite=art.frame(p.faceId,dir,'carry-'+phase,'#f4efd7',k,p.bodyId,p),px=pixelMap(sprite);
+        if(sprite.ops.some(o=>o.k==='fillRect'&&(o.args[0]<0||o.args[1]<0||o.args[0]+o.args[2]>48||o.args[1]+o.args[3]>56))||!px.slice(53*48,54*48).some(Boolean)||px.slice(54*48).some(Boolean))throw Error('item carry bounds');
+        distinct.add(px.join('|'));total++;
+      }
+      if(distinct.size!==6)throw Error('indistinct resource cargo '+dir+'/'+phase);
+    }
+    check(total===1536,'1536 actual resource carrying frames retain all six distinctions and foot anchors');
+    const stackCards=panel.querySelectorAll('canvas[data-item-stack]');
+    check(stackCards.every(c=>c.ops.some(o=>o.k==='drawImage'&&o.args[0]?.width===16&&o.args[0]?.height===16)),'actual ground previews use common item sprites');
+    const loose=panel.querySelectorAll('canvas[data-item-study-ground]');
+    check(loose.length===29&&loose.every(c=>{const spec=studies.find(s=>s.id===c.dataset.itemStudyGround).spec,icon=panel.querySelectorAll('canvas[data-item-study]').find(d=>d.dataset.itemStudy===c.dataset.itemStudyGround),original=pixelMap(icon),px=pixelMap(c);return original.every((v,i)=>px[(Math.floor(i/16)+4)*32+8+i%16]===v)&&runtime.itemPixels(spec).some(Boolean);}), 'all 29 prototype loose items reuse exactly the same icon pixels');
+    check(studies.filter(s=>s.pose?.startsWith('wardrobe:')).length===11,'all eleven wardrobe designs have separate item icons and actual worn previews');
+    const oven=a.doc.createElement('canvas');oven.width=168;oven.height=156;
+    check(g.renderDeveloperBuilding('oven-ready',oven)&&oven.ops.some(o=>o.k==='drawImage'&&o.args[0]?.width===16&&o.args[0]?.height===16),'production station flour sack uses shared item sprite');
+    check(studies.every(s=>!Object.hasOwn(g.colonyState().stock,s.id)&&!itemArt.has(s.id)),'prototype items do not become inventory kinds');
+    check(JSON.stringify(g.colonyState())===before&&g.getState().simTick===tick,'item catalog leaves colony and time unchanged');
+  }
   check(panel.querySelector('[data-building-live]').innerHTML.includes('木壁'),'actual plot data displayed');
   check(panel.querySelectorAll('canvas[data-interior-study]').length===6&&dev.INTERIOR_STUDIES.length===6,'six separate developer-only interior studies');
   check(panel.querySelector('[data-architecture-live]').innerHTML.includes('42px'),'native architecture scale displayed');
@@ -349,10 +500,14 @@ function runDeveloperSmoke(html,artSource,devSource,releaseSource,log){
   const built=release.buildRelease(html,artSource);
   check(!built.includes('src="dev/debug-tools.js"')&&built.includes('const DEVELOPER_TOOLS = false;'),'release export excludes dev script and disables hooks');
   check(!built.includes('const INTERIOR_STUDIES=')&&!built.includes('function renderInteriorStudy('),'furniture and roof prototype renderer excluded from standalone release');
+  check(!built.includes('const WARDROBE_BODIES=')&&!built.includes('const WARDROBE_ARMORS=')&&!built.includes('const WARDROBE_CLOAKS=')&&!built.includes('function wardrobeLayer(')&&!built.includes('data-wardrobe-body'),'provisional wardrobe assets and controls excluded from standalone release');
+  check(built.includes('const ITEM_ART=')&&!built.includes('const ITEM_STUDIES=')&&!built.includes('function studyMask('),'release keeps shared real resource art and omits provisional items');
+  check(!built.includes('const ANIMAL_STUDIES=')&&!built.includes('function animalPixels(')&&!built.includes('data-animal-study'),'unimplemented animal studies are absent from standalone product');
   check(!built.includes('const SEASON_STUDIES=')&&!built.includes('function renderSeasonStudy(')&&built.includes('function sampleLocalLight(')&&built.includes('function updateFootprints('),'release retains actual environment rendering but excludes seasonal prototypes');
   check(!built.includes('src="art/character-art.js"')&&built.includes('global.GritCharacterArt=exported')&&built.includes('const FACE_DESIGNS='),'standalone release embeds accepted art and all ten approved faces');
   const prod=boot(built,false);
   check(prod.game.developerInfo()===null&&!prod.game.configureDeveloperView('info',52,false)&&!prod.game.setDeveloperAppearance('player','A'),'release build refuses developer hooks');
+  check(prod.game.renderDiagnostics()===null&&!prod.game.setRenderOptimization(false),'release always uses optimized renderer and hides A/B controls');
   prod.nodes.start.events.click();prod.advance(100);
   check(prod.game.getState().simTick>0&&prod.nodes.stage.style.top==='50%','release game remains playable without dev tools');
   check(prod.worldDraws.some(c=>c.width===48&&c.height===56),'standalone release renders adopted stick limbs');

@@ -253,23 +253,148 @@ function diagonalHead(head,back){
 const handTip=mask('.s. sSS .s.');
 const shoeFront=mask('oKo ooo');
 const shoeSide=mask('oKKo oooo');
-const cargoFront=mask('....ooooo.... ..oMMMMMMMo.. .oMNNNNNNMMo. oMMMMMMMMMMMo oMbMbMbMbMbMo oMMMMMMMMMMMo oMbMbMbMbMbMo .oMMMMMMMMMo. ..ooooooooo..');
-const cargoSide=mask('...ooooo..... .oMMMMMMo.... oMNNNNMMMo... oMMMMMMMbo... oMbMbMMMbo... oMMMMMMMbo... oMbMbMMMbo... .oMMMMMbo.... ..oooooo.....');
-const cargoBack=mask('..oooooo.. .oMNNMMMo. oMMMMMMMo oMbMbMbMo oMMMMMMMo .ooooooo.');
-// Harvested wheat is a tied sheaf, not a wooden crate.
-const grainFront=mask('..N..N..N.. .NM.NM.NM.. .MNNMNNMN.. ..M.N.M.N.. ..MMMMMM... ..oBBBBBo.. ...MMMMM... ...mbmbm... ....mmm....');
-const grainSide=mask('...N.N.N... ..NMNMNM... ..MNMNMN... ...MMMN.... ...oBBBo... ...MMMM.... ....mmm....');
-const grainBack=mask('..N.N.N.. .NMNMNM.. .MMMMMM.. ..oBBBo.. ..MMMM... ...mmm...');
-// Tied cloth sack with a folded lip. Distinct silhouette from grain and crates.
-const flourFront=mask('...oNNo... ...oBBo... ..oNNNMo.. .oNNMMMMo. .oNNMMMMo. oNNMMmMMMo oNMMMMMMmo .oMMMMMmo. ..oooooo..');
-const flourSide=mask('..oNNo.. ..oBBo.. .oNNMMo. .oNMMMo. oNNMMmMo oNMMMMmo .oMMMmo. ..oooo..');
-const flourBack=mask('..oNNo.. ..oBBo.. .oNMMMo. oNMMMMMo oMMMMMmo .oMMMmo. ..oooo..');
+// Shared item artwork, independent of quantities, quality and inventory rules.
+// 16x16 transparent native cell. The small carry view samples the same mask.
+const ITEM_SIZE=16;
+function itemSpec(id,name,ink,rows){
+ const palette=Object.freeze(Object.fromEntries(['o','s','m','h','a','b'].map((k,i)=>[k,ink[i]||ink[2]])));
+ const mask=rows.trim().split(/\s+/);
+ if(mask.length>16||mask.some(r=>r.length>16||/[^.osmhab]/.test(r))||ink.some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error('invalid item art '+id);
+ return Object.freeze({id,name,palette,rows:Object.freeze(mask)});
+}
+const ITEM_ART=Object.freeze([
+ itemSpec('wood','木材',['#473529','#80563b','#ae7f4d','#d7b37b','#b99060','#704a31'],`
+ ...............
+ ...............
+ ...hhhhhhho....
+ ..hmmmmmmmha...
+ .osssssssomha..
+ .ommmmmmmomaa..
+ ..ossssssohao..
+ ...oooooooao...
+ .....hhhhhhho..
+ ...hhmmmmmmhma.
+ ..osssssssomaa.
+ ..ommmmmmmomaa.
+ ...ossssssohao.
+ ....oooooooao..
+ ...............
+ `),
+ itemSpec('stone','石材',['#394743','#677774','#96a39a','#c2ccba','#7f9087','#acb9ac'],`
+ ...............
+ ......ooo......
+ ....oohhhoo....
+ ...ohhhhmmao...
+ ..ohhmmmaaaso..
+ .ohhmmmmaaasso.
+ .ommmmaaasssso.
+ ..omaaassssso..
+ ...ooooooosso..
+ .......oooo....
+ .......ohhho...
+ .....ohhmmaao..
+ .....ommaassso.
+ ......ooooooo..
+ ...............
+ `),
+ itemSpec('food','食料',['#543e2d','#92643d','#c6975b','#edc990','#b56a54','#819955'],`
+ ...............
+ ......b.b......
+ ....bhhhha.....
+ ...ohhhhhhao...
+ ..ohmhhmhaaoo..
+ ..ohmmmhmaaao..
+ .ooohhhhooaaoo.
+ .ohhhhhhhhhhao.
+ .ommmmmmmmmmao.
+ .osmsmsmsmsmso.
+ ..ommmmmmmmmo..
+ ..osmsmsmsmso..
+ ...ossssssso...
+ ....ooooooo....
+ ...............
+ `),
+ itemSpec('water','飲水',['#30454a','#477685','#73a9b6','#b7dada','#bc9962','#706044'],`
+ ...............
+ ......oooo.....
+ .....oaaaao....
+ .....oabbbo....
+ .....ohhmmo....
+ ....ohhhmmso...
+ ...ohhhmmmmsso.
+ ..ohhmmmmmmmsso
+ ..ohmmmmmmmmsso
+ ..ohmmmmmmmmsso
+ ..ommmmmmmssso.
+ ...ommmmmssso..
+ ....ossssso....
+ .....ooooo.....
+ ...............
+ `),
+ itemSpec('grain','小麦',['#634a2d','#a77d39','#cfaa52','#eed28a','#765338','#d5bf81'],`
+ ....h...h...h..
+ ...hmh.hmh.hmh.
+ ...mhm.mhm.mhm.
+ ....hm..hm..hm.
+ ...hmh.hmh.hmh.
+ ....m...m...m..
+ ....m...m...m..
+ .....m..m..m...
+ .....m..m..m...
+ .....aaaaaa....
+ .....ohhhho....
+ ......mmm......
+ ......sms......
+ .....s.m.s.....
+ ...............
+ `),
+ itemSpec('flour','小麦粉',['#675c48','#a79a7b','#d5c5a1','#f1e5c8','#926d43','#b8ac8f'],`
+ ...............
+ .....ohhho.....
+ .....ohhmo.....
+ ......oao......
+ ....ooaaaoo....
+ ...ohhhhhmmo...
+ ..ohhhmmmmmsso.
+ .ohhhmmmmmmssso
+ .ohhmmmmmmmssso
+ .ohhmmmmmmmssso
+ .ohmmmmmmmmssso
+ ..ommmmmmmssso.
+ ...osssssssso..
+ ....oooooooo...
+ ...............
+ `)
+]);
+const itemById=new Map(ITEM_ART.map(s=>[s.id,s]));
+function itemPixels(spec,w=ITEM_SIZE,h=ITEM_SIZE){
+ if(!spec||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16||h>16)return null;
+ const full=Array(256).fill(null),mw=Math.max(...spec.rows.map(r=>r.length)),left=Math.floor((16-mw)/2),top=16-spec.rows.length;
+ for(let y=0;y<spec.rows.length;y++){const row=spec.rows[y];for(let x=0;x<row.length;x++)if(row[x]!=='.')full[(top+y)*16+left+x]=spec.palette[row[x]];}
+ if(w===16&&h===16)return full;
+ return Array.from({length:w*h},(_,i)=>full[Math.floor((Math.floor(i/w)+.5)*16/h)*16+Math.floor((i%w+.5)*16/w)]);
+}
+function paintItem(g,spec,x=0,y=0,light='#f4efd7'){
+ const px=itemPixels(spec);if(!px)return false;const tone=toneOf(light),colors=new Map();
+ for(let j=0;j<16;j++)for(let i=0;i<16;){const col=px[j*16+i];if(!col){i++;continue;}let e=i+1;while(e<16&&px[j*16+e]===col)e++;
+  if(!colors.has(col))colors.set(col,tint(col,tone));g.fillStyle=colors.get(col);g.fillRect(Math.round(x)+i,Math.round(y)+j,e-i,1);i=e;
+ }return true;
+}
+function createItemArt(doc){
+ const cache=new Map(),limit=96;
+ return {has:id=>itemById.has(id),limit,get size(){return cache.size;},
+  frame(id,light='#f4efd7'){const spec=itemById.get(id);if(!spec)return null;const key=id+'|'+toneOf(light).join(',');if(cache.has(key))return cache.get(key);
+   const c=doc.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.imageSmoothingEnabled=false;paintItem(g,spec,0,0,light);
+   if(cache.size>=limit)cache.delete(cache.keys().next().value);cache.set(key,c);return c;},
+  draw(g,id,x,y,light='#f4efd7'){const c=this.frame(id,light);if(!c)return false;g.imageSmoothingEnabled=false;g.drawImage(c,Math.round(x),Math.round(y));return true;}
+ };
+}
 function toneOf(light){
  if(!/^#[0-9a-f]{6}$/i.test(light||''))return [1,1,1];
  return [1,3,5].map((i,k)=>Math.round(Math.max(.55,Math.min(1.05,parseInt(light.slice(i,i+2),16)/[244,239,215][k]))*16)/16);
 }
 function tint(c,t){return '#'+[1,3,5].map((i,k)=>Math.round(Math.min(255,parseInt(c.slice(i,i+2),16)*t[k])).toString(16).padStart(2,'0')).join('');}
-function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
+function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layer=null,layerId=''){
  const faceDesign=Object.hasOwn(faceById,id)?faceById[id]:null;
  if(!Object.hasOwn(designById,id)&&!faceDesign)return null;
  const requested=id;if(faceDesign)id=Object.hasOwn(designById,bodyId)?bodyId:'A';
@@ -278,7 +403,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const side=face==='right'||face==='left',diagonal=face.includes('-'),back=face.startsWith('back'),mirror=face.endsWith('left'),view=side?'right':back?'back':'front';
  const moving=/^(walk|carry)-[0-7]$/.test(pose),action=ACTION_IDS.has(pose.slice(0,-2))?pose.slice(0,-2):null,phase=moving||action?Number(pose.at(-1)):0,step=moving?Math.cos(phase*Math.PI/4):0,carrying=pose.startsWith('carry'),kind=['wood','stone','food','water','grain','flour'].includes(cargo)?cargo:'wood';
  const height=Object.hasOwn(HEIGHTS,profile?.height)?profile.height:null,build=Object.hasOwn(BUILDS,profile?.build)?profile.build:null,hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null;
- const t=toneOf(light),key=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|');
+ const t=toneOf(light),baseKey=[requested,id,face,pose,height,build,hair,t.join(','),carrying?kind:''].join('|'),key=layer?baseKey+'|layer:'+layerId:baseKey;
  if(cache.has(key))return cache.get(key);
  const d=designById[id],p={...palettes[id],a:'#303b32',q:'#232d29',T:'#b4bdb5',U:'#e0dfc4',V:'#7b8682',W:'#b99a5d',X:'#d9be80',Y:'#527e8d',Z:'#a8d2d3',J:'#b9824c',E:'#e1b974',G:'#7d9b60'},headPalette={...(faceDesign?palettes.A:p),...(hair?HAIR[hair]:{})};
  if(carrying){
@@ -316,6 +441,8 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const bend=['forage','draw-water','sow','harvest'].includes(action)?2:action==='sweep'?1:0;
  const bob=moving?([0,0,-1,-1,0,0,-1,-1][phase]):action&&!isReclining(pose)?bend+(action==='hammer'||action==='chop'||action==='mine'||action==='demolish'?[0,0,0,1,2,1,0,0][phase]:0):0;
  const bottom=-leg+bob,bodyY=bottom-body.length,headY=bodyY-head.length+3;
+ // Optional rear art layer, before the original limbs and torso.
+ if(layer?.behind)layer.behind({bodyY,bottom,bodyWidth:Math.max(...body.map(r=>r.length)),side,back,diagonal,phase,moving,reclining:isReclining(pose),paint:(x,y,color)=>dot(x,y,'o',{o:color})});
  const lift=moving?[0,1,2,1,0,1,2,1][phase]:0;
  const spread=build?Math.max(2,Math.round(width/4)):3;
  const stride=moving?Math.round(step*(side?5:diagonal?4:1)):0;
@@ -334,6 +461,7 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  const arms=[{x:-armSpread,y:reachY+(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)},{x:armSpread,y:reachY-(moving?Math.round(Math.sin(phase*Math.PI/4)*2):0)}];
  if(side||diagonal){arms[0].x=-4+Math.round(step*4);arms[1].x=5-Math.round(step*4);}
  const loadX=side?7:diagonal?4:0,loadY=bodyY+Math.min(4,body.length-2);
+ function stampCargo(x,y){const w=back?10:side?11:13,h=back?7:9,px=itemPixels(itemById.get(kind),w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const col=px[j*w+i];if(col)dot(x-Math.floor(w/2)+i,y+j,'o',{o:col});}}
  if(carrying){arms[0]={x:loadX-5,y:loadY+5};arms[1]={x:loadX+5,y:loadY+5};}
  // Work gestures use independently articulated one-pixel arms.
  // The tool handle starts at the moving hand; the object never becomes inventory.
@@ -426,20 +554,43 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  };
  // Far arm underneath clothing. Front and back both keep their arm tips visible.
  arm(0,!carrying);
- if(carrying&&back)stamp(kind==='grain'?grainBack:kind==='flour'?flourBack:cargoBack,loadX+4,loadY);
- stamp(body,0,bodyY);
+ if(carrying&&back)stampCargo(loadX+4,loadY);
+ // Optional renderer-only decoration is applied at the same depth as the body.
+ // The regular game never supplies a layer resolver. The original mask and limbs
+ // stay untouched, and the near arm, carried item and tools are still drawn over it.
+ if(layer?.bodyColor){
+  const w=Math.max(...body.map(row=>row.length));
+  for(let i=0;i<body.length;i++){
+   const row=body[i],left=-Math.floor(w/2)+Math.floor((w-row.length)/2);
+   for(let j=0;j<row.length;j++){
+    const k=row[j];if(k==='.')continue;
+    const color=layer.bodyColor(k,i,j,row.length,body.length,{side,back,diagonal,view,bodyId:id});
+    dot(left+j,bodyY+i,k,color?{[k]:color}:null);
+   }
+  }
+ }else stamp(body,0,bodyY);
  if(!carrying)arm(1);
  else{
   arm(1,false);
-  if(!back){stamp(kind==='grain'?(side?grainSide:grainFront):kind==='flour'?(side?flourSide:flourFront):(side?cargoSide:cargoFront),loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
+  if(!back){stampCargo(loadX,loadY);stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
   else{stamp(handTip,arms[0].x,arms[0].y-1);stamp(handTip,arms[1].x,arms[1].y-1);}
  }
- stamp(head,side?2:diagonal?1:0,headY,false,headPalette);
+ const headX=side?2:diagonal?1:0;
+ stamp(head,headX,headY,false,headPalette);
+ // Head decoration shares the original pose, mirror, lighting and reclining transform.
+ if(layer?.head){
+  // Protect the actual face mask, even where individual hairlines differ.
+  const protectedFace=new Set(),w=Math.max(...head.map(r=>r.length));
+  for(let i=0;i<head.length;i++){const row=head[i],left=headX-Math.floor(w/2)+Math.floor((w-row.length)/2);
+   for(let j=0;j<row.length;j++)if('sStre'.includes(row[j]))protectedFace.add((left+j)+','+(headY+i));
+  }
+  layer.head({headX,headY,side,back,diagonal,view,paint:(x,y,color)=>{if(!protectedFace.has(Math.round(x)+','+Math.round(y)))dot(x,y,'o',{o:color});}});
+ }
  // Colored seams, clasps and a single hair accessory distinguish each silhouette.
  if(!faceDesign&&id==='D'&&!back){const x=side?-3:-5,y=headY+4;dot(x,y,'L');dot(x-1,y+1,'L');dot(x+1,y+1,'L');dot(x,y+2,'L');dot(x,y+1,'g');}
  if(!faceDesign&&id==='B')dot(side?3:0,headY+6,'g');
- if(id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
- if(id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
+ if(!layer?.bodyColor&&id==='A'&&!back)dot(side?4:2,bodyY+4,'g');
+ if(!layer?.bodyColor&&id==='C'&&!back){dot(side?5:3,bodyY+2,'g');dot(side?5:3,bodyY+3,'g');}
  if(action&&!isReclining(pose))drawTool();
  if(isReclining(pose)){
   // Reproject the approved head/body pixels onto an isometric reclining axis.
@@ -468,15 +619,37 @@ function makeFrame(doc,cache,faceById,id,face='front',pose='idle',light='#f4efd7
  }
  if(cache.size>=1024)cache.delete(cache.keys().next().value);cache.set(key,c);return c;
 }
-function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
- const cache=new Map(),faceById=Object.create(null);
+function createCharacterArt(doc,faceDesigns=FACE_DESIGNS,resolveLayer=null){
+ const cache=new Map(),portraitCache=new Map(),faceById=Object.create(null);
  for(const f of faceDesigns){
   if(!/^F\d\d$/.test(f.id)||Object.hasOwn(faceById,f.id))throw Error('invalid face design '+f.id);
   for(const v of ['front','right','back'])if(!Array.isArray(f.heads?.[v])||f.heads[v].length!==14||f.heads[v].some(r=>typeof r!=='string'||r.length>17||/[^.ohHjsStre]/.test(r)))throw Error('invalid head mask '+f.id+'/'+v);
   faceById[f.id]=f;
  }
  const getDesign=id=>Object.hasOwn(faceById,id)?faceById[id]:Object.hasOwn(designById,id)?designById[id]:null;
- const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null)=>makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile);
+ // Layers are optional display input supplied by an independent renderer instance.
+ // Unknown keys are rejected. No prototype assets or equipment rules live here.
+ const frame=(id,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layerId=null)=>{
+  const layer=layerId===null?null:resolveLayer?.(layerId);
+  if(layerId!==null&&!layer)return null;
+  return makeFrame(doc,cache,faceById,id,face,pose,light,cargo,bodyId,profile,layer,layerId);
+ };
+ // Stable UI portrait, using the very same approved head mask and hair palette.
+ // Native head pixels (no scene illumination, limb pose or simulation state).
+ function portrait(id,profile=null){
+  const d=getDesign(id);if(!d)return null;
+  const approved=Object.hasOwn(faceById,id),hair=Object.hasOwn(HAIR,profile?.hair)?profile.hair:null,key=id+'|'+(hair||'');
+  if(portraitCache.has(key))return portraitCache.get(key);
+  const rows=approved?d.heads.front:heads[id].front;
+  const ink={...(approved?palettes.A:palettes[id]),...(hair?HAIR[hair]:{})};
+  const c=doc.createElement('canvas');c.width=17;c.height=14;const g=c.getContext('2d');g.imageSmoothingEnabled=false;
+  const width=Math.max(...rows.map(r=>r.length)),top=Math.floor((14-rows.length)/2);
+  for(let y=0;y<rows.length;y++){const row=rows[y],left=Math.floor((17-width)/2)+Math.floor((width-row.length)/2);
+   for(let x=0;x<row.length;x++){const k=row[x];if(k!=='.'){g.fillStyle=ink[k];g.fillRect(left+x,top+y,1,1);}}
+  }
+  if(portraitCache.size>=64)portraitCache.delete(portraitCache.keys().next().value);
+  portraitCache.set(key,c);return c;
+ }
  return {designs:faceDesigns.length?faceDesigns:DESIGNS,bodyDesigns:DESIGNS,width:FW,height:FH,anchor:{x:ANCHOR_X,y:ANCHOR_Y},
   getDesign,has:id=>!!getDesign(id),appearanceFor,directions:DIRECTIONS,walkFrames:WALK_FRAMES,actions:ACTIONS,
   bounds(id,bodyId='A',profile=null,pose='idle'){
@@ -485,14 +658,14 @@ function createCharacterArt(doc,faceDesigns=FACE_DESIGNS){
    if(isReclining(pose))return {halfWidth:20,height:22,bottom:1};
    return {halfWidth:Math.max(b.halfWidth+3,profile?.bodyWidth?Math.ceil(profile.bodyWidth/2)+5:10,ACTION_IDS.has(pose.slice(0,-2))?22:0),height:(HEIGHTS[profile?.height]?.pixels??b.bodyHeight)+(ACTION_IDS.has(pose.slice(0,-2))?12:5),bottom:5};
   },
-  frame,
-  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null){
-   const sprite=frame(id,face,pose,light,cargo,bodyId,profile);if(!sprite)return false;
+  frame,portrait,
+  draw(ctx,id,x,y,face='front',pose='idle',light='#f4efd7',cargo=null,bodyId='A',profile=null,layerId=null){
+   const sprite=frame(id,face,pose,light,cargo,bodyId,profile,layerId);if(!sprite)return false;
    ctx.imageSmoothingEnabled=false;ctx.drawImage(sprite,Math.round(x-ANCHOR_X),Math.round(y-ANCHOR_Y));return true;
   }
  };
 }
-const exported={createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
+const exported={ITEM_SIZE,ITEM_ART,itemSpec,itemPixels,paintItem,createItemArt,createCharacterArt,DESIGNS,FACE_DESIGNS,HEIGHTS,BUILDS,HAIR,DIRECTIONS,WALK_FRAMES,appearanceFor,directionFor,animationPose,ACTIONS,actionFor,activityPose,isReclining};
 if(global?.document)global.GritCharacterArt=exported;
 else if(typeof module==='object'&&module.exports)module.exports=exported;
 })(typeof window==='undefined'?null:window);
