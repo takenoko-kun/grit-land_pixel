@@ -333,6 +333,8 @@ def review(browser, url, out):
         page.touchscreen.tap(*game_point(page, 1180, 300))
         page.wait_for_function("!window.__game.getState().camera.touchMoveMode")
         check(True, "real touchscreen tap restores selection mode")
+        from save_helpers import build_pen
+        build_pen(page)
         page.locator("#barn-launch").tap()
         check(page.locator("#civil-content").evaluate(
             "e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight"),
@@ -409,6 +411,8 @@ def review(browser, url, out):
         page.wait_for_function("window.__game.defenseState().drafted === 0", timeout=3000)
         check(page.evaluate("window.__game.getState().colonyOpen"), "return to work keeps management open")
         page.keyboard.press("Escape")
+        from save_helpers import build_pen
+        build_pen(page)
         page.locator("#barn-launch").click()
         check(page.locator(".barn-row canvas.plate").count() == 6 and
               page.locator("[data-flying]").count() == 0, "release preview shows six real species")

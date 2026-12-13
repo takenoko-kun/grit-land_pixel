@@ -44,7 +44,7 @@ def check(page, url, capture=None):
     def place(i,x,y):
         page.keyboard.press('b')
         tick()
-        click(440+184*i,455)
+        click(530+161*i,455)
         cell(x,y)
         return ev('g.getState().selected[0]')
     select('camp',131,139)

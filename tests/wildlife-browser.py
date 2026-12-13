@@ -1,0 +1,88 @@
+"""Hunting and animal husbandry through real game controls."""
+import argparse
+from pathlib import Path
+from save_helpers import resume
+from playwright.sync_api import sync_playwright
+
+
+def check(page, url):
+    errors = []
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.goto(url, timeout=60000)
+    ev = page.evaluate
+    ev('__game.setSpeed(0)')
+    page.select_option('#civil-difficulty', 'easy')
+    page.click('#start')
+    page.wait_for_selector('#boot', state='hidden')
+    ev('window.g=__game;g.setSpeed(0)')
+    def tick(count=0):
+        ev('n=>{if(n)g.setSpeed(1);g.step(n);g.setSpeed(0)}', count)
+    def until(expr, limit=60):
+        for _ in range(limit):
+            if ev(expr):
+                return
+            tick(120)
+        raise AssertionError((expr,ev('[g.logisticsState(),g.colonyState().pawns.map(p=>p.job)]')))
+    def click(x,y,right=False):
+        b=page.locator('#game').bounding_box()
+        page.mouse.click(b['x']+x*b['width']/1280,b['y']+y*b['height']/720,button='right' if right else 'left')
+        tick()
+    def cell(x,y,right=False):
+        pt=ev(f'g.worldToScreen({x}+.5,{y}+.5)')
+        click(pt['x'],pt['y'],right)
+    page.set_default_timeout(5000)
+    def animal():
+        pt=ev("""()=>{const a=g.wildAnimals().find(q=>q.species==='deer');
+                      return g.worldToScreen(a.x,a.y)}""")
+        click(pt['x'],pt['y']-10,True)
+        menu=page.locator('.wild-menu')
+        assert '野生の鹿' in menu.inner_text()
+        return menu.locator('button')
+    deer='g.colonyState().life.herd.deer'
+    menu=animal()
+    assert menu.nth(1).is_disabled()
+    menu.first.click()
+    assert ev('g.getState().hero.action')=='hunt'
+    page.keyboard.press('x')
+    tick(10)
+    assert ev(deer+'.wild')==3 and not ev('g.getState().hero.action')
+    animal().first.click()
+    tick(500)
+    assert ev(deer+'.hunted')==1 and ev('g.colonyState().life.meat')==3
+    assert ev("g.wildAnimals().filter(a=>a.species==='deer').length")==2
+    print('PASS: hunting, interruption, target removal and pen restriction')
+    page.keyboard.press('b')
+    click(335,455)
+    cell(126,132)
+    page.keyboard.press('Escape')
+    assert ev('g.logisticsState().some(q=>q.kind==="pen")'),ev('g.logisticsState()')
+    until('g.logisticsState().some(q=>q.kind==="pen"&&q.built)')
+    animal().nth(1).click()
+    assert ev('g.getState().hero.action')=='tame'
+    tick(650)
+    assert ev(deer+'.count')==1 and ev(deer+'.wild')==1
+    cell(127,133)
+    assert ev('g.getState().selected[0]')=='log-1'
+    click(930,580)
+    page.click('[data-animal=deer] [data-command=feed]')
+    assert ev(deer+'.fed')==60
+    page.keyboard.press('Escape')
+    tick(120)
+    page.reload()
+    resume(page)
+    assert ev(deer+'.count')==1 and ev(deer+'.wild')==1 and ev(deer+'.hunted')==1
+    assert ev('g.logisticsState().some(q=>q.kind==="pen"&&q.built)')
+    assert ev(deer+'.fed')>0
+    tick(3600)
+    assert ev(deer+'.cycles')==1
+    assert not errors,errors
+    print('PASS: construction, capture, feeding and autosave recovery')
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--executable')
+    args=parser.parse_args()
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=args.executable)
+        check(browser.new_page(viewport={'width':1280,'height':800}), (args.root/'index.html').resolve().as_uri())
+        browser.close()

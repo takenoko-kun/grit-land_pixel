@@ -58,9 +58,15 @@ SETUP = """
       place: 'stock', owner: 'camp', x: null, y: null
     });
   }
+  for(const x of [126.5,129.5]){
+    const {inventory,logistics}=seed;
+    inventory.created.wood+=12;inventory.consumed.wood+=12;
+    logistics.depots.push({id:'log-'+logistics.nextLog++,kind:'pen',x,y:132.5,built:true,progress:12,
+      targets:Object.fromEntries(Object.keys(seed.stock).map(k=>[k,0]))});
+  }
   must(c.restore(seed), 'inventory');
   must(c.unlockTechnology('wheat_cultivation'), 'wheat');
-  for (const species of ['hen','sheep','goat','dog','donkey']) {
+  for (const species of ['hen','sheep','goat','dog','donkey','deer']) {
     for (const action of ['tame','tame','feed']) {
       must(c.life.command(action, {species}) === true, action+' '+species);
     }
@@ -84,7 +90,7 @@ REPORT = """
   return {
     residents: campaign.home,
     livestock: Object.fromEntries(Object.entries(life.herd).map(([k,v])=>[k,v.count])),
-    deer: life.deer,
+    deer: life.herd.deer.wild,
     plots: c.farmState().counts,
     speed_at_end: window.__game.getState().simSpeed,
     elapsed_ticks: campaign.tick
@@ -112,7 +118,7 @@ def measure(browser, url, html, args, stress):
         if errors:
             raise RuntimeError(errors)
         if (result["elapsed_ticks"] <= 0 or result["speed_at_end"] != result["speed"] or result["residents"] != 20
-                or len(result["livestock"]) != 5 or min(result["livestock"].values()) < 2
+                or len(result["livestock"]) != 6 or min(result["livestock"].values()) < 2
                 or sum(result["plots"].values()) != 24):
             raise RuntimeError(f"Workload changed or simulation paused: {result}")
         if args.output:

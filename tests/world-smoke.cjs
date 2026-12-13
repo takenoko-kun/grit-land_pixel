@@ -20,11 +20,18 @@ function make(farm=false,hooks={}){
   for(const p of g.pawns){g.setPriority(p.id,'off');g.setCleanEnabled(p.id,false);}
   return g;
 }
-function provision(g,items){
+function provision(g,items,pen=false){
   const s=g.snapshot();
   for(const [kind,amount] of Object.entries(items)){
     s.stock[kind]+=amount;s.inventory.created[kind]+=amount;
     s.inventory.stacks.push({id:'stack-'+s.inventory.nextStackId++,kind,amount,place:'stock',owner:'camp',x:null,y:null});
+  }
+  if(pen){
+    const x=15.5;
+    const {inventory,logistics}=s;
+    inventory.created.wood+=12;inventory.consumed.wood+=12;
+    logistics.depots.push({id:'log-'+logistics.nextLog++,kind:'pen',x,y:15.5,built:true,progress:12,
+      targets:Object.fromEntries(Object.keys(s.stock).map(k=>[k,0]))});
   }
   if(!g.restore(s))throw Error('supply fixture rejected');
 }
@@ -88,7 +95,7 @@ check(act(full,'dispatch',{...trip,cargo:{wood:28,food:1,water:1}}),'fill cargo 
 tick(full,1800);
 const old=raw(full);
 check(!act(full,'trade',{id,offer:1})&&raw(full)===old,'overweight trade rejected before either side pays');
-const loaded=make();provision(loaded,{wood:100,food:5,water:5});
+const loaded=make();provision(loaded,{wood:100,food:5,water:5},true);
 check(loaded.life.command('tame',{species:'donkey'})===true,'train a real pack animal');
 const heavy={...trip,cargo:{wood:43,food:1,water:1}};
 check(act(loaded,'dispatch',heavy)&&loaded.world.packInUse()===1&&!act(loaded,'dispatch',{...heavy,ids:[b]}),'one donkey adds 15 slots to one party only');
