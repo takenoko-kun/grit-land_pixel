@@ -18,7 +18,10 @@ def check(page, url):
       const h=g.logisticsState()[0];
       if(h.size!==4||h.id!=='camp')throw Error('wrong hall size');
       const x0=Math.floor(h.x)-3,y0=Math.floor(h.y)-1;
-      window.inside=p=>p.x>=x0&&p.x<x0+4&&p.y>=y0&&p.y<y0+4;
+      window.inside=p=>{
+        const x=Math.floor(p.x)-x0,y=Math.floor(p.y)-y0;
+        return x>=0&&x<2&&y>=0&&y<2||x===3&&y===3;
+      };
       window.checkAll=()=>{
         const s=g.getState(),c=s.colony;
         for(const p of [s.player,...c.pawns,...c.defense.enemies,...c.logistics.carts,
@@ -27,7 +30,7 @@ def check(page, url):
         }
       };
       for(let x=x0;x<x0+4;x++)for(let y=y0;y<y0+4;y++){
-        if(g.isWalkable(x,y)||g.isWalkable(x+.99,y+.99)||g.canPlaceBuild('wall',x,y).accepted)
+        if(g.isWalkable(x,y)===inside({x,y})||g.isWalkable(x+.99,y+.99)===inside({x,y})||g.canPlaceBuild('wall',x,y).accepted)
           throw Error('open hall cell '+[x,y]);
       }
       checkAll();
@@ -35,9 +38,15 @@ def check(page, url):
       if(!g.save())throw Error('initial save');
       window.startSave=localStorage[key];
     }""")
-    print("PASS: all 16 tiles blocked, founders and hero outside")
+    print("PASS: 5 blocked, 11 walkable, 16 reserved, founders and hero outside")
     # Cross the hall from left to right by both keyboard and pathfinding.
-    assert ev("g.goTo(129,139).accepted")
+    ev('''()=>{
+      if(!g.goTo(131,139).accepted)throw Error('closed plaza');
+      g.setSpeed(1);g.step(180);g.setSpeed(0);
+      const p=g.getState().player;
+      if(p.x!==131.5||p.y!==139.5||!g.save()||!g.load())throw Error('plaza stop');
+    }''')
+    assert ev("g.goTo(129,138).accepted")
     ev("g.setSpeed(1);g.step(90);g.setSpeed(0)")
     page.keyboard.down("s")
     page.keyboard.down("d")
@@ -46,11 +55,11 @@ def check(page, url):
     page.keyboard.up("s")
     assert ev("g.getState().player.x>129.5 && g.getState().player.x<=130-3/16+1e-8")
     ev("""() => {
-      if(!g.goTo(134,139).accepted||g.getState().player.pathLength<2)throw Error('no detour');
+      if(!g.goTo(134,138).accepted||g.getState().player.pathLength<2)throw Error('no detour');
       g.setSpeed(1);
       for(let i=0;i<80;i++){g.step(3);checkAll();}
       g.setSpeed(0);
-      if(g.getState().player.x!==134.5||g.getState().player.y!==139.5)throw Error('detour failed');
+      if(g.getState().player.x!==134.5||g.getState().player.y!==138.5)throw Error('detour failed');
       if(!g.welcomeMigrant().accepted)throw Error('entrance blocked');
       checkAll();
       if(!g.save()||!g.load())throw Error('migrant save');
@@ -72,7 +81,7 @@ def check(page, url):
       const fresh=localStorage[key];
       if(JSON.stringify(JSON.parse(fresh).colony.inventory)!==JSON.stringify(c.inventory))throw Error('stock changed');
       if(!g.load()||!g.save()||localStorage[key]!==fresh)throw Error('migration not stable');
-      Object.assign(old.player,{x:129.5,y:139.5,path:[{x:134,y:139}],walking:true});
+      Object.assign(old.player,{x:129.5,y:138.5,path:[{x:134,y:138}],walking:true});
       localStorage[key]=JSON.stringify(old);
       if(!g.load()||g.getState().player.pathLength||!g.save())throw Error('stale crossing');
       checkAll();
@@ -84,7 +93,7 @@ def check(page, url):
     print("PASS: old starts and crossing path repaired, stock intact, repeat saves stable")
     page.reload(timeout=60000)
     resume(page)
-    assert ev("!g.isWalkable(131,139)&&!g.getState().saveStatus.autoSaveSuspended")
+    assert ev("g.isWalkable(131,139)&&!g.isWalkable(133,140)&&!g.getState().saveStatus.autoSaveSuspended")
     assert not errors, errors
     print("PASS: title resume preserves collision and automatic saving")
 

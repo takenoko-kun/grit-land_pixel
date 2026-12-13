@@ -3513,17 +3513,22 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     for(let i=0;i<size;i++)for(let k=0;k<size;k++)cells.push({x:startX+i+.5,y:startY+k+.5});
     return cells;
   }
-  // The village hall alone is solid. The old one-tile campsite and warehouse
-  // floors keep their original rules. Use the same cells as building selection.
+  // Reserve the whole plaza. Only the back 2x2 store and the front bell block movement.
   const deck=layout.hub?footprint(hub,4):[];
+  const obstacles=deck.filter(t=>{
+    const u=t.x-deck[0].x,v=t.y-deck[0].y;
+    return (u<2&&v<2)||(u===3&&v===3);
+  });
   const perimeter=deck.flatMap(t=>[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:t.x+dx,y:t.y+dy})))
     .filter(t=>!deck.some(v=>same(t,v)));
   const solidHall=()=>deck.length>0&&!legacyYard;
-  const onDeck=t=>solidHall()&&deck.some(v=>same(t,v));
+  const onDeck=t=>solidHall()&&obstacles.some(v=>same(t,v));
+  const inPlaza=t=>solidHall()&&deck.some(v=>same(t,v));
+  perimeter.push(...deck.filter(t=>!obstacles.includes(t)));
   const entrance=()=>solidHall()?perimeter.find(t=>valid(t.x,t.y)):valid(camp.x,camp.y)?camp:null;
-  function setHallBlocked(on){for(const t of deck)hooks.setWall?.(t,on);}
+  function setHallBlocked(on){for(const t of obstacles)hooks.setWall?.(t,on);}
   function depotAt(x,y){
-    if(same({x,y},camp)||onDeck({x,y}))return hub;
+    if(same({x,y},camp)||inPlaza({x,y}))return hub;
     return depots.find(q=>x>=Math.floor(q.x)&&x<Math.floor(q.x)+extent(q)&&y>=Math.floor(q.y)&&y<Math.floor(q.y)+extent(q));
   }
   const logisticsAt=(x,y)=>carts.find(q=>same(q,{x,y}))||depotAt(x,y);
@@ -4742,7 +4747,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(kind==='bed'&&!hasTechnology('furniture')&&![...fixedPlots.values()].some(p=>p.kind==='bed'&&same(p,{x,y})))return 'TECH_REQUIRED';
     const t={x,y};
     if(!pointOK(t)||hooks.inBounds?.(x,y)===false)return 'OUT_OF_BOUNDS';
-    if(onDeck(t))return 'OCCUPIED';
+    if(inPlaza(t))return 'OCCUPIED';
     const layer=kind==='floor'?'floor':'structure',upper=plotAt(x,y,'structure');
     if(!valid(x,y)&&!(layer==='floor'&&upper&&blocksPlot(upper)&&(hooks.baseValid?.(x,y)??true)))return 'BLOCKED';
     if(hooks.canPlace?.(x,y)===false)return 'UNEXPLORED';
@@ -6906,7 +6911,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       }
       // Older snapshots must first validate against the floor they were saved on.
       // Only then can the occupants and any crossing routes be moved outside.
-      if(solid)for(const t of deck)newWallKeys.add(key(t));
+      if(solid)for(const t of obstacles)newWallKeys.add(key(t));
       function checkLog(q,mobile){
         if(!fields(q,['id','kind','built','progress','x','y',...(mobile?['mode','since']:['targets'])])||
            !/^log-[1-9]\d*$/.test(q.id)||!integer(Number(q.id.slice(4)),1,lg.nextLog-1)||logRows.has(q.id)||
@@ -7645,8 +7650,139 @@ function deckStock(q,x,y){
     }
   }
 }
+// Three independently sorted layers. All art is local to the 4x4 landmark.
+const plazaCache=new Map();
+function plazaSprite(key,paint){
+  let c=plazaCache.get(key);
+  if(c)return c;
+  c=document.createElement('canvas');c.width=200;c.height=168;
+  const old=ctx;
+  try{ctx=c.getContext('2d');ctx.translate(100,110);paint();}finally{ctx=old;}
+  if(plazaCache.size>=32)plazaCache.delete(plazaCache.keys().next().value);
+  plazaCache.set(key,c);return c;
+}
+function drawVillagePlaza(q,focus){
+  const p=screenPos(q.x,q.y);
+  const floor=plazaSprite('earth'+paletteKey,()=>{
+    for(let y=-47;y<48;y++){
+      const w=96-Math.abs(y)*2;
+      rect(-w,y,2*w,1,color(C.soil1));
+      rect(-w,y,3,1,color(C.soil0));rect(w-3,y,3,1,color(C.soil0));
+    }
+    for(let i=0;i<320;i++){
+      const u=artHash(i,8)*92-46,v=artHash(i,39)*92-46;
+      rect(u-v,(u+v)/2,i%4+1,1,i%3?'#79472138':'#ffe9a65c');
+    }
+    for(const [x,y,w] of [[0,-24,48],[0,36,19]])
+      for(let j=-w/2;j<w/2;j++)rect(x-w+2*Math.abs(j),y+j,2*w-4*Math.abs(j),1,'#40251460');
+  });
+  ctx.drawImage(floor,p.x-100,p.y-110);
+  if(focus)for(const a of [-1,1])for(const b of [-1,1])for(let i=0;i<96;i+=8)
+    line(p.x+a*i,p.y+b*(48-i/2),p.x+a*(i+4),p.y+b*(46-i/2),'#ffe271',2);
+}
+function drawPlazaPiece(q,kind,now){
+  const p=screenPos(q.x,q.y),bell=kind==='bell',dark=lightingState().dark;
+  const levels=['wood','stone','food','water','grain','flour'].map(k=>Math.min(3,Math.ceil((q.items[k]||0)/12)));
+  const shade=Math.round(dark*5);
+  const sprite=plazaSprite(kind+shade+(bell?'':levels.join('')),()=>{
+    const ink='#301e1c',oak='#884726',honey='#de9442',gold='#ffcd55';
+    const box=(x,y,w,h,c)=>{rect(x,y,w,h,ink);rect(x+1,y+1,w-2,h-2,c);};
+    function post(x,y,h){
+      box(x-3,y,7,h,oak);rect(x-2,y+1,1,h-2,honey);rect(x+1,y+2,1,h-4,'#66301e');
+      box(x-4,y+h-5,9,6,'#89705e');rect(x-3,y+h-4,6,1,'#edd7a2');
+    }
+    function roof(w,base){
+      // Paired stair-stepped tile courses, with a raised central ridge.
+      for(let x=-w;x<=w;x++){
+        const d=Math.abs(x),y=base-Math.floor(d/2),top=base-w+Math.floor(d/2);
+        rect(x,top,1,y-top+5,ink);rect(x,y+1,1,2,oak);
+        for(let j=top+1;j<y;j++){
+          const row=Math.floor((y-j)/5),seam=(d+row*4)%8,t=(y-j)%5;
+          const ramp=x<0?['#103638','#276461','#358979','#4b9e86','#8dc493']:['#132839','#174452','#256069','#33777b','#63a28f'];
+          rect(x,j,1,1,ramp[seam===0||!t?0:t===1?4:seam===1?1:2+(row%2)]);
+        }
+        rect(x,top,1,2,'#153836');rect(x,top+1,1,1,'#87c49a');
+      }
+      for(let j=0;j<w;j+=4){box(-2,base-j-3,5,5,'#21605b');rect(-1,base-j-2,3,1,'#9fd6a7');}
+    }
+    if(bell){
+      ctx.translate(0,8);
+      for(let j=-8;j<=8;j++){
+        const w=Math.round(Math.sqrt(81-j*j)*1.85);
+        rect(-w,28+j,2*w,4,ink);rect(-w+1,28+j,2*w-2,3,j%4?'#97816b':'#685349');
+        rect(-w,26+j,2*w,1,'#d7bc91');
+      }
+      for(const a of [-11,11])post(a,10,19);
+      box(-12,9,25,5,honey);
+      ctx.translate(0,-1);
+      for(let i=0;i<13;i++){
+        const w=i<2?3:i<9?5:i<11?6:8;
+        rect(-w,15+i,w*2+1,1,ink);rect(1-w,15+i,w*2-1,1,i===10?'#813a10':'#c16b11');
+        rect(2-w,15+i,w-1,1,gold);rect(3-w,15+i,1,1,'#fff3a6');
+      }
+      rect(-7,26,15,1,gold);rect(-6,25,12,1,'#fff19c');rect(3,17,1,7,'#96410e');box(-2,28,5,3,gold);roof(16,12);
+    }else{
+      const [wood,stone,food,water,grain,flour]=levels;
+      for(const a of [-1,1]){
+        for(let n=0;n<45;n++){
+          const x=a*n,y=-Math.floor(n/2);
+          rect(x,y-33,1,33,ink);rect(x,y-32,1,26,n%6?'#42231b':'#63341d');
+          for(const z of [8,19,29]){
+            rect(x,y-z,1,3,oak);rect(x,y-z,1,1,honey);rect(x,y-z+3,1,1,ink);
+          }
+          if(n<14||n>29)rect(x,y-30,1,Math.abs(n<14?14-n:n-29),'#67341a');
+          rect(x,y-6,1,5,n%9?'#937661':ink);rect(x,y-6,1,1,'#eed3a3');
+        }
+        post(a*42,-54,34);
+      }
+      for(let j=0;j<wood*3;j++){
+        const x=-36+j%3*7,y=-27+j%3*3-Math.floor(j/3)*7;
+        rect(x-4,y-2,8,5,ink);rect(x-2,y-3,5,7,ink);
+        rect(x-3,y-1,6,4,honey);rect(x-2,y-2,4,6,honey);
+        rect(x-2,y-2,4,2,gold);rect(x-1,y,2,2,oak);rect(x-2,y,1,2,'#ffe398');
+      }
+      for(let j=0;j<stone*2;j++){
+        const x=-20+j%2*8,y=-22+j%2*4-Math.floor(j/2)*6;
+        box(x,y,9,8,'#958f86');rect(x+1,y+1,7,2,'#e4d6bc');rect(x+6,y+3,2,4,'#625d60');
+      }
+      for(let j=0;j<water;j++){
+        const y=-33-j*9;box(30,y,10,12,oak);rect(32,y+1,2,9,honey);
+        for(const k of [2,8])rect(31,y+k,8,2,'#aba693');
+      }
+      for(const [x,n,c] of [[7,grain,'#e9b255'],[18,flour,'#f8dfab']])for(let j=0;j<n;j++){
+        const y=-20-Math.floor(x/2)-j*7;rect(x,y+3,11,6,ink);box(x+1,y,9,10,'#aa7542');rect(x+2,y+1,7,7,c);
+        rect(x+1,y+4,2,3,c);rect(x+4,y,4,1,c);rect(x+3,y-3,4,2,c);rect(x+2,y+2,2,4,'#fff2bf');
+      }
+      for(let j=0;j<food;j++){
+        const x=5+j*8,y=-14-4*j;box(x,y,10,7,honey);rect(x+1,y+3,8,1,oak);
+        for(let k=0;k<2;k++){box(x+4*k,y-4,6,6,k?'#f75424':'#cb291b');rect(x+2+k*4,y-3,2,1,'#ffdf81');}
+      }
+      post(0,-37,36);roof(48,-33);
+      box(-7,-34,15,17,'#135454');rect(-6,-33,13,2,gold);
+      for(let j=0;j<3;j++)rect(-2-j,-28+j*3,5+j*2,2,gold);
+      rect(0,-30,1,12,gold);
+      for(const a of [-38,38]){box(a-3,-49,7,10,honey);rect(a-1,-47,3,6,'#fff7a5');}
+    }
+    if(shade){ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=shade*.086;rect(-58,-100,116,160,'#142853');}
+  });
+  ctx.drawImage(sprite,p.x-100,p.y-110);
+  if(bell)return;
+  const x=p.x,y=p.y-81;
+  rect(x-1,y-15,3,17,'#542c17');rect(x,y-15,1,17,'#ffce65');
+  for(let i=1;i<17;i++){
+    const top=y-14+Math.round(Math.sin(i*.4-now*3)*i*.12);
+    rect(x+i,top,1,9-Math.max(0,i-12),'#d68123');rect(x+i,top,1,6-Math.max(0,i-12),'#ffd259');
+  }
+  if(dark>.05)for(const a of [-38,38]){
+    ctx.drawImage(amberGlow,x+a-21,y+16,42,42);rect(x+a-1,y+34,3,6,'#fff298');
+  }
+}
+
 function drawStoreDeck(q,now=elapsed){
-  const p=screenPos(q.x,q.y),r=q.size*12,hub=q.kind==='hub';
+  if(q.kind==='hub'){
+    drawVillagePlaza(q,false);drawPlazaPiece(q,'hub',now);drawPlazaPiece(q,'bell',now);return;
+  }
+  const p=screenPos(q.x,q.y),r=q.size*12;
   if(!q.built){paintStoreBase(q,p);scaffold(p,q.progress/colony.logisticsDefs[q.kind].seconds,r);return;}
   const key=[paletteKey,q.kind,q.size,Math.floor(q.x),Math.floor(q.y),lightingState().dark>.3,...Object.values(q.items).map(n=>Math.min(3,Math.ceil(n/12)))].join('/');
   let sprite=deckSprites.get(key);
@@ -7655,7 +7791,7 @@ function drawStoreDeck(q,now=elapsed){
     const prev=ctx;
     try{
       ctx=sprite.getContext('2d');paintStoreBase(q,{x:108,y:126});
-      if(q.size>=3)villageRoof(108,126-r+26,hub);
+      if(q.size>=3)villageRoof(108,126-r+26,false);
       deckStock(q,108,126);
     }finally{ctx=prev;}
     if(deckSprites.size>=32)deckSprites.delete(deckSprites.keys().next().value);
@@ -7667,41 +7803,6 @@ function drawStoreDeck(q,now=elapsed){
     const old=ctx.globalAlpha;ctx.globalAlpha=light*.48;
     for(const z of [-1,1])ctx.drawImage(amberGlow,p.x+z*15-21,p.y-r-15,42,42);
     ctx.globalAlpha=old;
-  }
-  if(!hub)return;
-  const wave=Math.round(Math.sin(now*2.7)*2),x=p.x-40,y=p.y-56;
-  const sx=p.x+15,sy=p.y-73;
-  rect(sx-3,sy,7,11,color(C.stone0));rect(sx-2,sy,4,11,color(C.stone2));
-  rect(sx-4,sy-2,9,4,color(C.wood0));rect(sx-3,sy-2,7,2,color(C.stone3));
-  const alpha=ctx.globalAlpha;
-  for(let i=0;i<5;i++){
-    const f=(now*.36+i/5)%1;
-    ctx.globalAlpha=alpha*.43*(1-f);
-    rect(sx-1+f*12+Math.sin(f*8)*2,sy-4-f*23,3+f*5,2+f*4,color(C.white));
-  }
-  ctx.globalAlpha=alpha;
-  rect(x-1,y-19,3,45,color(C.wood0));rect(x,y-18,1,43,color(C.wood3));
-  rect(x-2,y-21,5,5,color(C.gold1));
-  for(let i=0;i<18;i++){
-    const top=y-15+Math.round(Math.sin(i*.23+now*3)*i*.13);
-    rect(x-i-1,top,1,13-Math.max(0,i-14),i%5?'#be533e':'#db7450');
-    rect(x-i-1,top,1,1,'#ffc268');
-    if(i>4&&i<12)rect(x-i-1,top+3+Math.abs(i-8),1,8-2*Math.abs(i-8),'#ffe49b');
-  }
-  // Washing line and two wind poses. No geometry on the central aisle.
-  for(const i of [0,27]){
-    const y=p.y-43+i*.45;
-    rect(p.x+35+i,y-2,3,26,color(C.wood0));rect(p.x+36+i,y-2,1,25,color(C.wood3));
-  }
-  for(let j=0;j<3;j++){
-    const u=p.x+37+j*9,v=p.y-41+j*4;
-    line(u-2,v-1,u+9,v+4,color(C.wood1));
-    rect(u+wave,v+2,7,8,j===0?'#ffeac6':j===1?'#7fb5af':'#d87754');
-    rect(u,v+1,7,2,color(C.wood3));rect(u+wave,v+8,7,1,'#f7d49a');
-  }
-  for(const z of [-1,1]){
-    const a=p.x+z*2*r,b=p.y-33;
-    if(light>.03){const old=ctx.globalAlpha;ctx.globalAlpha=light*(.65+.06*Math.sin(now*4+z));ctx.drawImage(amberGlow,a-26,b-26,52,52);ctx.globalAlpha=old;}
   }
 }
 function wheelAt(x,y,angle){
@@ -10174,6 +10275,7 @@ function resourceById(id){
   return naturalNodes.get(id)||colony.sites.find(s=>s.id===id);
 }
 function drawSelectionRing(o,selectedRing=true){
+  if(o.kind==='hub'&&colony.footprint(o).length===16)return;
   const p=screenPos(o.x,o.y),w=o.kind==='tree'?19:12,c=selectedRing?'#f0d98f':'#dbe6aa';
   if(resourceById(o.id)){diamond(p.x,p.y,null,c);return;}
   line(p.x-w,p.y,p.x-5,p.y-5,c,2);line(p.x+5,p.y-5,p.x+w,p.y,c,2);
@@ -10293,7 +10395,12 @@ function drawWorld(now){
     if(!isExploredPoint(q)||!onScreen(screenPos(center.x,center.y),150))continue;
     // Actors and resources behind the solid hall belong behind its roof too.
     if(q.kind==='pen')drawables.push({depth:center.x+center.y-.01,kind:'pen',s:{...q,...center}});
-    else if(q.kind==='hub')drawables.push({depth:center.x+center.y-.01,kind:'hub',s:{...q,...center}});
+    else if(q.kind==='hub'){
+      const plaza={...q,...center};
+      drawVillagePlaza(plaza,selected.includes('camp'));
+      drawables.push({depth:center.x+center.y-2,kind:'hub',s:plaza});
+      drawables.push({depth:center.x+center.y+3,kind:'bell',s:plaza});
+    }
     else withWorldLight(q,()=>drawStoreDeck({...q,...center}));
   }
   const storeCells=colony.storageCells();
@@ -10416,7 +10523,7 @@ function drawWorld(now){
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
     if(d.kind==='pen')drawPen(d.s,now);
-    else if(d.kind==='hub')drawStoreDeck(d.s);
+    else if(d.kind==='hub'||d.kind==='bell')drawPlazaPiece(d.s,d.kind,now);
     else if(d.kind==='siegeArt')drawSiegeArt(d.p);
     else if(d.kind==='fallen'){
       paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
@@ -11816,7 +11923,7 @@ function heroTarget(p){
   if(site)return {type:'gather',id:site.id,label:colony.labels[site.kind]+'を採る'};
   const f=colony.farmAt(x,y);
   if(f)return {type:'farm',id:f.id,label:f.stage==='mature'?'収穫する':f.stage==='growing'?(f.crop==='herb'?'薬草':'小麦')+'は生育中':'種をまく'};
-  if(same(colony.camp))return {type:'service',...colony.camp,label:'環境の作業を手伝う'};
+  if(same(colony.camp)&&colony.footprint(colony.hub).length===1)return {type:'service',...colony.camp,label:'環境の作業を手伝う'};
   const at=nodeCells.get(idx(x,y)),node=at&&visibleNode(at)?at:naturalNodes.get(id);
   if(node&&visibleNode(node)){
     const info=colony.nodeInfo(node);
