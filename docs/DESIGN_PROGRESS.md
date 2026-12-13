@@ -402,3 +402,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-018](PIXEL_AUTOSAVE.md)（2026-12-13）で[タイトル](images/system/title-autosave.png)に集落名と「はじめから」「続きから」を追加。[集落一覧](images/system/village-picker.png)は最終更新順で、経過日数・難易度・住民数・襲撃や全滅の状態を表示。設定の手動保存を「タイトルへ戻る」に変更し、チュートリアル最終章を更新。背景と既存のアート素材は変更なし。Linux Chromiumでマウス操作、縦画面のタッチ操作、長い一覧からの選択を確認。Windowsとスマートフォン実機での表示・入力は未確認。[2aa8dbd](https://github.com/takenoko-kun/grit-land_pixel/commit/2aa8dbd48133fd3370c82e9f25c8521b2c3caa96)
 
 [SYS-019](PIXEL_SYSTEM_LOGISTICS.md)（2026-12-13、[f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f)）で村の中心4×4を通行不可に変更。キャラクターと資源が奥から屋根の上に重なっていたため、村の中心を奥行き順で描画。初期位置を建物の外に移し、旗や柵と重ならないことを Chromium で目視確認。絵素材は共通の v0.46 を維持。実機確認は SYS-Q02 へ。
+
+[SYS-020](PIXEL_SYSTEM_ROADMAP.md)（2026-12-13、[0e1dbd1](https://github.com/takenoko-kun/grit-land_pixel/commit/0e1dbd1bc03b53801056e6147ef75a6159277d14)）で、移動・ズーム中に地面の分割境界が黒い十字に見える不具合を修正。地面だけを等倍で合成し、絵素材や建築用グリッド、通行判定は維持。123%の実画面と[108通りの描画試験](../tests/ground-browser.py)で確認。Windows実機は SYS-Q02 で確認予定。
