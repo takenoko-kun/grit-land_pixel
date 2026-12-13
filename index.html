@@ -857,13 +857,29 @@ function prepareLeadingSheet(left,top,right,bottom){
     for(let x=ax;x<=bx;x+=GW)if(!groundSheets.has(y*16384+x)){getGroundSheet(x,y);return;}
   }
 }
+// Fractional zoom makes accelerated Canvas blend each sheet's outer pixels
+// separately. Join sheets at native resolution and scale the visible area once.
+let groundBuffer;
 function drawGround(now){
   const sx=Math.round(W/2-(cam.x-cam.y)*24),sy=Math.round(H/2-(cam.x+cam.y)*12);
-  const left=(W/2-sx-W/2/cam.zoom)/2,top=(H/2-sy-H/2/cam.zoom)/2;
-  const right=left+W/2/cam.zoom,bottom=top+H/2/cam.zoom;
-  for(let y=Math.floor(top/GH)*GH;y<bottom;y+=GH)for(let x=Math.floor(left/GW)*GW;x<right;x+=GW){
-    ctx.drawImage(getGroundSheet(x,y),sx+x*2,sy+y*2,GW*2,GH*2);
+  const composite=!Number.isInteger(cam.zoom);
+  const pad=composite?1:0;
+  const left=Math.floor((W/2-sx-W/2/cam.zoom)/2)-pad,top=Math.floor((H/2-sy-H/2/cam.zoom)/2)-pad;
+  const right=Math.ceil((W/2-sx+W/2/cam.zoom)/2)+pad,bottom=Math.ceil((H/2-sy+H/2/cam.zoom)/2)+pad;
+  const w=right-left,h=bottom-top;
+  if(composite&&(!groundBuffer||groundBuffer.canvas.width<w||groundBuffer.canvas.height<h)){
+    const surface=document.createElement('canvas');
+    // Reserve the widest view (75%) so pinch zoom never resizes a live buffer.
+    surface.width=Math.max(w,Math.ceil(W/1.5)+4);surface.height=Math.max(h,Math.ceil(H/1.5)+4);
+    groundBuffer=surface.getContext('2d',{alpha:false});
+    groundBuffer.imageSmoothingEnabled=false;
   }
+  for(let y=Math.floor(top/GH)*GH;y<bottom;y+=GH)for(let x=Math.floor(left/GW)*GW;x<right;x+=GW){
+    const sheet=getGroundSheet(x,y);
+    if(composite)groundBuffer.drawImage(sheet,x-left,y-top);
+    else ctx.drawImage(sheet,sx+x*2,sy+y*2,GW*2,GH*2);
+  }
+  if(composite)ctx.drawImage(groundBuffer.canvas,0,0,w,h,sx+left*2,sy+top*2,w*2,h*2);
   prepareLeadingSheet(left,top,right,bottom);
   // Water and placement aids remain live above the cached stone and grass.
   // Inverse isometric projection bounds the visible water rows. Keep row order.
