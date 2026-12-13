@@ -3524,7 +3524,8 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const solidHall=()=>deck.length>0&&!legacyYard;
   const onDeck=t=>solidHall()&&obstacles.some(v=>same(t,v));
   const inPlaza=t=>solidHall()&&deck.some(v=>same(t,v));
-  perimeter.push(...deck.filter(t=>!obstacles.includes(t)));
+  // Keep idle deliveries off the crossing when an outside stop is available.
+  const serviceStops=perimeter.concat(deck.filter(t=>!obstacles.includes(t)));
   const entrance=()=>solidHall()?perimeter.find(t=>valid(t.x,t.y)):valid(camp.x,camp.y)?camp:null;
   function setHallBlocked(on){for(const t of obstacles)hooks.setWall?.(t,on);}
   function depotAt(x,y){
@@ -3700,7 +3701,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const a=cell(store),spots=[];
     if(solidHall()&&same(a,camp)){
       const empty=perimeter.filter(t=>!carts.some(v=>v!==q&&same(v,t)));
-      return nearestStop(p,empty)||nearestStop(p,perimeter);
+      return nearestStop(p,empty)||nearestStop(p,serviceStops);
     }
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
       const t={x:a.x+dx,y:a.y+dy};
@@ -4081,7 +4082,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!pointOK(t)||!canWalk(t.x,t.y))return false;
     const anchor=anchorOverride||workAnchor(type,site,t);
     if(!anchor)return false;
-    if(solid&&hallJob(type)&&same(anchor,camp))return perimeter.some(q=>same(q,t));
+    if(solid&&hallJob(type)&&same(anchor,camp))return serviceStops.some(q=>same(q,t));
     const dx=Math.abs(t.x-anchor.x),dy=Math.abs(t.y-anchor.y);
     if(type==='clean'||type==='construct'&&site?.kind==='bed')return cleaningPosition(t,anchor,canWalk,type==='construct'||lookupFurniture(anchor.x,anchor.y));
     if(adjacentJob(type)||type==='medicalTreat'||type==='rescuePickup'||type==='rest'&&site)return dx+dy===1;
@@ -4095,7 +4096,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(preferred&&workPosition(type,site,cell(preferred),valid,anchor)){const c=candidate(p,preferred);if(c)return c;}
     const a=quantityJob(type)?cell(anchor):workAnchor(type,site,anchor);if(!a)return null;
     if(type==='clean'||type==='construct'&&site?.kind==='bed')return cleanStop(p,a,type==='construct'||furnitureAt(a.x,a.y));
-    if(solidHall()&&hallJob(type)&&same(a,camp))return nearestStop(p,perimeter);
+    if(solidHall()&&hallJob(type)&&same(a,camp))return nearestStop(p,perimeter)||nearestStop(p,serviceStops);
     // Use the actual site/camp tile when possible. Other eligible work positions
     // are selected by real path length and a stable coordinate tie-break.
     if(workPosition(type,site,a,valid,a)){const c=candidate(p,a);if(c)return c;}
@@ -7304,7 +7305,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       if(moved.has(j.patientId)||shiftedStacks.has(j.stackId)||cartMoved||onDeck(j.anchor)&&!service){
         release(p);p.retry=0;continue;
       }
-      if(moved.has(p.id)||!legalPath(p,p.path)||onDeck(j.target)||service&&!perimeter.some(t=>same(t,j.target))){
+      if(moved.has(p.id)||!legalPath(p,p.path)||onDeck(j.target)||service&&!serviceStops.some(t=>same(t,j.target))){
         p.occupiedStop=null;
         replan(p);
       }
