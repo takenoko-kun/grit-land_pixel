@@ -11898,7 +11898,9 @@ function heroTarget(p){
   const w=screenToWorld(p.x,p.y),x=Math.floor(w.x),y=Math.floor(w.y);
   if(x<0||y<0||x>=MW||y>=MH||!isExploredPoint(w))return null;
   const animal=wildAt(p),resource=nodeCells.get(idx(x,y));
-  if(animal&&!(resource&&visibleNode(resource)))return {type:'animal',label:'野生の'+animalName(animal.k)+'　狩猟・捕獲'};
+  // A roaming sprite can overlap a parked cart after a reload.
+  const parked=animal&&colony.carts.find(q=>q.built&&q!==colony.heldCart()&&Math.floor(q.x)===x&&Math.floor(q.y)===y);
+  if(animal&&!parked&&!(resource&&visibleNode(resource)))return {type:'animal',label:'野生の'+animalName(animal.k)+'　狩猟・捕獲'};
   if(colony.environment.fireAt(x,y))return {type:'service',x,y,label:'消火'};
   const id=pickScene(p.x,p.y),obj=id?selectionObject(id):null;
   if(obj&&colony.pawns.includes(obj)&&(colony.down(obj)||obj.medical.order||Object.values(obj.body.parts).some(q=>q.wound>=5)))
