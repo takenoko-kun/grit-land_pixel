@@ -26,6 +26,12 @@ function make(supplied=false,seed=null,town=layout){
     stock(s,'wood',18);stock(s,'stone',12);stock(s,'grain',18);stock(s,'food',100);stock(s,'water',100);
     s.plots[0].status='built';s.plots[0].progress=12;
     s.inventory.created.wood+=6;s.inventory.consumed.wood+=6;
+    for(const x of [15.5,22.5]){
+      const {inventory,logistics}=s;
+      inventory.created.wood+=12;inventory.consumed.wood+=12;
+      logistics.depots.push({id:'log-'+logistics.nextLog++,kind:'pen',x,y:15.5,built:true,progress:12,
+        targets:Object.fromEntries(Object.keys(s.stock).map(k=>[k,0]))});
+    }
     if(!g.restore(s))throw Error('life fixture rejected');
   }
   return g;
@@ -42,6 +48,36 @@ function reject(g,label,edit){
   const before=raw(g),s=g.snapshot();edit(s.life,s);
   check(!g.restore(s)&&raw(g)===before,label+' rejected atomically');
 }
+// Early villages had no pen records, five herd rows and a separate deer count.
+const formerVillage=make(true);
+check(send(formerVillage,'tame',{species:'hen'})&&send(formerVillage,'hunt'),'legacy herd and meat fixture');
+const legacy=formerVillage.snapshot();
+legacy.logistics.depots=[];legacy.logistics.nextLog=1;
+legacy.inventory.created.wood-=24;legacy.inventory.consumed.wood-=24;
+legacy.life.deer=legacy.life.herd.deer.wild;delete legacy.life.herd.deer;
+for(const row of Object.values(legacy.life.herd)){delete row.slots;delete row.hunted;}
+const migrated=make();
+check(migrated.restore(legacy)&&migrated.life.snapshot().herd.deer.hunted===1&&migrated.life.snapshot().herd.hen.count===1,'legacy animals migrate without loss');
+check(send(migrated,'feed',{species:'hen'})&&!send(migrated,'tame',{species:'goat'}),'old animals can eat but new captures require a pen');
+check(migrated.planLogistics('pen',15,15).accepted&&!send(migrated,'tame',{species:'goat'}),'unfinished pens provide no space');
+reload(migrated,'legacy conversion with pen blueprint');
+const range=make(true);
+for(const [species,amount] of Object.entries({hen:1,goat:3,sheep:3,dog:2,donkey:4,deer:3})){
+  const before=range.stock.food;
+  check(send(range,'hunt',{species,slot:1})&&!send(range,'hunt',{species,slot:1})&&range.stock.food===before+amount,'single payout for '+species);
+}
+reload(range,'hunted animal slots');
+reject(range,'invented wild animal',v=>v.herd.deer.slots|=2);
+reject(range,'unearned meat',v=>v.herd.dog.hunted--);
+const ranch=make(true);
+for(const species of ['hen','goat','sheep','dog','donkey','deer']){
+  check(send(ranch,'tame',{species})&&send(ranch,'tame',{species}),'pair of '+species);
+}
+const full=raw(ranch);
+check(!send(ranch,'tame',{species:'deer'})&&full===raw(ranch),'full enclosure does not charge or remove wildlife');
+for(let i=0;i<3;i++){send(ranch,'feed',{species:'deer'});wait(ranch,60);}
+check(ranch.life.snapshot().herd.deer.cycles===3&&ranch.life.snapshot().herd.deer.count===2,'no breeding beyond capacity');
+reload(ranch,'full enclosures');
 const pair={a:'settler-1',b:'settler-2'};
 const family=make(true);
 const greeting=raw(family);

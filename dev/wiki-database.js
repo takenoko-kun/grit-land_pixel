@@ -57,9 +57,9 @@ function make(game,state,dev,articles,wardrobe){
   sheet(base,'logistics','倉庫・荷車','build','完成数と保管中の合計。荷車は積み荷の個数を表示。行を開くと必要な資材を計算できます。',
     ['設備','広さ','容量','木材','石材','完成数','保管・積載'],Object.entries(game.logisticsCatalog()).map(([k,d])=>{
       const list=logistics.filter(q=>q.kind===k&&q.built),cart=k==='cart',hub=k==='hub';
-      const tip=cart?'右クリックで連結。木材なら40個、食料なら60個まで。':hub?'初期設置。左クリックして物流ガイドを開けます。':'左クリックで品目の許可と在庫目標を指定。';
-      return row([d.name,cart?'移動':d.size+'×'+d.size,cart?'40〜60':hub?'無制限':d.capacity,d.wood||0,d.stone||0,list.length,list.reduce((n,q)=>n+q.used,0)],
-        cart?'work-cart':'work-depot',tip,'',hub?null:{wood:d.wood,...(d.stone?{stone:d.stone}:{})});
+      const tip=k==='pen'?'野生動物を右クリックして捕獲。繁殖にも空きが必要です。':cart?'右クリックで連結。木材なら40個、食料なら60個まで。':hub?'初期設置。左クリックして物流ガイドを開けます。':'左クリックで品目の許可と在庫目標を指定。';
+      return row([d.name,cart?'移動':d.size+'×'+d.size,cart?'40〜60':hub?'無制限':k==='pen'?d.capacity+'頭':d.capacity,d.wood||0,d.stone||0,list.length,k==='pen'?'—':list.reduce((n,q)=>n+q.used,0)],
+        k==='pen'?'life-taming':cart?'work-cart':'work-depot',tip,'',hub?null:{wood:d.wood,...(d.stone?{stone:d.stone}:{})});
     }));
   const structures={
     wall:['部屋の囲い・防衛','B → 木壁。地面をドラッグして離すと連続配置できます。赤い×は除外されます。完成後は通行できません。部屋に出入りする場所には木扉を残します。','world-rooms'],
@@ -124,11 +124,12 @@ function make(game,state,dev,articles,wardrobe){
       row(['穏やか','性格','目標心情＋4','負担の多い時期の安定に'],'life-mood'),
       row(['きれい好き','性格','清潔度の係数が5から9に','身の回りを優先的に清掃'],'work-clean','清潔度が低い場所では心情が下がりやすくなります。')
   ]);
-  sheet(people,'animals','動物図鑑','food','右の「家畜」で飼育します。迎える費用は食料1。給餌1回は60秒、小麦か食料を2頭ごとに1使います。',
-    ['種類','野生','飼育','給餌の残り','産物・効果'],game.fieldGuide.livestock.map(([key,name,,product],i)=>{
+  sheet(people,'animals','動物図鑑','food','Bで飼育柵を建て、野生動物を右クリックで捕獲します。迎える費用は食料1。給餌1回は60秒、小麦か食料を2頭ごとに1使います。',
+    ['種類','野生','飼育','給餌の残り','産物・効果','狩猟'],game.fieldGuide.livestock.map(([key,name,,product],i)=>{
       const h=life.herd[key];
-      return row([name,h?h.wild:life.deer,h?h.count:'対象外',h?h.fed+'秒':'対象外',product],h?'life-products':'life-food',
-        (h?records('life-products').find(v=>v[0]===name)[1]+'。2頭以上なら給餌3回完了ごとに繁殖。'+(h.count?'現在の給餌費用は'+Math.ceil(h.count/2)+'個です。':'まず1頭迎えましょう。'):'飼育はできません。鹿1頭で食料が3増えます。'),'animal:'+i);
+      const benefit=records('life-products').find(v=>v[0]===name)[1];
+      return row([name,h.wild,h.count,h.fed+'秒',product,'食料＋'+game.fieldGuide.meatYield[key]],'life-products',
+        benefit+'。同種2頭以上と柵の空きがあれば給餌3回ごとに繁殖。'+(h.count?'現在の給餌費用は'+Math.ceil(h.count/2)+'個です。':'まず1頭迎えましょう。'),'animal:'+i);
     }));
   sheet(people,'family','加入・家族','home','J → 暮らしから進めます。人員の上限は死亡者も含め48人分です。',
     ['段階','必要な条件・費用','待ち時間・周期'],[

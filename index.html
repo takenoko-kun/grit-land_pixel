@@ -254,6 +254,14 @@
   #stage #civil-panel section{top:43px;bottom:6px;gap:8px;padding-block:12px}
   #stage.small-screen #civil-panel section{top:8px;bottom:4px}
   #stage.small-screen #civil-panel:has(.lesson-target) section{top:34px}
+.wild-menu{width:min(300px,84vw);background:#142f32;color:#eee6ce;border:2px solid #bb995e;padding:16px;text-align:center;font:bold 16px sans-serif;box-shadow:0 6px 22px #0008}
+.wild-menu::backdrop{background:#05171755}
+.wild-menu h2,.wild-menu p{font-size:18px;color:#ffda93;margin:4px 0 10px}
+.wild-menu canvas{display:inline-block;position:static;width:104px;height:75px;image-rendering:pixelated}
+.wild-menu button{display:block;width:100%;padding:10px;background:#25464a;border:1px solid #80928a;color:inherit;font:inherit;cursor:pointer;margin:7px 0}
+.wild-menu button:is(:hover,:focus-visible):enabled{background:#e8bd74;color:#302613}
+.wild-menu button:disabled{opacity:.5;cursor:default}
+.wild-menu small{color:#bfd1b2;font:14px sans-serif}
 </style>
 </head>
 <body>
@@ -3230,7 +3238,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const harvested=new Map();
   function heroInfo(){
     const j=hero?.job;
-    return {action:j?.type||'',phase:j?.phase||'',target:j?.siteId||j?.patientId||j?.stackId||j?.node||'',
+    return {action:j?.type||'',phase:j?.phase||'',target:j?.siteId||j?.patientId||j?.stackId||j?.node||j?.species||'',
       remaining:j?.remaining||0,cargo:hero?.cargo||null,capacity:8,foodCapacity:6,workRate:2};
   }
   function stopHero(){
@@ -3260,13 +3268,19 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     Object.assign(hero,{x:a.x,y:a.y,step:a.step,dir:a.dir,walking:false});
     const site=sites.find(s=>s.id===id),plan=getPlot(id),f=farmById(id);
     let ok=false,reason='作業できる場所までの道がありません';
-    if(type==='hitch'){
+    if(type==='hunt'||type==='tame'){
+      const {species,slot}=task;
+      const why=life.animalReason(type,species,slot);
+      if(why){announce(why);return false;}
+      if(!pointOK(task)||!Number.isInteger(slot)||!hooks.animalPresent?.(task))return false;
+      ok=begin(hero,type,task,null,{species,slot,animalX:task.x,animalY:task.y});
+    }else if(type==='hitch'){
       const q=logisticsById(id);
       if(q?.built&&q.kind==='cart'&&!cartDriver(q)){parkHero();ok=startCart(hero,q,'hitch');}
       else reason='この荷車は使用中です';
     }else if(type==='unload'){
       const q=logisticsById(id);
-      if(handcart&&q?.built&&q.kind!=='cart')ok=begin(hero,'freight',q,null,{op:'manual',dest:q.id},parkingStop(hero,q,handcart)?.target);
+      if(handcart&&q?.built&&q.kind!=='cart'&&q.kind!=='pen')ok=begin(hero,'freight',q,null,{op:'manual',dest:q.id},parkingStop(hero,q,handcart)?.target);
     }else if(type==='project'){
       ok=projectJob(hero,id);reason='材料不足・担当者が作業中・通路を確認してください';
     }else if(type==='gather'&&site){
@@ -3382,6 +3396,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   // SYS-017. Storage owners and vehicles never keep a second item count.
   const logisticsDefs={
     hub:{name:'村の中心',size:4,capacity:Infinity},
+    pen:{name:'飼育柵',size:3,capacity:6,wood:12,stone:0,seconds:12},
     shed:{name:'小型倉庫',size:2,capacity:100,wood:15,stone:0,seconds:12},
     store:{name:'中型倉庫',size:3,capacity:300,wood:40,stone:20,seconds:24},
     hall:{name:'大型倉庫',size:4,capacity:800,wood:80,stone:50,seconds:36},
@@ -3412,9 +3427,9 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     return depots.find(q=>x>=Math.floor(q.x)&&x<Math.floor(q.x)+extent(q)&&y>=Math.floor(q.y)&&y<Math.floor(q.y)+extent(q));
   }
   const logisticsAt=(x,y)=>carts.find(q=>same(q,{x,y}))||depotAt(x,y);
-  const activeStores=()=>[hub,...depots.filter(q=>q.built)];
+  const activeStores=()=>[hub,...depots.filter(q=>q.built&&q.kind!=='pen')];
   const logGap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const accepts=(q,k)=>q===hub||q.built&&q.targets[k]>=0;
+  const accepts=(q,k)=>q===hub||q.kind!=='pen'&&q.built&&q.targets[k]>=0;
   function logReason(kind,x,y){
     if(!Object.hasOwn(logisticsDefs,kind)||kind==='hub'||!pointOK({x,y}))return 'UNKNOWN_KIND';
     if(carts.length+depots.length>=64)return 'LIMIT';
@@ -3434,7 +3449,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function configureStore(id,kind,n){
     const q=depots.find(v=>v.id===id);
-    if(!q||!resources.includes(kind)||!Number.isInteger(n)||n< -1)return false;
+    if(!q||q.kind==='pen'||!resources.includes(kind)||!Number.isInteger(n)||n< -1)return false;
     const goals={...q.targets,[kind]:n};
     if(Object.values(goals).reduce((a,b)=>a+Math.max(0,b),0)>logisticsDefs[q.kind].capacity)return false;
     q.targets=goals;return true;
@@ -3564,7 +3579,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   }
   function balanceJob(p){
     for(const q of depots){
-      if(!q.built)continue;
+      if(!q.built||q.kind==='pen')continue;
       const room=freeStorage(q.id);
       if(!room)continue;
       for(const k of resources)if(q.targets[k]>0){
@@ -3670,7 +3685,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
   const zoneOwner=(z,x,y)=>z.id+'@'+Math.floor(x)+','+Math.floor(y);
   const zoneAt=(x,y)=>zones.find(z=>Math.floor(x)>=z.x1&&Math.floor(x)<=z.x2&&Math.floor(y)>=z.y1&&Math.floor(y)<=z.y2)||null;
   function storagePoint(id,rows=zones,stores=depots){
-    if(typeof id==='string'&&id.startsWith('log-'))return stores.find(q=>q.id===id&&q.built)||null;
+    if(typeof id==='string'&&id.startsWith('log-'))return stores.find(q=>q.id===id&&q.built&&q.kind!=='pen')||null;
     if(id==='camp')return camp;
     if(typeof id!=='string')return null;
     const m=/^(zone-[1-9]\d*)@(-?\d+),(-?\d+)$/.exec(id);if(!m)return null;
@@ -4023,7 +4038,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(p===hero){p.occupiedStop=null;syncHero();}
     else recoverStop(p);
   }
-  const times={wild:3,freight:.7,freightPick:.7,envFetch:1,envSupply:2,envUse:4,gather:3,haulPickup:.7,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0,demolish:0,clean:0,sow:wheat.sow,harvest:wheat.harvest,productionFetch:1,productionDeliver:1,produce:0,research:RESEARCH_SECONDS,medicalFetch:1,medicalTreat:MEDICAL_SURGERY,rescuePickup:1,rescueCarry:0,move:0,settle:0};
+  const times={hunt:4,tame:6,wild:3,freight:.7,freightPick:.7,envFetch:1,envSupply:2,envUse:4,gather:3,haulPickup:.7,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0,demolish:0,clean:0,sow:wheat.sow,harvest:wheat.harvest,productionFetch:1,productionDeliver:1,produce:0,research:RESEARCH_SECONDS,medicalFetch:1,medicalTreat:MEDICAL_SURGERY,rescuePickup:1,rescueCarry:0,move:0,settle:0};
   function begin(p,type,target,site=null,extra={},preferred=null){
     if(!permitted(p,{type,siteId:site?.id??null,op:extra.op,resource:extra.resource},site))return false;
     if(site&&reservations.has(site.id))return false;
@@ -4484,6 +4499,14 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }else{j.remaining-=dt*handlingRate(j);if(p===hero&&j.remaining<1e-9)j.remaining=0;}
     if(j.remaining>0)return;
     if(['wild','forage','gather','harvest','sow','demolish'].includes(j.type))hooks.effort?.(p);
+    if(p===hero&&(j.type==='hunt'||j.type==='tame')){
+      const result=life.command(j.type,{species:j.species,slot:j.slot});
+      if(result===true){
+        hooks.effort?.(p);hooks.onAnimalWork?.();
+        announce(j.type==='hunt'?'狩猟成功　食料 ＋'+life.meatYield[j.species]:'捕獲成功　飼育柵へ移しました',4);
+      }else announce(result.reason);
+      release(p);return;
+    }
     if(j.type==='wild'||p===hero&&j.type==='forage'){
       finishForage(p,j);return;
     }
@@ -5383,16 +5406,40 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     const SECOND=60,COURT=30*SECOND,BIRTH=90*SECOND,LESSON=60*SECOND,ADULT=6*LESSON;
     const stockTypes={
       hen:{name:'鶏',product:'卵',yield:2},goat:{name:'山羊',product:'乳',yield:3},
-      sheep:{name:'羊',product:'羊毛',yield:2},dog:{name:'犬',product:'運搬支援'},donkey:{name:'ロバ',product:'遠征荷役'}
+      sheep:{name:'羊',product:'羊毛',yield:2},dog:{name:'犬',product:'運搬支援'},donkey:{name:'ロバ',product:'遠征荷役'},deer:{name:'鹿',product:'鹿乳',yield:2}
     };
+    const meatYield={hen:1,goat:3,sheep:3,dog:2,donkey:4,deer:3};
+    const animalRow=(wild)=>({wild,count:0,bred:0,fed:0,cycles:0,hunted:0,slots:(1<<wild)-1});
     const species=Object.keys(stockTypes),sections={family:'家族',animals:'家畜',culture:'礼拝・交流',guests:'移住・保護'};
     const clone=v=>JSON.parse(JSON.stringify(v));
     const fresh=()=>({
       seed:(personSeed^0x4c494645)>>>0,pairs:[],children:[],shrine:false,services:[],prayer:null,festival:null,meal:null,
-      herd:Object.fromEntries(species.map(k=>[k,{wild:2,count:0,bred:0,fed:0,cycles:0}])),
-      deer:3,meat:0,wool:0,cloth:0,carried:0,guest:null,lastGuest:null,captives:0
+      herd:Object.fromEntries(species.map(k=>[k,animalRow(k==='deer'?3:2)])),
+      meat:0,wool:0,cloth:0,carried:0,guest:null,lastGuest:null,captives:0
     });
     let data=fresh(),section='family';
+    function pasture(){
+      const pens=depots.filter(q=>q.kind==='pen'&&q.built);
+      const used=species.reduce((n,k)=>n+data.herd[k].count,0);
+      return {pens,used,capacity:pens.length*logisticsDefs.pen.capacity};
+    }
+    function animalReason(action,k,slot){
+      if(!species.includes(k))return '動物を選んでください';
+      if(enemies.length||campaign.phase==='attack'||campaign.phase==='farm')return '防衛が終わるまでお待ちください';
+      if(!pawns.some(adult))return '主拠点に活動できる大人が必要です';
+      const row=data.herd[k];
+      if(!row.wild||slot!==undefined&&(!Number.isInteger(slot)||slot<0||slot>3||!(row.slots&(1<<slot))))return '野生個体がいません。翌朝に補充されます';
+      if(action==='hunt')return '';
+      const {used,capacity}=pasture();
+      if(!capacity)return '建物（B）で飼育柵を建ててください';
+      if(used>=capacity)return '飼育柵が満員です。柵を増やしてください';
+      if(row.fed||row.count>=24)return '給餌中または飼育上限です';
+      return campaignFree('food')<1?'捕獲には備蓄の食料1が必要です':'';
+    }
+    function takeWild(row,slot){
+      const bit=slot===undefined?row.slots&-row.slots:1<<slot;
+      row.slots&=~bit;row.wild--;hooks.herdChanged?.();
+    }
     const byId=id=>pawns.find(p=>p.id===id);
     const name=id=>byId(id)?.name||id;
     const child=p=>p.membership?.origin==='birth'&&colonyTick-p.membership.joinedTick<ADULT;
@@ -5478,8 +5525,10 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }
     function husbandry(){
       if(colonyTick%DAY_TICKS===0){
-        for(const k of species)data.herd[k].wild=Math.min(3,data.herd[k].wild+1);
-        data.deer=Math.min(4,data.deer+1);
+        for(const k of species){
+          const row=data.herd[k],limit=k==='deer'?4:3;
+          if(row.wild<limit){row.slots|=(row.slots+1);row.wild++;}
+        }
       }
       const dog=data.herd.dog;
       if(dog.fed&&colonyTick%(20*SECOND)===0&&!enemies.length){
@@ -5496,7 +5545,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         row.cycles++;
         if(k==='sheep')data.wool+=spec.yield*row.count;
         else if(spec.yield)campaignMint('food',spec.yield*row.count);
-        if(row.count>=2&&row.cycles%3===0&&row.count<24){
+        if(row.count>=2&&row.cycles%3===0&&row.count<24&&pasture().used<pasture().capacity){
           row.count++;row.bred++;announce(spec.name+'の子が生まれました',4);
         }
       }
@@ -5548,19 +5597,22 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         if(cost&&!campaignSpend({food:cost}))return no('備蓄の食料が足りません');
         data[action]=colonyTick;service(action,bonus,interval*SECOND,friendship,adults);return true;
       }
-      if(action==='hunt'){
-        if(!data.deer)return no('次の朝まで鹿は戻りません');
-        data.deer--;data.meat+=3;campaignMint('food',3);return true;
+      if(action==='hunt'||action==='tame'){
+        const k=args.species??(action==='hunt'?'deer':null);
+        const why=animalReason(action,k,args.slot);if(why)return no(why);
+        const row=data.herd[k];
+        if(action==='hunt'){
+          const n=meatYield[k];row.hunted++;data.meat+=n;campaignMint('food',n);
+        }else{
+          if(!campaignSpend({food:1}))return no('備蓄の食料1が必要です');
+          row.count++;
+        }
+        takeWild(row,args.slot);return true;
       }
-      if(action==='tame'||action==='feed'){
+      if(action==='feed'){
         const k=args.species;
         if(!species.includes(k))return no('動物を選んでください');
         const row=data.herd[k];
-        if(action==='tame'){
-          if(!row.wild||row.count>=24||row.fed)return no('野生個体と空きが必要です。給餌中は追加できません');
-          if(!campaignSpend({food:1}))return no('備蓄の食料1が必要です');
-          row.wild--;row.count++;return true;
-        }
         if(!row.count||row.fed)return no('未給餌の家畜を選んでください');
         const cost=Math.ceil(row.count/2);
         if(!campaignSpend({grain:cost})&&!campaignSpend({food:cost}))return no('備蓄の小麦か食料が'+cost+'必要です');
@@ -5632,17 +5684,18 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
           for(const {a,b,value} of choices)if(value>=12)button(name(a)+'・'+name(b)+' 交際','court',{a,b});
         }
       }else if(section==='animals'){
-        lines.push('野生の鹿 '+data.deer+'頭　累計の肉 '+data.meat+'　羊毛 '+data.wool+'　犬の回収 '+data.carried+'個');
+        const yard=pasture();
+        lines.push('飼育柵 '+yard.used+' / '+yard.capacity+'頭　野生の鹿 '+data.herd.deer.wild+'頭　累計の肉 '+data.meat+'　羊毛 '+data.wool+'　犬の回収 '+data.carried+'個');
         lines.push('迎え入れは食料1。2頭ごとに小麦か食料1を使い、給餌は60秒。');
         for(const k of species){
           const row=data.herd[k],spec=stockTypes[k],yieldText=spec.yield?'×'+spec.yield+'／頭':'';
           const benefit=k==='donkey'?'　同行中 '+world.packInUse()+'頭':'';
           lines.push(spec.name+'　野生 '+row.wild+'　家畜 '+row.count+'　'+spec.product+yieldText+benefit+(row.fed?'　給餌 '+row.fed+'秒':''));
-          button(spec.name+'を迎える','tame',{species:k},!row.wild||row.fed||row.count>=24);
+          button(spec.name+'を迎える','tame',{species:k},!!animalReason('tame',k));
           button(spec.name+'に給餌 '+Math.ceil(row.count/2),'feed',{species:k},!row.count||row.fed,row.fed);
         }
         lines.push('2頭以上は給餌3回ごとに繁殖。乳・卵・肉は食料に加算。');
-        button('鹿を狩る　食料＋3','hunt',{},!data.deer);
+        button('鹿を狩る　食料＋3','hunt',{},!data.herd.deer.wild);
         button('毛布を織る　羊毛4','weave',{},data.wool<4||data.services.some(e=>e.kind==='cloth'));
       }else if(section==='culture'){
         lines.push(data.shrine?'村の礼拝所　完成':'礼拝所の建設には木材4・石材2が必要です。');
@@ -5675,6 +5728,17 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const shape=(v,keys)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
       const residents=new Map(s.pawns.map(p=>[p.id,p]));
       const aliveAt=(p,t)=>p&&p.membership.joinedTick<=t&&(p.body.deathTick===null||p.body.deathTick>=t);
+      // Pre-pen villages stored wild deer separately. Assign stable slots once,
+      // without charging food again or removing already domesticated animals.
+      if(value&&Object.hasOwn(value,'deer')&&shape(value.herd,species.filter(k=>k!=='deer'))){
+        if(!int(value.deer,0,4)||!int(value.meat)||value.meat%3)return null;
+        value=clone(value);
+        for(const row of Object.values(value.herd)){
+          if(!shape(row,['wild','count','bred','fed','cycles'])||!int(row.wild,0,3))return null;
+          Object.assign(row,{hunted:0,slots:(1<<row.wild)-1});
+        }
+        value.herd.deer={...animalRow(value.deer),hunted:value.meat/3};delete value.deer;
+      }
       if(!shape(value,Object.keys(fresh()))||!int(value.seed,0,0xffffffff)||typeof value.shrine!=='boolean'||
         !Array.isArray(value.children)||!Array.isArray(value.pairs)||!Array.isArray(value.services)||
         value.children.length>residents.size||value.pairs.length*2>residents.size||value.services.length>4)return null;
@@ -5716,21 +5780,23 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
         }
       }
       if(value.pairs.some(q=>q.due!==null&&q.due<(latestBirth.get(q.a)||0)+BIRTH))return null;
-      if(!shape(value.herd,species)||!int(value.deer,0,4)||!int(value.meat)||value.meat%3||
+      if(!shape(value.herd,species)||!int(value.meat)||
          !int(value.wool)||!int(value.cloth)||!int(value.carried)||!int(value.captives,0,s.campaign.waves))return null;
       const days=Math.floor(tick/DAY_TICKS);
-      if(value.meat/3+value.deer>3+days||value.meat>s.campaign.produced.food)return null;
-      let tamed=0;
+      let tamed=0,meat=0;
       for(const key of species){
         const row=value.herd[key];
-        if(!shape(row,['wild','count','bred','fed','cycles'])||!int(row.wild,0,3)||!int(row.count,0,24)||
+        const start=key==='deer'?3:2;
+        if(!shape(row,Object.keys(animalRow(0)))||!int(row.wild,0,start+1)||!int(row.count,0,24)||
+           !int(row.slots,0,(1<<(start+1))-1)||row.slots.toString(2).split('1').length-1!==row.wild||!int(row.hunted)||
            !int(row.bred,0,Math.floor(row.cycles/3))||row.bred>0&&row.count-row.bred<2||
            !int(row.fed,0,60)||!int(row.cycles,0,Math.floor(tick/3600))||!row.count&&(row.fed||row.cycles)||
-           row.wild+row.count-row.bred>2+days)return null;
+           row.wild+row.count-row.bred+row.hunted>start+days)return null;
+        meat+=row.hunted*meatYield[key];
         tamed+=row.count-row.bred;
       }
       const costs=s.campaign.expenses;
-      if(tamed>costs.food||value.shrine&&(costs.wood<4||costs.stone<2))return null;
+      if(meat!==value.meat||meat>s.campaign.produced.food||tamed>costs.food||value.shrine&&(costs.wood<4||costs.stone<2))return null;
       const sheep=value.herd.sheep;
       if((value.wool+value.cloth*4)%2||value.wool+value.cloth*4>sheep.count*2*sheep.cycles)return null;
       if(value.carried>Math.floor(tick/1200)||value.carried&&!value.herd.dog.count)return null;
@@ -5757,16 +5823,16 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     // from the simulation are exposed to the display or the developer gallery.
     function illustration(){
       if(!campaign.active)return null;
-      const away=worldPackInUse(),presence=[Math.min(data.deer,2)],herd={};
+      const away=worldPackInUse(),presence=[],herd={};
       for(const k of species){
-        const {count,wild,fed}=data.herd[k];
-        herd[k]={count,wild,fed};
-        presence.push(+(wild>0),+(count>(k==='donkey'?away:0)));
+        const {count,wild,fed,slots}=data.herd[k];
+        herd[k]={count,wild,fed,slots};
+        presence.push(slots);
       }
-      return {herd,away,presence:presence.join(''),deer:data.deer,wool:data.wool,cloth:data.cloth,carried:data.carried,meat:data.meat,
+      return {herd,away,presence:presence.join(','),deer:herd.deer.wild,wool:data.wool,cloth:data.cloth,carried:data.carried,meat:data.meat,
         cold:environment.outdoorTemperature()<=5};
     }
-    return {familyArt,illustration,resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
+    return {familyArt,illustration,pasture,animalReason,meatYield,resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
   })();
 
   // SYS-E01–04. Calendar and physical services share the colony clock and ledger.
@@ -6750,13 +6816,13 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       function checkLog(q,mobile){
         if(!fields(q,['id','kind','built','progress','x','y',...(mobile?['mode','since']:['targets'])])||
            !/^log-[1-9]\d*$/.test(q.id)||!integer(Number(q.id.slice(4)),1,lg.nextLog-1)||logRows.has(q.id)||
-           !(mobile?q.kind==='cart':['shed','store','hall'].includes(q.kind))||!pointOK(q)||!canWalk(q.x,q.y))reject();
+           !(mobile?q.kind==='cart':['shed','store','hall','pen'].includes(q.kind))||!pointOK(q)||!canWalk(q.x,q.y))reject();
         const d=logisticsDefs[q.kind];
         if(!finite(q.progress,0,d.seconds)||q.built!==(q.progress===d.seconds))reject();
         if(mobile){
           if(!['collect','park'].includes(q.mode)||!integer(q.since,0,accession.tick))reject();
         }else{
-          if(!fields(q.targets,resources)||resources.some(k=>!integer(q.targets[k],-1,d.capacity))||
+          if(!fields(q.targets,resources)||q.kind==='pen'&&resources.some(k=>q.targets[k]!==0)||resources.some(k=>!integer(q.targets[k],-1,d.capacity))||
             Object.values(q.targets).reduce((n,v)=>n+Math.max(0,v),0)>d.capacity)reject();
         }
         if(!mobile||!q.built){
@@ -7005,7 +7071,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
               }
               else if(!supply||j.op==='materials'&&(q.built||!['wood','stone'].includes(supply.kind)))reject();
               else if(j.op==='balance'){
-                if(!q.built||q.kind==='cart')reject();
+                if(!q.built||q.kind==='cart'||q.kind==='pen')reject();
                 deliveryClaims.set(q.id,(deliveryClaims.get(q.id)||0)+(j.amount||c.amount));
               }
             }
@@ -7193,6 +7259,8 @@ const colony=createColony(makeSettlementLayout(),astar,walkable,notify,{
     fallen.push({p:{x:p.x,y:p.y,z:p.z||0},start:Math.max(motionClock,f?.end||0),i:raidLook(e),d:raidViews.get(e)?.d??2});
   },
   avatar:player,berrySpace,node:id=>naturalNodes.get(id),
+  animalPresent:t=>wildActors.some(a=>a.k===t.species&&a.slot===t.slot&&a.x===t.x&&a.y===t.y),
+  herdChanged(){nextHerdTick=-1;hudRevision++;},onAnimalWork(){saveUrgent=true;},
   nearbyNodes(o){
     const list=[];
     for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){
@@ -7632,7 +7700,7 @@ function drawLogisticsGuide(){
   actionButton(915,130,37,27,'×','guide-toggle');
 }
 function drawLogisticsCard(q){
-  const d=colony.logisticsDefs[q.kind],cart=q.kind==='cart',hub=q.kind==='hub',settings=!cart&&!hub;
+  const d=colony.logisticsDefs[q.kind],cart=q.kind==='cart',hub=q.kind==='hub',settings=!cart&&!hub&&q.kind!=='pen';
   const x=758,w=354,h=!q.built?169:settings?371:cart?210:196,y=636-h;
   hud(x,y,w,h,C.gold1);
   pixelText(q.name+(!q.built?'　建築予定':cart?'　'+(q.driver|| (q.mode==='collect'?'積込待ち':'駐車中')):'　'+q.size+'×'+q.size),x+14,y+12,18,brass);
@@ -7643,6 +7711,12 @@ function drawLogisticsCard(q){
     pixelText('建築担当が搬入・施工。右クリックで手伝う',x+14,y+79,14,sage);
     actionButton(x+14,y+116,150,38,'仕事を確認　Z','仕事管理');
     actionButton(x+178,y+116,160,38,'建築取消','log-cancel:'+q.id);return;
+  }
+  if(q.kind==='pen'){
+    const animals=penAnimals(q),yard=colony.life.pasture();
+    pixelText('この柵 '+animals.length+' / 6頭　村全体 '+yard.used+' / '+yard.capacity+'頭',x+14,y+48,16,brass);
+    pixelText(animals.map(a=>animalName(a.k)).join('・')||'野生動物を右クリックして捕獲',x+14,y+80,15,ivory,'left',320);
+    actionButton(x+14,y+122,320,40,'家畜を確認・給餌','pen-feed');return;
   }
   if(cart){
     pixelText('積載 '+Math.ceil(q.load*100/120)+'%　木材40個分 ／ 食料60個分',x+14,y+46,15,ivory);
@@ -8402,7 +8476,7 @@ function changePlot(q){
 function setBuildMode(mode){
   const tech=mode==='bed'&&!colony.plots.some(p=>p.kind==='bed'&&p.status==='empty')?'furniture':mode==='farm-add'?'wheat_cultivation':mode==='prod-bake'?'baking':null;
   if(tech&&!colony.hasTechnology(tech)){setPage('building');notify('技術（T）で「'+({furniture:'家具作り',wheat_cultivation:'小麦栽培',baking:'製パン'})[tech]+'」を習得してください');return false;}
-  if(mode!==null&&!['catalog','cart','shed','store','hall','sapling','wall','bed','floor','door','remove','door-toggle','stockpile','remove-stockpile','remove-floor','clean-a','clean-b','clean-remove','clean-inspect','clean-manual','farm-add','farm-herb','farm-remove','mill','oven','prod-menu','prod-mill','prod-bake','prod-cancel'].includes(mode))return false;
+  if(mode!==null&&!['catalog','cart','shed','store','hall','pen','sapling','wall','bed','floor','door','remove','door-toggle','stockpile','remove-stockpile','remove-floor','clean-a','clean-b','clean-remove','clean-inspect','clean-manual','farm-add','farm-herb','farm-remove','mill','oven','prod-menu','prod-mill','prod-bake','prod-cancel'].includes(mode))return false;
   cancelMouseSelection();buildMode=mode;zoneAnchor=null;
   if(mode){setPage('building');buildMode=mode;}
   return true;
@@ -8633,16 +8707,14 @@ function drawBuildPreview(){
 function drawBuildingPalette(){
   const showLogistics=buildMode==='catalog'||!!colony.logisticsDefs[buildMode];
   if(showLogistics){
-  hud(282,424,820,213,C.gold1);
-  pixelText('物流',300,443,18,brass);
-  ['cart','shed','store','hall'].forEach((mode,i)=>{
-    const x=355+i*184,d=colony.logisticsDefs[mode],active=mode===buildMode;
-    buttonFace(x,433,179,45,active,hovered(x,433,179,45));
-    pixelText(d.name+'　'+(i?d.size+'×'+d.size:'共有'),x+89,436,15,active?'#302612':ivory,'center');
-    pixelText('木材 '+d.wood+(d.stone?'　石材 '+d.stone:''),x+89,456,13,active?'#523417':brass,'center');
-    hitTargets.push({x,y:433,w:179,h:45,action:'build-mode:'+mode});
-  });
-
+    hud(282,424,820,213,C.gold1);
+    ['pen','cart','shed','store','hall'].forEach((mode,i)=>{
+      const x=291+i*161,d=colony.logisticsDefs[mode],active=mode===buildMode;
+      buttonFace(x,433,156,45,active,hovered(x,433,156,45));
+      pixelText(d.name+'　'+(mode==='cart'?'共有':d.size+'×'+d.size),x+78,436,15,active?'#302612':ivory,'center');
+      pixelText('木材 '+d.wood+(d.stone?'　石材 '+d.stone:''),x+78,456,13,active?'#523417':brass,'center');
+      hitTargets.push({x,y:433,w:156,h:45,action:'build-mode:'+mode});
+    });
   }else hud(282,480,820,157,C.gold1);
   pixelText('建物',300,489,18,brass);
   const kind=buildMode,def=colony.defs[kind],stock=colony.stock.wood;
@@ -8664,7 +8736,8 @@ function drawBuildingPalette(){
   }
   if(kind==='sapling')help='緑の印は野外の木（120秒）、金の印は集落の森（600秒）。';
   const logistics=colony.logisticsDefs[kind];
-  if(logistics)help=logistics.name+'　'+(kind==='cart'?'右クリックで引く ／ 運搬担当も利用':'容量 '+logistics.capacity+' ／ 完成後クリックで受入設定')+'　赤いマスは不可';
+  if(kind==='pen')help='飼育柵 3×3　木材12・6頭まで。完成後に野生動物を右クリック';
+  else if(logistics)help=logistics.name+'　'+(kind==='cart'?'右クリックで引く ／ 運搬担当も利用':'容量 '+logistics.capacity+' ／ 完成後クリックで受入設定')+'　赤いマスは不可';
   const starter=kind==='bed'&&colony.plots.find(p=>p.kind==='bed'&&p.status==='empty');
   if(starter){
     pixelText('金色のマスが最初の寝床の位置です',358,491,14,ivory,'left',290);
@@ -9534,10 +9607,10 @@ const goodsArt=(()=>{
   return {frame};
 })();
 
-// Display-only catalogue. Only the five types in life.herd can be domesticated.
+// Animal plates are shared by the register and the map.
 const livestock=[
   ['hen','鶏','egg','卵 ×2'],['goat','山羊','milk','乳 ×3'],['sheep','羊','wool','羊毛 ×2'],
-  ['dog','犬','sack','運搬支援'],['donkey','ロバ','pack','積載 ＋15'],['deer','鹿','meat','肉 ×3']
+  ['dog','犬','sack','運搬支援'],['donkey','ロバ','pack','積載 ＋15'],['deer','鹿','milk','鹿乳 ×2']
 ];
 const outfitNames={traveler:'旅の外套',field:'野良着',artisan:'職人の前掛け',shepherd:'牧人の上衣',scholar:'学者の衣',winter:'防寒着',guard:'守備服',medic:'医療服'};
 const productNames={wood:'木材',stone:'石材',food:'食料',water:'飲水',grain:'小麦',flour:'小麦粉',bread:'乾燥パン',egg:'卵',milk:'乳',meat:'肉',wool:'羊毛',blanket:'毛布',sack:'運搬袋',pack:'荷鞍',sickle:'鎌',pick:'つるはし',hatchet:'斧',hammer:'金槌',broom:'ほうき',bucket:'桶',tunic:'上衣',hat:'麦わら帽',coat:'外套',vest:'胴衣',boots:'革靴'};
@@ -9614,6 +9687,51 @@ const meadowRoutes=[
   [127,140,-1,0],[132,134,0,1],[134,145,-1,0],[126,136,1,0],[137,133,-1,0],[125,134,0,1]
 ];
 let meadowPaths=[],meadowSignature='';
+const wildActors=[];
+function wildAt(p){
+  const pt=unzoomPoint(p.x,p.y);
+  let best=null,distance=Infinity;
+  for(const a of wildActors){
+    const q=screenPos(a.x,a.y),dx=pt.x-q.x,dy=pt.y-q.y;
+    const r=a.k==='hen'?9:a.k==='dog'?12:15;
+    if(Math.abs(dx)>r||dy>3||dy< -r*1.8)continue;
+    const d=dx*dx+(dy+r*.65)**2;
+    if(d<distance){best=a;distance=d;}
+  }
+  return best;
+}
+function animalName(k){return livestock.find(row=>row[0]===k)[1];}
+function chooseAnimal(a){
+  const life=colony.life,k=a.k,name=animalName(k);
+  const dialog=document.createElement('dialog');
+  dialog.className='wild-menu';
+  const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;dialog.append(el);return el;};
+  const title=add('h2','野生の'+name);
+  title.id='wild-title';dialog.setAttribute('aria-labelledby',title.id);
+  const plate=add('canvas','');plate.width=80;plate.height=58;
+  paintAnimalPlate(plate,livestock.findIndex(r=>r[0]===k),3,'idle',0);
+  const yard=life.pasture();
+  add('p','飼育柵　'+yard.used+' / '+yard.capacity+'頭');
+  const reason=life.animalReason('tame',k,a.slot);
+  const run=type=>{
+    dialog.close();
+    const actor=wildActors.find(q=>q.k===k&&q.slot===a.slot);
+    if(!actor){notify('動物が見えなくなりました');return;}
+    const ok=colony.doHero({type,species:k,slot:a.slot,x:actor.x,y:actor.y});
+    if(ok)notify(name+'の'+(type==='hunt'?'狩猟':'捕獲')+'へ向かいます'+(simSpeed?'':'　Spaceで再開'));
+    hudRevision++;
+  };
+  const hunt=add('button','狩猟　食料 ＋'+life.meatYield[k]);
+  hunt.disabled=!!life.animalReason('hunt',k,a.slot);hunt.onclick=()=>run('hunt');
+  const tame=add('button','捕獲　食料 −1');
+  tame.disabled=!!reason;tame.onclick=()=>run('tame');
+  add('small',reason||'捕獲後は「家畜」で給餌できます');
+  add('button','閉じる').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  dialog.onkeydown=e=>e.stopPropagation();
+  cancelMouseSelection();for(const key in keys)keys[key]=false;
+  document.body.append(dialog);dialog.showModal();
+}
 function placeFauna(scene,farms){
   const forbidden=new Set();
   const block=p=>forbidden.add(idx(Math.floor(p.x),Math.floor(p.y)));
@@ -9621,6 +9739,7 @@ function placeFauna(scene,farms){
   for(const f of farms)block(f);
   for(const s of colony.sites)block(s);
   block(colony.camp);
+  for(const q of colony.depots)for(const t of colony.footprint(q))block(t);
   const occupied=new Set();
   for(let i=7;i<=9;i++)for(const base of featureBands[i]){
     if(!visibleNode(base))continue;
@@ -9631,16 +9750,15 @@ function placeFauna(scene,farms){
   }
   const ok=(x,y)=>walkable(x,y)&&explored[idx(x,y)]&&!forbidden.has(idx(x,y))&&!occupied.has(idx(x,y))&&terrain[idx(x,y)]!==TERR.stone;
   meadowPaths=[];
-  for(let i=0;i<meadowRoutes.length;i++){
-    const [k]=livestock[i%6],wild=i>=6||k==='deer',row=scene.herd[k];
-    const count=k==='deer'?scene.deer:i>=6?row.wild:row.count-(k==='donkey'?scene.away:0);
-    if(count<1||i===11&&count<2)continue;
-    const [u,v,dx,dy]=meadowRoutes[i];
+  for(let i=0;i<24;i++){
+    const [k]=livestock[i%6],slot=Math.floor(i/6);
+    if(!(scene.herd[k].slots&(1<<slot)))continue;
+    const [u,v,dx,dy]=meadowRoutes[(i+6)%12];
     let best=Infinity,path;
     for(let y=v-3;y<=v+3;y++)for(let x=u-3;x<=u+3;x++){
       if(!ok(x,y)||!ok(x+dx,y+dy))continue;
       const score=(x-u)**2+(y-v)**2+(terrain[idx(x,y)]===TERR.path?6:0);
-      if(score<best){best=score;path={x,y,dx,dy,i,k,wild,dir:dx>0?1:dx<0?5:dy>0?3:7};}
+      if(score<best){best=score;path={x,y,dx,dy,i,k,slot,dir:dx>0?1:dx<0?5:dy>0?3:7};}
     }
     if(!path)continue;
     // Separate gait and grazing time even when two members share a species.
@@ -9651,6 +9769,7 @@ function placeFauna(scene,farms){
   }
 }
 function gatherFauna(out,now,farms){
+  wildActors.length=0;
   if(nextHerdTick<0||simTick>=nextHerdTick||simTick<nextHerdTick-60){
     fieldScene=colony.life.illustration();
     seasonalDress=!!fieldScene?.cold;
@@ -9659,25 +9778,69 @@ function gatherFauna(out,now,farms){
   if(!fieldScene||Math.abs(cam.x-132)>48||Math.abs(cam.y-138)>48)return;
   const s=fieldScene;
   // Recompute only as the site or the represented species change.
-  const signature=[s.presence,exploredCount,colony.plots.length,artPlots.size,farms.length];
+  const signature=[s.presence,exploredCount,colony.plots.length,artPlots.size,farms.length,...colony.depots.map(q=>q.id)];
   for(const f of farms)signature.push(f.x,f.y);
   for(const p of colony.plots)if(p.status!=='empty')signature.push(p.x,p.y);
   const id=signature.join('|');
   if(id!==meadowSignature){placeFauna(s,farms);meadowSignature=id;}
   for(const path of meadowPaths){
-    const {i,k,dir,wild}=path,hen=k==='hen',fed=!wild&&s.herd[k].fed>0;
+    const {i,k,dir,slot}=path,hen=k==='hen';
     const t=(now/path.period+path.offset)%2,back=t>=1,f=t%1;
-    const fwd=Math.min(1,f*(fed&&k==='dog'?3.6:2.34)),frac=back?1-fwd:fwd;
-    const x=path.x+.5+path.dx*frac,y=path.y+.5+path.dy*frac;
+    const fwd=Math.min(1,f*2.34),frac=back?1-fwd:fwd;
+    const j=colony.hero.job,held=j?.species===k&&j.slot===slot;
+    const x=held?j.animalX:path.x+.5+path.dx*frac,y=held?j.animalY:path.y+.5+path.dy*frac;
     if(!onScreen(screenPos(x,y),36))continue;
-    const work=fed&&k==='dog',moving=fwd<1;
-    const pose=work?'work':moving?'walk':fed||f>.68?'feed':'idle';
+    const moving=!held&&fwd<1,pose=moving?'walk':f>.68?'feed':'idle';
     const phase=moving?Math.floor(fwd*(hen?24:16))%8:Math.floor(now*5+i)%8;
     // Turn the head before reversing, using the intermediate views.
     const turn=f<.64?0:f<.90?1:f<.95?2:3;
     const direction=(dir+(back?4:0)+turn)%8;
-    out.push({depth:x+y-.003,kind:'fauna',p:{x,y,k,pose,phase,direction,wild}});
+    const actor={x,y,k,pose,phase,direction,wild:true,slot};
+    wildActors.push(actor);
+    out.push({depth:x+y-.003,kind:'fauna',p:actor});
   }
+}
+// Stable pen slots exclude travelling pack animals but reserve their space.
+function penAnimals(q){
+  const yard=colony.life.pasture(),scene=colony.life.illustration(),animals=[];
+  if(!scene)return animals;
+  const start=yard.pens.findIndex(p=>p.id===q.id)*colony.logisticsDefs.pen.capacity;
+  let n=0;
+  for(const [k] of livestock)for(let i=0;i<scene.herd[k].count;i++,n++){
+    if(n>=start&&n<start+6)animals.push({k,fed:scene.herd[k].fed,away:k==='donkey'&&i<scene.away});
+  }
+  return animals;
+}
+function drawPen(q,now){
+  const p=screenPos(q.x,q.y);
+  if(!q.built){paintStoreBase(q,p);scaffold(p,q.progress/12,36);return;}
+  const point=(u,v)=>[p.x+Math.round((u-v)*24),p.y+Math.round((u+v)*12)];
+  poly([point(-1.5,-1.5),point(1.5,-1.5),point(1.5,1.5),point(-1.5,1.5)],'#92944b','#655335');
+  for(let i=0;i<64;i++){
+    const [x,y]=point(artHash(i,4,8)*2.7-1.35,artHash(i,6,4)*2.7-1.35);
+    rect(x,y,3,2,i%2?'#afb75c':'#767a43');
+  }
+  function rail(side,front){
+    const at=t=>side?point(front?1.5:-1.5,t):point(t,front?1.5:-1.5);
+    for(let i=-1.5;i<=1.5;i++){
+      const [x,y]=at(i);
+      if(i<1.5){
+        const [u,v]=at(i+1);
+        for(const h of [5,11])for(const [offset,c] of [[2,'#553a29'],[1,'#946038'],[0,'#dbac69']])
+          line(x,y-h+offset,u,v-h+offset,c);
+      }
+      rect(x-2,y-15,5,16,'#533726');rect(x-1,y-14,3,13,'#ab7344');rect(x-2,y-15,5,3,'#edcc8c');
+    }
+  }
+  rail(0,false);rail(1,false);
+  const animals=penAnimals(q);
+  for(const [i,a] of animals.entries()){
+    if(a.away)continue;
+    const t=now*.8+i*2;
+    drawAnimal({k:a.k,x:q.x+(i%3-1)*.94+.12*Math.sin(t),y:q.y+(i<3?-.63:.63)+.1*Math.cos(t),
+      pose:a.fed?'feed':'idle',phase:Math.floor(now*5+i)%8,direction:i%2?3:5});
+  }
+  rail(0,true);rail(1,true);
 }
 function drawAnimal(a){
   const p=screenPos(a.x,a.y),tone=characterLightTone(activeLight);
@@ -10018,7 +10181,8 @@ function drawWorld(now){
     const center=q.kind==='hub'?{x:q.x-1.5,y:q.y+.5}:{x:q.x+(q.size-1)/2,y:q.y+(q.size-1)/2};
     if(!isExploredPoint(q)||!onScreen(screenPos(center.x,center.y),150))continue;
     // Actors and resources behind the solid hall belong behind its roof too.
-    if(q.kind==='hub')drawables.push({depth:center.x+center.y-.01,kind:'hub',s:{...q,...center}});
+    if(q.kind==='pen')drawables.push({depth:center.x+center.y-.01,kind:'pen',s:{...q,...center}});
+    else if(q.kind==='hub')drawables.push({depth:center.x+center.y-.01,kind:'hub',s:{...q,...center}});
     else withWorldLight(q,()=>drawStoreDeck({...q,...center}));
   }
   const storeCells=colony.storageCells();
@@ -10134,7 +10298,8 @@ function drawWorld(now){
     }
     const lightPoint=d.kind==='player'?player:d.kind==='settler'?d.v:d.p||d.s||d.f||d.o;
     const paint=()=>{
-    if(d.kind==='hub')drawStoreDeck(d.s);
+    if(d.kind==='pen')drawPen(d.s,now);
+    else if(d.kind==='hub')drawStoreDeck(d.s);
     else if(d.kind==='siegeArt')drawSiegeArt(d.p);
     else if(d.kind==='fallen'){
       paintRaid(d.p,d.a.i,d.a.d,d.phase<0?'idle':'death',Math.max(0,d.phase));
@@ -11092,6 +11257,7 @@ function hitUI(x,y){
     }else if(a.startsWith('log-cancel:')){
       if(colony.cancelLogistics(a.slice(11)))selected=[];
     }
+    else if(a==='pen-feed')barnLaunch.click();
     else if(a==='site-close')selected=[];
     else if(a.startsWith('site-select:'))selected=[a.slice(12)];
     else if(/^(cancel|demolish|demolish-cancel|door):/.test(a)){
@@ -11489,13 +11655,15 @@ function focusMoveNotice(id){
 function heroTarget(p){
   const w=screenToWorld(p.x,p.y),x=Math.floor(w.x),y=Math.floor(w.y);
   if(x<0||y<0||x>=MW||y>=MH||!isExploredPoint(w))return null;
+  const animal=wildAt(p),resource=nodeCells.get(idx(x,y));
+  if(animal&&!(resource&&visibleNode(resource)))return {type:'animal',label:'野生の'+animalName(animal.k)+'　狩猟・捕獲'};
   if(colony.environment.fireAt(x,y))return {type:'service',x,y,label:'消火'};
   const id=pickScene(p.x,p.y),obj=id?selectionObject(id):null;
   if(obj&&colony.pawns.includes(obj)&&(colony.down(obj)||obj.medical.order||Object.values(obj.body.parts).some(q=>q.wound>=5)))
     return {type:'care',id,label:obj.name+'を救護'};
   const same=t=>Math.floor(t.x)===x&&Math.floor(t.y)===y;
   const depot=colony.depotAt(x,y),cart=colony.carts.find(q=>q.id===id||same(q));
-  if(colony.heldCart()&&depot?.built)return {type:'unload',id:depot.id,label:'荷下ろし'};
+  if(colony.heldCart()&&depot?.built&&depot.kind!=='pen')return {type:'unload',id:depot.id,label:'荷下ろし'};
   if(cart?.built&&cart!==colony.heldCart())return {type:'hitch',id:cart.id,label:'荷車を引く'};
   const siteLog=cart||depot;
   if(siteLog&&!siteLog.built)return {type:'project',id:siteLog.id,label:colony.logisticsDefs[siteLog.kind].name+'を作る'};
@@ -11527,6 +11695,7 @@ function heroTarget(p){
 function heroCommand(p){
   const w=screenToWorld(p.x,p.y),task=heroTarget(p);
   if(!task)return goTo(w.x,w.y);
+  if(task.type==='animal'){chooseAnimal(wildAt(p));return true;}
   if(task.type==='setup'){notify(task.label);return false;}
   const ok=colony.doHero(task);
   if(ok)notify('主人公 · '+task.label+(simSpeed?'':'　停止中（Space で再開）'));
@@ -11538,6 +11707,7 @@ function heroStatus(){
     const q=colony.logisticsState().find(q=>q.held);
     return '荷車 '+Math.ceil(q.load*100/120)+'%　'+(freightLabels[j?.op]||jobShort[j?.type]||'連結中');
   }
+  if(j?.type==='hunt'||j?.type==='tame')return (j.type==='hunt'?'狩猟':'捕獲')+(j.phase==='moving'?'に移動中':'中');
   if(j?.op)return freightLabels[j.op];
   if(!j)return player.walking||player.path.length?'移動中':runToggle?'走行 ON':'待機中';
   const label=j.type==='forage'?(j.resource==='wood'?'伐採':'採石'):jobShort[j.type]||'作業';
@@ -11582,6 +11752,7 @@ function selectOrMove(p,button=0,shiftKey=false){
   if(inHud(p.x,p.y))return;
   if(buildMode){buildAtScreen(p);return;}
   let id=pickScene(p.x,p.y);
+  if(!id&&!shiftKey){const animal=wildAt(p);if(animal){chooseAnimal(animal);return;}}
   if(!id){const w=screenToWorld(p.x,p.y),x=Math.floor(w.x),y=Math.floor(w.y);if(!colony.areaTileReason(x,y)){const t=colony.tileCleanliness(x,y);if(t.areaId||t.types.length)id='tile:'+x+','+y;}}
   if(shiftKey&&id){if(selected.includes(id))selected=selected.filter(s=>s!==id);else selected.push(id);}
   else{
@@ -12308,14 +12479,15 @@ function syncRegister(list,page,changed,makeButton){
   if(changed||!barnRows){
     const element=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;if(text!==undefined)el.textContent=text;return el;};
     const top=element('div','barn-summary');
-    top.append(element('h3','','牧場と森'));
+    const yard=colony.life.pasture();
+    top.append(element('h3','','飼育柵 '+yard.used+'/'+yard.capacity));
     const totals={};
     for(const key of ['food','grain','wool','blanket']){
       const pair=element('span',''),v=element('b','');
       totals[key]=v;pair.append(productImage(key),key==='blanket'?'毛布の累計':productNames[key],v);top.append(pair);
     }
     const grid=element('div','barn-grid'),bottom=element('div','barn-bottom');
-    const more=element('span','','2頭ごとに小麦か食料1で60秒。2頭以上で給餌3回ごとに繁殖。\n卵・乳・肉は食料に加算。');
+    const more=element('span','','建物（B）で飼育柵を作り、野生動物を右クリック。\n給餌は60秒。2頭以上で3回ごとに繁殖。');
     bottom.append(more);
     const entries=page.buttons,button=(action,k)=>makeButton(entries.find(b=>b.action===action&&(!k||b.args?.species===k)));
     barnRows=livestock.map(([k,name,kind,product],n)=>{
@@ -12325,8 +12497,7 @@ function syncRegister(list,page,changed,makeButton){
       details.append(productImage(kind),product);
       meta.append(element('strong','',name),counts,details,state);
       const buttons=element('div','barn-btns');
-      if(k==='deer')buttons.append(button('hunt'));
-      else {
+      {
         const take=button('tame',k),feed=button('feed',k);
         take.setAttribute('aria-label',take.textContent+'　食料1');take.textContent='迎える　食料1';
         const cost=Math.ceil(s.herd[k].count/2);
@@ -12337,7 +12508,7 @@ function syncRegister(list,page,changed,makeButton){
       return {k,n,row,canvas,counts,state,pose:'idle'};
     });
     for(const entry of entries.filter(e=>e.action==='section'))bottom.append(makeButton(entry));
-    bottom.append(button('weave'));
+    bottom.append(button('hunt'),button('weave'));
     barnRows.totals=totals;
     list.replaceChildren(top,grid,bottom);
     barnPhase=-1;
@@ -12345,10 +12516,6 @@ function syncRegister(list,page,changed,makeButton){
   for(const [k,value] of Object.entries({food:colony.stock.food,grain:colony.stock.grain,wool:s.wool,blanket:s.cloth}))
     barnRows.totals[k].textContent=value;
   for(const r of barnRows){
-    if(r.k==='deer'){
-      r.counts.textContent='野生 '+s.deer+'頭';r.state.textContent='累計の肉 '+s.meat;r.pose='feed';
-      continue;
-    }
     const {count,wild,fed}=s.herd[r.k];
     r.counts.textContent='野生 '+wild+'　飼育 '+count;
     r.state.className=fed?'fed':'';
@@ -12486,7 +12653,7 @@ function syncCivilUI(modal=false){
   const kin=civilPanel.querySelector('#kin');
   if(civilPage==='life'&&page.buttons.some(b=>b.action==='meal')&&!page.buttons.some(b=>b.action==='weave'))showFamily(kin);
   else if(kin.firstChild)kin.replaceChildren();
-  const signature=civilPage+JSON.stringify(page.buttons)+c.phase;
+  const signature=civilPage+JSON.stringify(page.buttons)+c.phase+(pasture?page.lines[0]:'');
   const list=find('actions');
   const makeButton=entry=>{
     const b=document.createElement('button');b.textContent=entry.label;
@@ -12911,7 +13078,7 @@ window.__game={
   setZoom(value){return setZoom(Number(value));},screenToWorld(x,y){return screenToWorld(Number(x),Number(y));},worldToScreen(x,y){return viewPoint(screenPos(Number(x),Number(y)));},
   configureDeveloperView,setDeveloperAppearance,developerInfo,renderDeveloperBuilding,characterAppearance,
   developerIcons(){return DEVELOPER_TOOLS?{masks:{...hudMasks},colors:{...hudPigments}}:null;},
-  fieldGuide:DEVELOPER_TOOLS?{livestock,outfitNames,productNames,paintAnimalPlate,raiderFrame,habitat,icon:goodsArt.frame,animal:faunaArt.frame}:null,
+  fieldGuide:DEVELOPER_TOOLS?{meatYield:{...colony.life.meatYield},livestock,outfitNames,productNames,paintAnimalPlate,raiderFrame,habitat,icon:goodsArt.frame,animal:faunaArt.frame}:null,
   tracePath(sx,sy,tx,ty){const path=astar(Number(sx),Number(sy),Number(tx),Number(ty));return {path:path.map(t=>({...t})),length:pathLength(Number(sx),Number(sy),path)};},segmentClear(sx,sy,ex,ey){return segmentClear(Number(sx),Number(sy),Number(ex),Number(ey),walkable);},
   setCleanEnabled(id,value){return colony.setCleanEnabled(id,value);},
   developmentState(){return colony.developmentState();},unlockTechnology(id){return colony.unlockTechnology(id);},
@@ -12924,7 +13091,7 @@ window.__game={
     colony.checkDefeat();return true;},inventoryState(){return colony.inventoryView();},stockpileState(){return colony.stockpileView();},createStockpile(x1,y1,x2,y2){return colony.createStockpile(Number(x1),Number(y1),Number(x2),Number(y2));},removeStockpile(id){return colony.removeStockpile(id);},
   workState(){return colony.workState();},setWorkPriority(id,kind,value){return colony.setWorkPriority(id,kind,value);},setWorkEnabled(value){return colony.setWorkEnabled(value);},cancelResidentAction(id){return colony.cancelResidentAction(id);},
   resourceNodes(){return [...naturalNodes.values()].filter(o=>isExploredPoint(o)&&onScreen(screenPos(o.x,o.y),40)).map(o=>({id:o.id,x:o.x,y:o.y,kind:o.kind,...colony.nodeInfo(o),visible:visibleNode(o),effect:resourceEffects.get(o.id)?.age??null}));},
-  markPatch:colony.markPatch,logisticsCatalog:()=>Object.fromEntries(Object.entries(colony.logisticsDefs).map(([k,d])=>[k,{...d}])),logisticsState:colony.logisticsState,planLogistics:colony.planLogistics,configureStore:colony.configureStore,cancelLogistics:colony.cancelLogistics,
+  wildAnimals:()=>wildActors.map(({x,y,k,slot})=>({x,y,species:k,slot})),markPatch:colony.markPatch,logisticsCatalog:()=>Object.fromEntries(Object.entries(colony.logisticsDefs).map(([k,d])=>[k,{...d}])),logisticsState:colony.logisticsState,planLogistics:colony.planLogistics,configureStore:colony.configureStore,cancelLogistics:colony.cancelLogistics,
   colonyState(){return colony.state();},setColonyPriority(id,priority){return colony.setPriority(id,priority);},moveResidents(ids,x,y){return moveResidentOrder(ids,Number(x),Number(y));},cancelResidentMove(id){return colony.cancelMove(id);},buildStatus(id){return colony.buildStatus(id);},planBuild(id){return colony.planBuild(id);},cancelBuild(id){return colony.cancelBuild(id);},placeBuild(kind,x,y){return colony.placeBuild(kind,Number(x),Number(y));},canPlaceBuild(kind,x,y){const reason=colony.placementReason(kind,Number(x),Number(y));return {accepted:!reason,reason};},requestDemolish(id){return colony.requestDemolish(id);},cancelDemolish(id){return colony.cancelDemolish(id);},setDoorClosed(id,closed){return colony.setDoorClosed(id,closed);},setSpeed(n){return setSimSpeed(n);},isWalkable(x,y){return walkable(x,y);},
   getState(){return {simTick,simSpeed,saveStatus:{version:19,colonyVersion:21,autoSaveSuspended,lastError:lastSaveError,name:currentVillage?.name,updated:currentVillage?.updated},moveNotices:moveNotices.state(),colony:colony.state(),colonyOpen,settingsTab,volume,hero:colony.heroInfo(),workSites:colony.sites.map(({id,kind,x,y,amount})=>({id,kind,x,y,amount})),menu:currentPage(),badges:menuBadges(),stockTab,workTab,personTab,moodTab,developmentTab,medicalTab,medicalSelected,buildMode,wallPreview:wallDrag?wallPlan(pointer):[],zoneAnchor:zoneAnchor?{...zoneAnchor}:null,dirtHighlight,showGrid,selected:[...selected],area:getArea(),player:{x:player.x,y:player.y,walking:player.walking,running:runToggle,speed:player.walking?(runToggle?9.2:5.6):0,pathLength:player.path.length},camera:{x:cam.x,y:cam.y,following:cam.follow,zoom:cam.zoom,touchMoveMode},collection:{...collection},collected:Object.values(collection).reduce((a,b)=>a+b,0),discovered:[...discovered],exploration:explorationRate(),weather,timeMode,dayClock,fps,mapOpen,inventoryOpen,muted,reachable:reachable.map(v=>({...v}))};},
   map:{width:MW,height:MH,terrain,blocked,explored,landmarks},collectibles:pickups

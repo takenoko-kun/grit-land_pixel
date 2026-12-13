@@ -30,3 +30,15 @@ def open_fixture(page, url):
             route.fulfill(status=404)
     page.route('https://fixture.invalid/**', serve)
     page.goto('https://fixture.invalid/index.html')
+
+
+def build_pen(page):
+    page.evaluate("""() => {
+        const g=__game, plan=g.planLogistics('pen',126,132);
+        if(!plan.accepted)throw Error(JSON.stringify(plan));
+        const ready=()=>g.logisticsState().some(q=>q.id===plan.id&&q.built);
+        g.setSpeed(1);
+        for(let i=0;i<100&&!ready();i++)g.step(120);
+        g.setSpeed(0);g.step(0);
+        if(!ready())throw Error('pen incomplete');
+    }""")

@@ -238,6 +238,8 @@ def check_database(browser, url):
     page.click("#start")
     page.wait_for_selector('#boot', state='hidden')
     page.evaluate("__game.setSpeed(0)")
+    from save_helpers import build_pen
+    build_pen(page)
     page.click("#barn-launch")
     page.click("[data-animal=sheep] [data-command=tame]")
     page.click("#dev-tab-wiki")
