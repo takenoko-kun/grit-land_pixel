@@ -9705,6 +9705,8 @@ function chooseAnimal(a){
   const life=colony.life,k=a.k,name=animalName(k);
   const dialog=document.createElement('dialog');
   dialog.className='wild-menu';
+  // Right-button pointerdown opens this modal before contextmenu reaches its backdrop.
+  dialog.addEventListener('contextmenu',e=>e.preventDefault());
   const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;dialog.append(el);return el;};
   const title=add('h2','野生の'+name);
   title.id='wild-title';dialog.setAttribute('aria-labelledby',title.id);

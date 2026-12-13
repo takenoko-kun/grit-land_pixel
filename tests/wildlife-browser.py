@@ -31,6 +31,12 @@ def check(page, url):
         pt=ev(f'g.worldToScreen({x}+.5,{y}+.5)')
         click(pt['x'],pt['y'],right)
     page.set_default_timeout(5000)
+    ev("""() => {
+        window.contextEvents=[];
+        window.addEventListener('contextmenu', e=>{
+            contextEvents.push([e.target.tagName,e.defaultPrevented]);
+        });
+    }""")
     def animal():
         pt=ev("""()=>{const a=g.wildAnimals().find(q=>q.species==='deer');
                       return g.worldToScreen(a.x,a.y)}""")
@@ -41,6 +47,13 @@ def check(page, url):
     deer='g.colonyState().life.herd.deer'
     menu=animal()
     assert menu.nth(1).is_disabled()
+    # On Windows the menu event can arrive after pointerdown opened the modal.
+    page.mouse.click(10,10,button='right')
+    menu.first.click(button='right')
+    events=ev('contextEvents')
+    assert len(events)==3 and all(blocked for _,blocked in events),events
+    assert not ev('g.getState().hero.action')
+    print('PASS: map, modal backdrop and action buttons suppress native menus')
     menu.first.click()
     assert ev('g.getState().hero.action')=='hunt'
     page.keyboard.press('x')
