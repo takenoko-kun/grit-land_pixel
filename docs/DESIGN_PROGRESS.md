@@ -406,3 +406,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-020](PIXEL_SYSTEM_ROADMAP.md)（2026-12-13、[0e1dbd1](https://github.com/takenoko-kun/grit-land_pixel/commit/0e1dbd1bc03b53801056e6147ef75a6159277d14)）で、移動・ズーム中に地面の分割境界が黒い十字に見える不具合を修正。地面だけを等倍で合成し、絵素材や建築用グリッド、通行判定は維持。123%の実画面と[108通りの描画試験](../tests/ground-browser.py)で確認。Windows実機は SYS-Q02 で確認予定。
 
 [SYS-021](PIXEL_SYSTEM_M7_PROGRESS.md)（2026-12-13、[a945a8a](https://github.com/takenoko-kun/grit-land_pixel/commit/a945a8a28d72d2e85e4d58ab355c098416090bd2)）で、野生動物6種の選択と飼育柵を追加。既存の動物素材と歩行・給餌の動作を利用。建物一覧の上段は左から飼育柵・荷車・倉庫3種。飼育柵は3×3マス、6頭まで。動物の接地点と資源が重なる場合は資源マスの選択を優先。
+
+[SYS-022](PIXEL_SYSTEM_ROADMAP.md)（2026-12-13、[3befa64](https://github.com/takenoko-kun/grit-land_pixel/commit/3befa64415e87d5a5747e343096d1754f7f43352)）で、野生動物の操作画面にブラウザのメニューが重なる問題を修正。変更範囲は操作画面の右クリック処理のみ。

@@ -2,7 +2,7 @@
 
 最終更新: **2026-12-13（JST）**<br>
 担当: **システム実装**  
-確認対象　[a945a8a](https://github.com/takenoko-kun/grit-land_pixel/commit/a945a8a28d72d2e85e4d58ab355c098416090bd2)。v0.46 上で Node.js 2,308項目、ブラウザ確認92項目に合格。<br>
+確認対象　[3befa64](https://github.com/takenoko-kun/grit-land_pixel/commit/3befa64415e87d5a5747e343096d1754f7f43352)。v0.46 上で Node.js 2,308項目、ブラウザ確認92項目に合格。<br>
 現在地　**M0〜M8・環境の基本機能を接続済み。初回クリア後の継続、全滅後の再出発、単一HTMLを検証。建物を下部一覧から選択し、木壁はドラッグで連続配置。建築の進捗と解体はマップに統合。屋根を廃止し、人物の手前の壁・扉は下部8pxを残して上部を透過。住民が優先度で分担。資源をマス中央に配置し、採集対象を金色で表示。伐採・植苗・採掘・野生の果実を反映。実作業で5分野のポイントを獲得し、技術ツリーから手動習得。村の中心は4×4マスを通行不可とし、周囲で荷物を受け渡し。倉庫3種、共有荷車、採集指定、物流ガイドを追加。タイトルから集落を選択し、最新状態のみを自動保存。野生動物6種の狩猟・捕獲と飼育柵を追加。薬草畑、全10章の案内とWikiも更新。**<br>
 次の確認　**SYS-Q02・Q03・Q05　Windows Chrome の入力と音声、長時間の実機負荷、公開品質。**
 
@@ -100,6 +100,8 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 - [x] **SYS-020** 地面を等倍でつないでからまとめて拡大・縮小し、移動時に縦横の線が明滅する問題を修正。
 
 - [x] **SYS-021** [狩猟・捕獲と飼育柵](PIXEL_SYSTEM_M7_PROGRESS.md)。6種を右クリックで選択。給餌と繁殖、旧セーブの家畜を維持。
+
+- [x] **SYS-022** 野生動物の右クリックでブラウザのメニューが重なる問題を修正。開発版と単一HTML版で[操作試験](../tests/wildlife-browser.py)を実施。
 
 ### M1 — 移動・時間・保存
 
@@ -200,7 +202,7 @@ ENV・QAは独立した後回し工程ではなく、関係する機能と並行
 
 ## 6. テスト記録
 
-2026-12-13（JST）　[a945a8a](https://github.com/takenoko-kun/grit-land_pixel/commit/a945a8a28d72d2e85e4d58ab355c098416090bd2) で検証。
+2026-12-13（JST）　[3befa64](https://github.com/takenoko-kun/grit-land_pixel/commit/3befa64415e87d5a5747e343096d1754f7f43352) で検証。
 
 | テスト | 合格項目 |
 | --- | ---: |
@@ -342,6 +344,7 @@ Node.js 24.24.0。DOM・Canvasはモック。別途、既存の描画検査39項
 | 2026-12-13 | SYS-019 | [村の中心の通行判定と外周での受け渡し](PIXEL_SYSTEM_LOGISTICS.md)。建物の奥の人物・資源の描画順を修正。Node.js 2,285項目、Chromium の描画確認92項目、旧版65件の移行を検証。 | [f708c76](https://github.com/takenoko-kun/grit-land_pixel/commit/f708c76cdcbd02796a26249e680aa2d59d34207f) |
 | 2026-12-13 | SYS-020 | 地面の継ぎ目のちらつきを修正。108通りの描画試験と Node.js 2,285項目、Chromium 92項目を確認。 | [0e1dbd1](https://github.com/takenoko-kun/grit-land_pixel/commit/0e1dbd1bc03b53801056e6147ef75a6159277d14) |
 | 2026-12-13 | SYS-021 | [野生動物6種の狩猟・捕獲と飼育柵](PIXEL_SYSTEM_M7_PROGRESS.md)。Node.js 2,308項目、Chromium 92項目とマップ操作、Wikiを確認。 | [a945a8a](https://github.com/takenoko-kun/grit-land_pixel/commit/a945a8a28d72d2e85e4d58ab355c098416090bd2) |
+| 2026-12-13 | SYS-022 | 野生動物の右クリック時、操作画面の背景とボタンでもブラウザのメニューを抑止。 | [3befa64](https://github.com/takenoko-kun/grit-land_pixel/commit/3befa64415e87d5a5747e343096d1754f7f43352) |
 
 次回記録テンプレート:
 
