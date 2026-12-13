@@ -59,12 +59,46 @@ def check(page, url):
     page.keyboard.press('x')
     tick(10)
     assert ev(deer+'.wild')==3 and not ev('g.getState().hero.action')
+    page.click('#barn-launch')
+    page.click('[data-command=hunt]')
+    assert ev('g.getState().hero.action')=='hunt'
+    for _ in range(60):
+        if ev('g.getState().hero.phase')=='flee':
+            break
+        tick(6)
+    assert ev('g.getState().hero.phase')=='flee'
+    page.keyboard.press('x')
+    tick(1)
+    assert ev(deer+'.wild')==3 and ev('g.colonyState().life.meat')==0
+    print('PASS: register starts a real hunt and cancelling after first impact gives no food')
     animal().first.click()
-    tick(500)
+    def follow_hunt(species):
+        trace=ev("""species=>{
+            const log=[];
+            g.setSpeed(1);
+            for(let i=0;i<100;i++){
+                g.step(6);
+                const {hero,player}=g.getState();
+                if(!hero.action)break;
+                const a=g.wildAnimals().find(q=>q.species===species);
+                log.push([hero.phase,Math.hypot(a.x-player.x,a.y-player.y),a.x,a.y]);
+            }
+            g.setSpeed(0);
+            return log;
+        }""",species)
+        phases=[row[0] for i,row in enumerate(trace) if not i or trace[i-1][0]!=row[0]]
+        assert phases.count('flight')==2 and phases.count('aim')==2,phases
+        assert all(2.49<=d<=6.01 for phase,d,*_ in trace if phase=='flight')
+        assert not ev('g.getState().hero.action')
+        return trace
+    trace=follow_hunt('deer')
+    fleeing=[d for phase,d,*_ in trace if phase=='flee']
+    assert fleeing[-1]>fleeing[0]+.2 and not any(t[0]=='charge' for t in trace)
     assert ev(deer+'.hunted')==1 and ev('g.colonyState().life.meat')==3
     assert ev("g.wildAnimals().filter(a=>a.species==='deer').length")==2
     print('PASS: hunting, interruption, target removal and pen restriction')
     page.keyboard.press('b')
+    tick()
     click(335,455)
     cell(126,132)
     page.keyboard.press('Escape')
@@ -90,6 +124,20 @@ def check(page, url):
     assert ev(deer+'.cycles')==1
     assert not errors,errors
     print('PASS: construction, capture, feeding and autosave recovery')
+    # Check retaliation and recovery after resuming.
+    page.evaluate('__game.setSpeed(0)')
+    dog=ev("""()=>{const a=g.wildAnimals().find(q=>q.species==='dog');
+                  return g.worldToScreen(a.x,a.y)}""")
+    click(dog['x'],dog['y']-9,True)
+    assert '反撃' in page.locator('.wild-menu').inner_text()
+    page.locator('.wild-menu button').first.click()
+    trace=follow_hunt('dog')
+    charges=[d for phase,d,*_ in trace if phase=='charge']
+    assert charges[-1]<charges[0] and any(t[0]=='stagger' for t in trace)
+    assert ev('g.colonyState().life.herd.dog.hunted')==1
+    assert not errors,errors
+    print('PASS: two ranged shots, deer flight, dog charge, stagger and repositioning')
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[1])

@@ -3273,7 +3273,11 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       const why=life.animalReason(type,species,slot);
       if(why){announce(why);return false;}
       if(!pointOK(task)||!Number.isInteger(slot)||!hooks.animalPresent?.(task))return false;
-      ok=begin(hero,type,task,null,{species,slot,animalX:task.x,animalY:task.y});
+      if(type==='hunt'){
+        ok=huntPosition({type,species,slot,animal:{x:task.x,y:task.y},hits:0,replans:0});
+        if(ok)parkHero();
+        reason='狩猟できる場所がありません';
+      }else ok=begin(hero,type,task,null,{species,slot,animalX:task.x,animalY:task.y});
     }else if(type==='hitch'){
       const q=logisticsById(id);
       if(q?.built&&q.kind==='cart'&&!cartDriver(q)){parkHero();ok=startCart(hero,q,'hitch');}
@@ -3317,9 +3321,105 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(!ok){announce(reason);return false;}
     syncHero();return true;
   }
+  // A hunt lives only in the hero's job. Until the last impact the herd and
+  // inventory are unchanged, even if the player cancels or leaves the game.
+  function huntPosition(j){
+    const a=j.animal;
+    const clear=t=>logGap(t,a)>=2.5&&visibleWithin(t,a,6);
+    if(!clear(hero)){
+      const tiles=[],c=cell(a);
+      for(let x=c.x-6;x<=c.x+6;x++)for(let y=c.y-6;y<=c.y+6;y++){
+        const t={x,y};
+        if(!same(t,hero)&&valid(x,y)&&clear(t))tiles.push(t);
+      }
+      const stop=nearestStop(hero,tiles);
+      if(!stop)return false;
+      setMotion(hero,j,stop);
+    }else{
+      // Keep the stationary job visible to construction and route validation.
+      j.target=cell(hero);hero.job=j;hero.path=[];hero.reservedStop=null;
+      j.phase='aim';j.remaining=.65;
+    }
+    return true;
+  }
+  function animalRun(j){
+    const a=j.animal;
+    // Sample short unobstructed runs, favouring distance from the hunter.
+    let best=null,score=logGap(hero,a);
+    for(let i=0;i<16;i++){
+      const theta=i*Math.PI/8;
+      for(let n=3;n>=.5;n-=.5){
+        const t={x:a.x+n*Math.cos(theta),y:a.y+n*Math.sin(theta)};
+        const gap=logGap(hero,t);
+        if(gap<=score||!visibleWithin(a,t,3.01))continue;
+        let open=true;
+        for(let k=1;k<=n*4;k++){
+          const x=a.x+k*.25*Math.cos(theta),y=a.y+k*.25*Math.sin(theta);
+          if(depotAt(x,y)||!valid(x,y)){open=false;break;}
+        }
+        if(open){best=t;score=gap;break;}
+      }
+    }
+    return best;
+  }
+  function finishAnimalJob(j){
+    const result=life.command(j.type,{species:j.species,slot:j.slot});
+    if(result===true){
+      if(j.type==='tame')hooks.effort?.(hero);
+      hooks.onAnimalWork?.();
+      announce(j.type==='hunt'?'狩猟成功　食料 ＋'+life.meatYield[j.species]:'捕獲成功　飼育柵へ移しました',4);
+    }else announce(result.reason);
+    release(hero);
+  }
+  function tickHunt(j,dt,speed){
+    const a=j.animal,why=life.animalReason('hunt',j.species,j.slot);
+    const cancel=reason=>{release(hero);announce(reason);};
+    const reposition=()=>{if(!huntPosition(j))cancel('狩猟中断　見通しのよい場所に移動できません');};
+    if(why||!valid(a.x,a.y))return cancel(why||'動物を見失いました');
+    if(j.phase!=='moving')hero.dir=(Math.round(Math.atan2(a.y-hero.y,a.x-hero.x)*4/Math.PI)+12)%8;
+    if(j.phase==='moving'){
+      if(!hero.reservedStop||!freeStop(hero,hero.reservedStop)||!hero.path.length||!stepAllowed(hero,hero.path[0])){
+        if(++j.replans>6)return cancel('狩猟中断　通路が塞がれています');
+        return reposition();
+      }
+      if(advancePath(hero,dt,speed/2.5))reposition();
+      return;
+    }
+    if(j.phase==='flee'||j.phase==='charge'){
+      const charge=j.phase==='charge',to=charge?hero:j.destination;
+      const d=logGap(a,to),step=Math.min(d,(charge?5:3.6)*dt);
+      if(d>0){
+        const x=a.x+(to.x-a.x)*step/d,y=a.y+(to.y-a.y)*step/d;
+        if(!visibleWithin(a,{x,y},1)||depotAt(x,y))return reposition();
+        a.dir={dx:x-a.x,dy:y-a.y};a.x=x;a.y=y;
+      }
+      if(charge&&logGap(a,hero)<.85){
+        j.phase='stagger';j.remaining=1;
+        announce('反撃を受けてひるんだ！　距離を取り直します',2);
+      }else if(step===d)reposition();
+      return;
+    }
+    j.remaining-=dt;
+    if(j.remaining>1e-8)return;
+    if(j.phase==='stagger')return reposition();
+    if(!visibleWithin(hero,a,6))return cancel('狩猟中断　障害物に遮られました');
+    if(j.phase==='aim'){
+      j.phase='flight';j.remaining=j.duration=.24+logGap(hero,a)*.04;
+      return;
+    }
+    if(++j.hits===2)return finishAnimalJob(j);
+    if(life.aggressive(j.species)){
+      j.phase='charge';announce('野生の犬が反撃！',1.5);
+    }else{
+      j.destination=animalRun(j);
+      if(!j.destination)return reposition();
+      j.phase='flee';
+    }
+  }
   function tickHero(dt,speed){
     const j=hero?.job;if(!j)return false;
     hero.walking=false;
+    if(j.type==='hunt'){tickHunt(j,dt,speed);syncHero();return true;}
     if(j.phase==='moving'){
       advance(hero,dt,speed);
       if(hero.job?.type==='rescueCarry'){
@@ -4038,7 +4138,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     if(p===hero){p.occupiedStop=null;syncHero();}
     else recoverStop(p);
   }
-  const times={hunt:4,tame:6,wild:3,freight:.7,freightPick:.7,envFetch:1,envSupply:2,envUse:4,gather:3,haulPickup:.7,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0,demolish:0,clean:0,sow:wheat.sow,harvest:wheat.harvest,productionFetch:1,productionDeliver:1,produce:0,research:RESEARCH_SECONDS,medicalFetch:1,medicalTreat:MEDICAL_SURGERY,rescuePickup:1,rescueCarry:0,move:0,settle:0};
+  const times={tame:6,wild:3,freight:.7,freightPick:.7,envFetch:1,envSupply:2,envUse:4,gather:3,haulPickup:.7,deliver:.7,eat:2,drink:3,rest:0,buildFetch:1,buildDeliver:1,construct:0,demolish:0,clean:0,sow:wheat.sow,harvest:wheat.harvest,productionFetch:1,productionDeliver:1,produce:0,research:RESEARCH_SECONDS,medicalFetch:1,medicalTreat:MEDICAL_SURGERY,rescuePickup:1,rescueCarry:0,move:0,settle:0};
   function begin(p,type,target,site=null,extra={},preferred=null){
     if(!permitted(p,{type,siteId:site?.id??null,op:extra.op,resource:extra.resource},site))return false;
     if(site&&reservations.has(site.id))return false;
@@ -4499,14 +4599,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
     }else{j.remaining-=dt*handlingRate(j);if(p===hero&&j.remaining<1e-9)j.remaining=0;}
     if(j.remaining>0)return;
     if(['wild','forage','gather','harvest','sow','demolish'].includes(j.type))hooks.effort?.(p);
-    if(p===hero&&(j.type==='hunt'||j.type==='tame')){
-      const result=life.command(j.type,{species:j.species,slot:j.slot});
-      if(result===true){
-        hooks.effort?.(p);hooks.onAnimalWork?.();
-        announce(j.type==='hunt'?'狩猟成功　食料 ＋'+life.meatYield[j.species]:'捕獲成功　飼育柵へ移しました',4);
-      }else announce(result.reason);
-      release(p);return;
-    }
+    if(p===hero&&j.type==='tame')return finishAnimalJob(j);
     if(j.type==='wild'||p===hero&&j.type==='forage'){
       finishForage(p,j);return;
     }
@@ -5408,6 +5501,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       hen:{name:'鶏',product:'卵',yield:2},goat:{name:'山羊',product:'乳',yield:3},
       sheep:{name:'羊',product:'羊毛',yield:2},dog:{name:'犬',product:'運搬支援'},donkey:{name:'ロバ',product:'遠征荷役'},deer:{name:'鹿',product:'鹿乳',yield:2}
     };
+    const aggressive=k=>k==='dog';
     const meatYield={hen:1,goat:3,sheep:3,dog:2,donkey:4,deer:3};
     const animalRow=(wild)=>({wild,count:0,bred:0,fed:0,cycles:0,hunted:0,slots:(1<<wild)-1});
     const species=Object.keys(stockTypes),sections={family:'家族',animals:'家畜',culture:'礼拝・交流',guests:'移住・保護'};
@@ -5832,7 +5926,7 @@ function createColony(layout, route, valid, announce=()=>{}, hooks={}) {
       return {herd,away,presence:presence.join(','),deer:herd.deer.wild,wool:data.wool,cloth:data.cloth,carried:data.carried,meat:data.meat,
         cold:environment.outdoorTemperature()<=5};
     }
-    return {familyArt,illustration,pasture,animalReason,meatYield,resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
+    return {familyArt,illustration,pasture,animalReason,meatYield,aggressive,resetHouseholds,update,view,command,snapshot:()=>clone(data),restore,child,moodBonus,haulBonus,packCount:()=>data.herd.donkey.count};
   })();
 
   // SYS-E01–04. Calendar and physical services share the colony clock and ledger.
@@ -9713,6 +9807,7 @@ function chooseAnimal(a){
   const plate=add('canvas','');plate.width=80;plate.height=58;
   paintAnimalPlate(plate,livestock.findIndex(r=>r[0]===k),3,'idle',0);
   const yard=life.pasture();
+  add('p',life.aggressive(k)?'弓で狩猟　反撃に注意':'弓で狩猟　逃げたら自動追跡');
   add('p','飼育柵　'+yard.used+' / '+yard.capacity+'頭');
   const reason=life.animalReason('tame',k,a.slot);
   const run=type=>{
@@ -9785,11 +9880,21 @@ function gatherFauna(out,now,farms){
   for(const p of colony.plots)if(p.status!=='empty')signature.push(p.x,p.y);
   const id=signature.join('|');
   if(id!==meadowSignature){placeFauna(s,farms);meadowSignature=id;}
+  const hunt=colony.hero.job;
+  if(hunt?.type==='hunt'){
+    const {x,y,dir}=hunt.animal,running=['charge','flee'].includes(hunt.phase);
+    const direction=combatDirection(running&&dir?dir:{dx:player.x-x,dy:player.y-y});
+    const actor={x,y,k:hunt.species,slot:hunt.slot,wild:true,pose:running?'walk':'idle',
+      phase:Math.floor(now*(running?22:5))%8,direction};
+    wildActors.push(actor);
+    out.push({depth:x+y-.003,kind:'fauna',p:actor});
+  }
   for(const path of meadowPaths){
     const {i,k,dir,slot}=path,hen=k==='hen';
     const t=(now/path.period+path.offset)%2,back=t>=1,f=t%1;
     const fwd=Math.min(1,f*2.34),frac=back?1-fwd:fwd;
     const j=colony.hero.job,held=j?.species===k&&j.slot===slot;
+    if(held&&j.type==='hunt')continue;
     const x=held?j.animalX:path.x+.5+path.dx*frac,y=held?j.animalY:path.y+.5+path.dy*frac;
     if(!onScreen(screenPos(x,y),36))continue;
     const moving=!held&&fwd<1,pose=moving?'walk':f>.68?'feed':'idle';
@@ -9900,9 +10005,13 @@ function drawPlayer(now,actor=player,visual=actorVisual(actor,now)){
   if(art&&profile){
     const look=variant&&art.has(variant)?variant:profile.faceId;
     const {z,bed}=visual,rest=window.GritCharacterArt.isReclining(visual.pose);
-    const event=actor.combat?.lastAttack,motion=!rest&&attackView(actor,event,event?.weapon==='bow'?108:84);
+    const hunt=actor===player&&actor.job?.type==='hunt'?actor.job:null;
+    const firing=hunt&&(hunt.phase==='aim'||hunt.phase==='flight');
+    const event=firing?{weapon:'bow',dx:hunt.animal.x-actor.x,dy:hunt.animal.y-actor.y}:actor.combat?.lastAttack;
+    const motion=firing?{phase:hunt.phase==='aim'?Math.floor(9*(1-hunt.remaining/.65)):9+Math.floor(7*(1-hunt.remaining/hunt.duration))}:
+      !rest&&attackView(actor,event,event?.weapon==='bow'?108:84);
     const pose=motion?event.weapon+'-'+motion.phase:visual.pose;
-    const feeling=dailyLife(actor,pose,motion);
+    const feeling=hunt?.phase==='stagger'?'hurt-3':dailyLife(actor,pose,motion);
     const partner=feeling.startsWith('talk-')&&exchanges.get(actor).peer;
     const face=motion?combatFaces[combatDirection(event)]:partner?combatFaces[combatDirection({dx:partner.x-actor.x,dy:partner.y-actor.y})]:visual.face;
     if(!bed)drawShadow(sx,sy+1,rest?12:Math.max(7,Math.round(profile.bodyWidth*.75)));
@@ -10284,7 +10393,13 @@ function drawWorld(now){
   for(const p of siegeArt)drawables.push({kind:'siegeArt',depth:p.x+p.y+.001,p});
   drawables.sort((a,b)=>a.depth-b.depth);
   const localLights=worldLights.some(l=>l.strength>.01);
+  const quarry=colony.hero.job?.animal;
+  const huntingPair=quarry?[heads[0],screenPos(quarry.x,quarry.y)]:null;
   for(const d of drawables){
+    if(huntingPair&&d.o?.kind==='tree'&&huntingPair.some(q=>d.point.y>=q.y&&d.point.y-q.y<treeRootY&&Math.abs(d.point.x-q.x)<treeRootX&&
+        [0,10,20,30].some(h=>hitTree(d.o,q.x-d.point.x,q.y-d.point.y-h)))){
+      ctx.globalAlpha=.13;drawTree(d.o,now);ctx.globalAlpha=1;continue;
+    }
     if(d.known===false&&!resourceEffects.has(d.o.id)&&
         (!d.data||d.data.growth===1)){
       // Distant silhouettes have neither contact shadows nor local light.
@@ -10331,7 +10446,7 @@ function drawWorld(now){
     const o=naturalNodes.get(id);if(!o||!isExploredPoint(o))continue;
     const t=screenPos(o.x,o.y);if(onScreen(t,24))diamond(t.x,t.y,null,'#f5ce73');
   }
-  siteEffects();paintFlights(siegeArt);
+  siteEffects();paintFlights(siegeArt);paintHunt();
   const fires=colony.environment.markers();paintBlaze(fires);
   for(const id of selected){const o=selectionObject(id);if(o){const v=o===player||colony.pawns.includes(o)?actorVisual(o,now):o;drawSelectionRing(v);}}
   drawLuminousDetails(now);
@@ -11460,6 +11575,23 @@ function startArrow(actor,target,from,to){
   arrowHits.set(target,f);
   queueFlight(f);
 }
+function paintHunt(){
+  const j=colony.hero.job;if(j?.type!=='hunt')return;
+  const p=screenPos(player.x,player.y),a=j.animal,b=screenPos(a.x,a.y);
+  const dir=combatDirection({dx:a.x-player.x,dy:a.y-player.y});
+  diamond(b.x,b.y,null,j.phase==='charge'?'#ff8057':'#ffd376');
+  if(j.phase==='flight'){
+    const hand=dir>=3&&dir<=5?-10:10;
+    characterArt?.drawFlight(ctx,p.x+hand,p.y-16,b.x,b.y-(j.species==='hen'?5:11),1-j.remaining/j.duration);
+  }
+  if(j.phase==='stagger'){
+    if(j.remaining>.75)hitSpark(p,(1-j.remaining)*4,dir,false);
+    pixelText('ひるみ',p.x,p.y-59,13,'#ffad88','center');
+  }
+  if(j.phase==='charge'||j.phase==='flee'){
+    pixelText(j.phase==='charge'?'反撃！':'逃走',b.x,b.y-45,13,j.phase==='charge'?'#ff9870':'#ffe396','center');
+  }
+}
 function paintFlights(markers){
   for(const m of markers)if(m.flight){
     const {origin,left}=m.flight;
@@ -11709,7 +11841,8 @@ function heroStatus(){
     const q=colony.logisticsState().find(q=>q.held);
     return '荷車 '+Math.ceil(q.load*100/120)+'%　'+(freightLabels[j?.op]||jobShort[j?.type]||'連結中');
   }
-  if(j?.type==='hunt'||j?.type==='tame')return (j.type==='hunt'?'狩猟':'捕獲')+(j.phase==='moving'?'に移動中':'中');
+  if(j?.type==='hunt')return '狩猟　'+({moving:'移動中',aim:'弓を構える',flight:'射撃',flee:'逃走中',charge:'反撃！',stagger:'ひるみ中'})[j.phase];
+  if(j?.type==='tame')return j.phase==='moving'?'捕獲に移動中':'捕獲中';
   if(j?.op)return freightLabels[j.op];
   if(!j)return player.walking||player.path.length?'移動中':runToggle?'走行 ON':'待機中';
   const label=j.type==='forage'?(j.resource==='wood'?'伐採':'採石'):jobShort[j.type]||'作業';
@@ -12599,6 +12732,14 @@ function closeCivil(){
   civilPanel.hidden=true;civilStamp='';canvas.tabIndex=-1;canvas.focus({preventScroll:true});
 }
 function submitCivilCommand(section,action,args={}){
+  if(section==='life'&&action==='hunt'){
+    const deer=wildActors.filter(a=>a.k==='deer'&&onScreen(screenPos(a.x,a.y),0)).sort((a,b)=>Math.hypot(player.x-a.x,player.y-a.y)-Math.hypot(player.x-b.x,player.y-b.y))[0];
+    closeCivil();
+    if(!deer){notify('画面内に野生の鹿がいません');return false;}
+    const ok=colony.doHero({type:'hunt',species:'deer',slot:deer.slot,x:deer.x,y:deer.y});
+    if(ok&&!simSpeed)notify('狩猟　Spaceで再開');
+    return ok;
+  }
   const result=colony.manage(section,action,args);
   const ok=result===true||result?.accepted===true;
   civilStatus=ok?(result.reason||''):result?.reason||'条件を満たしていません。人数・在庫・作業状況を確認してください。';
