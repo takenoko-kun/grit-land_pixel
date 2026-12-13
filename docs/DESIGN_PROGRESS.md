@@ -408,3 +408,5 @@ SYS-006（2026-12-12）でタイトルとゲーム画面右に[チュートリ�
 [SYS-021](PIXEL_SYSTEM_M7_PROGRESS.md)（2026-12-13、[a945a8a](https://github.com/takenoko-kun/grit-land_pixel/commit/a945a8a28d72d2e85e4d58ab355c098416090bd2)）で、野生動物6種の選択と飼育柵を追加。既存の動物素材と歩行・給餌の動作を利用。建物一覧の上段は左から飼育柵・荷車・倉庫3種。飼育柵は3×3マス、6頭まで。動物の接地点と資源が重なる場合は資源マスの選択を優先。
 
 [SYS-022](PIXEL_SYSTEM_ROADMAP.md)（2026-12-13、[3befa64](https://github.com/takenoko-kun/grit-land_pixel/commit/3befa64415e87d5a5747e343096d1754f7f43352)）で、野生動物の操作画面にブラウザのメニューが重なる問題を修正。変更範囲は操作画面の右クリック処理のみ。
+
+[SYS-023](PIXEL_SYSTEM_M7_PROGRESS.md)（2026-12-13、[c1eed71](https://github.com/takenoko-kun/grit-land_pixel/commit/c1eed7137fb6a3e5ee13e1c7a93a35b1d05ccf3d)）で、主人公の狩猟に既存の弓の動作と飛翔演出を接続。対象の足元に目印、逃走と反撃の表示を追加。狩猟中に主人公と対象に重なる樹木だけ透過率を上げる。素材ファイルの変更なし。
